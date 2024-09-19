@@ -2517,6 +2517,59 @@ public class TestRun extends BaseTest {
 
 	@Test
 
+	void testRemoteFileXXargs() throws Exception {
+
+		wms.stubFor(
+				WireMock.get(urlEqualTo("/flags.json"))
+					.willReturn(aResponse()
+						.withHeader("Content-Type", "text/plain")
+						.withBody(
+								Files.readString(
+										examplesTestFolder.resolve("flags.json")))));
+
+		wms.start();
+
+		String script = examplesTestFolder.resolve("helloworld.java").toString();
+		String arg = "http://localhost:" + wms.port() + "/flags.json";
+		CaptureResult<Integer> result = checkedRun(null, "run", "--verbose",
+				"-R=-XX:CompilerDirectivesFile=%{" + arg + "}",
+				script);
+		assertThat(result.err, containsString("Requesting HTTP GET " + arg));
+		Path file = NetUtil.downloadAndCacheFile(arg);
+		assertThat(result.err, containsString("-XX:CompilerDirectivesFile=" + file));
+	}
+
+	@Test
+	void testRemoteFileEmbeddedXXargs(@TempDir File output) throws Exception {
+
+		wms.stubFor(
+				WireMock.get(urlEqualTo("/flags2.json"))
+					.willReturn(aResponse()
+						.withHeader("Content-Type", "text/plain")
+						.withBody(
+								Files.readString(
+										examplesTestFolder.resolve("flags.json")))));
+
+		wms.start();
+		String arg = "http://localhost:" + wms.port() + "/flags2.json";
+
+		String directives = "//RUNTIME_OPTIONS -XX:CompilerDirectivesFile=%{" + arg + "}\n"
+				+ "class funky { static void main(String args[]) {} }";
+
+		Path f = output.toPath().resolve("funky.java");
+
+		Files.writeString(f, directives);
+
+		String script = f.toAbsolutePath().toString();
+
+		CaptureResult<Integer> result = checkedRun(null, "run", "--verbose",
+				script);
+		assertThat(result.err, containsString("Requesting HTTP GET " + arg));
+		Path file = NetUtil.downloadAndCacheFile(arg);
+		assertThat(result.err, containsString("-XX:CompilerDirectivesFile=" + file));
+
+	}
+
 	void testRemoteFileArgSimpleEscaped() throws Exception {
 		String script = examplesTestFolder.resolve("helloworld.java").toString();
 		String arg = "http://localhost:1234/readme.md";
