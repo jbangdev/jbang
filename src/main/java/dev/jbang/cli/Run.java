@@ -49,7 +49,7 @@ public class Run extends BaseBuildCommand {
 	@Override
 	protected void validateArguments() {
 		// run allows no script when in interactive mode or when running literal code
-		if (scriptMixin.scriptOrFile == null && ((runMixin.interactive != Boolean.TRUE && literalScript == null)
+		if (scriptMixin.scriptOrFile == null && ((!Boolean.TRUE.equals(runMixin.interactive) && literalScript == null)
 				|| (literalScript != null && literalScript.isEmpty()))) {
 			printCommandHelp();
 			throw new ExitException(ExitException.EXIT_INVALID_INPUT, "Missing required parameter: '<scriptOrFile>'");
