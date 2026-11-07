@@ -88,6 +88,18 @@ jbang jdk uninstall 12
 and that JDK was set as the default, JBang will set the next higher version JDK as the default. If no higher version is
 available it will select the next lower version.
 
+=== Choosing providers and distributions
+
+JBang locates and installs JDKs through _providers_. You can control which ones are used with `--jdk-providers`
+(a comma-separated list). The valid provider names are: `current`, `default`, `javahome`, `path`, `linked`, `jbang`,
+`linux`, `mac`, `mise`, `multihome`, `scoop`, `sdkman`, `windows`, and the special `all` value which enables every
+provider. The names also tab-complete once shell completion is installed (see `jbang completion`).
+
+When JBang installs a new JDK it downloads it from https://foojay.io[Foojay]. You can pick which distributions to use
+with `--jdk-distros` (a comma-separated list). The default is `temurin,aoj`; the full set of available distributions is
+provided by Foojay and therefore not listed here (common ones include `temurin`, `aoj`, `zulu`, `liberica`, `corretto`,
+`oracle_open_jdk`, `graalvm_ce`, `sap_machine`, `dragonwell`, `microsoft`, and `semeru`).
+
 === Using managed JDKs yourself
 
 Given the fact that JBang is able to easily download and install JDKs we thought that it might be a good option for

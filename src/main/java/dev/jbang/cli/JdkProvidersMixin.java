@@ -7,15 +7,16 @@ import org.aesh.command.option.Option;
 import org.aesh.command.option.OptionList;
 import org.aesh.command.option.OptionVisibility;
 
+import dev.jbang.cli.completion.JdkProviderCompleter;
 import dev.jbang.devkitman.JdkManager;
 import dev.jbang.util.JavaUtil;
 
 public class JdkProvidersMixin {
 
-	@OptionList(name = "jdk-providers", valueSeparator = ',', helpGroup = "JDK options", description = "Use the given providers to manage JDKs")
+	@OptionList(name = "jdk-providers", valueSeparator = ',', helpGroup = "JDK options", completer = JdkProviderCompleter.class, description = "Use the given providers to manage JDKs. Valid providers: current, default, javahome, path, linked, jbang, linux, mac, mise, multihome, scoop, sdkman, windows, all")
 	List<String> jdkProviders;
 
-	@OptionList(name = "jdk-distros", valueSeparator = ',', helpGroup = "JDK options", description = "Use the given distributions to install new JDKs")
+	@OptionList(name = "jdk-distros", valueSeparator = ',', helpGroup = "JDK options", description = "Use the given distributions to install new JDKs (default: temurin,aoj). The full list of distributions is provided by Foojay (https://api.foojay.io).")
 	List<String> jdkDistros;
 
 	@Option(name = "jdk-installer", visibility = OptionVisibility.HIDDEN, description = "Use the given installer to install new JDKs")
