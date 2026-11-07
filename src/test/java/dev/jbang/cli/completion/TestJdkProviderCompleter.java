@@ -4,6 +4,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.aesh.command.option.OptionList;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,51 +23,61 @@ public class TestJdkProviderCompleter {
 
 	@Test
 	void testEmptyPrefixReturnsAllProvidersAndAll() {
-		List<String> candidates = complete("");
+		List<String> values = valuesOnly(complete(""));
 
 		for (String name : JdkProviders.instance().allNames()) {
-			assertThat(candidates, hasItem(name));
+			assertThat(values, hasItem(name));
 		}
-		assertThat(candidates, hasItem("all"));
+		assertThat(values, hasItem("all"));
 	}
 
 	@Test
 	void testPrefixFilters() {
-		List<String> candidates = complete("ja");
+		List<String> values = valuesOnly(complete("ja"));
 
-		assertThat(candidates, hasItem("javahome"));
-		assertThat(candidates, not(hasItem("sdkman")));
-		assertThat(candidates, not(hasItem("all")));
+		assertThat(values, hasItem("javahome"));
+		assertThat(values, not(hasItem("sdkman")));
+		assertThat(values, not(hasItem("all")));
 	}
 
 	@Test
 	void testAllIsOffered() {
-		assertThat(complete("al"), hasItem("all"));
+		assertThat(valuesOnly(complete("al")), hasItem("all"));
+	}
+
+	@Test
+	void testCandidatesCarryDescriptions() {
+		// zsh/fish render the tab-separated description; names come from
+		// devkitman so the text never drifts. Use a multi-match prefix because a
+		// single candidate has its description stripped (aesh escaping).
+		List<String> candidates = complete("");
+
+		assertThat(candidates, hasItem(startsWith("javahome\t")));
 	}
 
 	@Test
 	void testCommaSeparatedMidValueCompletion() {
 		// The segment after the last comma is completed, prefix kept intact.
-		List<String> candidates = complete("jbang,ja");
+		List<String> values = valuesOnly(complete("jbang,ja"));
 
-		assertThat(candidates, hasItem("jbang,javahome"));
-		assertThat(candidates, not(hasItem("javahome")));
-		assertThat(candidates, not(hasItem("jbang,sdkman")));
+		assertThat(values, hasItem("jbang,javahome"));
+		assertThat(values, not(hasItem("javahome")));
+		assertThat(values, not(hasItem("jbang,sdkman")));
 	}
 
 	@Test
 	void testCommaSeparatedTrailingCommaReturnsAll() {
-		List<String> candidates = complete("jbang,");
+		List<String> values = valuesOnly(complete("jbang,"));
 
-		assertThat(candidates, hasItem("jbang,all"));
-		assertThat(candidates, hasItem("jbang,sdkman"));
+		assertThat(values, hasItem("jbang,all"));
+		assertThat(values, hasItem("jbang,sdkman"));
 	}
 
 	@Test
 	void testNullPrefixTreatedAsEmpty() {
 		StubCompleterInvocation inv = new StubCompleterInvocation(null);
 		completer.complete(inv);
-		assertThat(inv.getValues(), hasItem("all"));
+		assertThat(valuesOnly(inv.getValues()), hasItem("all"));
 	}
 
 	@Test
@@ -81,6 +92,15 @@ public class TestJdkProviderCompleter {
 			assertThat(description, containsString(name));
 		}
 		assertThat(description, containsString("all"));
+	}
+
+	private static List<String> valuesOnly(List<String> candidates) {
+		return candidates.stream()
+			.map(c -> {
+				int t = c.indexOf('\t');
+				return t >= 0 ? c.substring(0, t) : c;
+			})
+			.collect(Collectors.toList());
 	}
 
 	private List<String> complete(String partial) {
