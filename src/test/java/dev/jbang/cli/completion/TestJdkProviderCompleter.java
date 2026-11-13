@@ -3,13 +3,20 @@ package dev.jbang.cli.completion;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
 
+import java.lang.reflect.Field;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import org.aesh.command.Command;
+import org.aesh.command.CommandException;
+import org.aesh.command.CommandResult;
+import org.aesh.command.invocation.CommandInvocation;
 import org.aesh.command.option.OptionList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import dev.jbang.cli.JdkProvidersMixin;
 import dev.jbang.devkitman.JdkProviders;
 
 public class TestJdkProviderCompleter {
@@ -92,6 +99,62 @@ public class TestJdkProviderCompleter {
 			assertThat(description, containsString(name));
 		}
 		assertThat(description, containsString("all"));
+	}
+
+	// --- dedup of already-entered values (aesh populates the mixin field) ---
+
+	/**
+	 * Minimal command carrying a JdkProvidersMixin, like the real jdk subcommands.
+	 */
+	static class CmdWithMixin implements Command<CommandInvocation> {
+		JdkProvidersMixin jdkMixin = new JdkProvidersMixin();
+
+		@Override
+		public CommandResult execute(CommandInvocation ci) throws CommandException {
+			return CommandResult.SUCCESS;
+		}
+	}
+
+	private static Command commandWithProviders(String... entered) throws Exception {
+		CmdWithMixin cmd = new CmdWithMixin();
+		Field f = JdkProvidersMixin.class.getDeclaredField("jdkProviders");
+		f.setAccessible(true);
+		f.set(cmd.jdkMixin, Arrays.asList(entered));
+		return cmd;
+	}
+
+	private List<String> completeWith(String partial, Command cmd) {
+		StubCompleterInvocation inv = new StubCompleterInvocation(partial, cmd);
+		completer.complete(inv);
+		return inv.getValues();
+	}
+
+	@Test
+	void testAlreadyEnteredValueNotReoffered() throws Exception {
+		// user typed "jbang," -> field holds [jbang], current segment is ""
+		List<String> values = valuesOnly(completeWith("", commandWithProviders("jbang")));
+
+		assertThat(values, not(hasItem("jbang")));
+		assertThat(values, hasItem("sdkman"));
+		assertThat(values, hasItem("all"));
+	}
+
+	@Test
+	void testMultipleEnteredValuesNotReoffered() throws Exception {
+		// "jbang,path," -> field holds [jbang, path], segment ""
+		List<String> values = valuesOnly(completeWith("", commandWithProviders("jbang", "path")));
+
+		assertThat(values, not(hasItem("jbang")));
+		assertThat(values, not(hasItem("path")));
+		assertThat(values, hasItem("current"));
+	}
+
+	@Test
+	void testCurrentSegmentNotTreatedAsUsed() throws Exception {
+		// "jbang,ja" -> field holds [jbang, ja]; "ja" is being typed, not committed
+		List<String> values = valuesOnly(completeWith("ja", commandWithProviders("jbang", "ja")));
+
+		assertThat(values, hasItem("javahome"));
 	}
 
 	private static List<String> valuesOnly(List<String> candidates) {

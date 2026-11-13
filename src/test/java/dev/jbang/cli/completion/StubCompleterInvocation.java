@@ -14,11 +14,17 @@ import org.aesh.terminal.formatting.TerminalString;
  */
 class StubCompleterInvocation implements CompleterInvocation {
 	private final String given;
+	private final Command command;
 	private final List<String> values = new ArrayList<>();
 	private boolean appendSpace = true;
 
 	StubCompleterInvocation(String given) {
+		this(given, null);
+	}
+
+	StubCompleterInvocation(String given, Command command) {
 		this.given = given;
+		this.command = command;
 	}
 
 	@Override
@@ -28,7 +34,7 @@ class StubCompleterInvocation implements CompleterInvocation {
 
 	@Override
 	public Command getCommand() {
-		return null;
+		return command;
 	}
 
 	@Override

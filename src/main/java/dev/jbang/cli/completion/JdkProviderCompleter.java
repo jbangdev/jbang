@@ -1,14 +1,19 @@
 package dev.jbang.cli.completion;
 
+import java.lang.reflect.Field;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import org.aesh.command.Command;
 import org.aesh.command.completer.CompleterInvocation;
 import org.aesh.command.completer.OptionCompleter;
 
+import dev.jbang.cli.JdkProvidersMixin;
 import dev.jbang.devkitman.JdkDiscovery;
 import dev.jbang.devkitman.JdkProvider;
 import dev.jbang.devkitman.JdkProviders;
@@ -22,7 +27,9 @@ import dev.jbang.devkitman.JdkProviders;
  * text never drifts. Descriptions are shown by shells that support them (zsh,
  * fish); the generated bash script discards them. Because the option is a
  * comma-separated list, only the segment after the last comma is completed,
- * keeping any already-typed prefix intact.
+ * keeping any already-typed prefix intact. Values already present earlier in
+ * the list are not offered again (aesh populates the command's field with every
+ * typed segment during completion).
  */
 public class JdkProviderCompleter implements OptionCompleter<CompleterInvocation> {
 
@@ -39,10 +46,15 @@ public class JdkProviderCompleter implements OptionCompleter<CompleterInvocation
 		String prefix = lastComma >= 0 ? partial.substring(0, lastComma + 1) : "";
 		String segment = partial.substring(lastComma + 1);
 
+		// Values already committed earlier in the comma-separated list; the
+		// segment currently being typed is not "used" yet.
+		Set<String> used = enteredProviders(inv.getCommand());
+		used.remove(segment);
+
 		List<String> matches = new ArrayList<>();
 		List<String> described = new ArrayList<>();
 		for (Map.Entry<String, String> e : providers().entrySet()) {
-			if (e.getKey().startsWith(segment)) {
+			if (e.getKey().startsWith(segment) && !used.contains(e.getKey())) {
 				String candidate = prefix + e.getKey();
 				matches.add(candidate);
 				described.add(e.getValue().isEmpty() ? candidate : candidate + "\t" + e.getValue());
@@ -78,5 +90,38 @@ public class JdkProviderCompleter implements OptionCompleter<CompleterInvocation
 		}
 		byName.put("all", "Use all available providers");
 		return byName;
+	}
+
+	/**
+	 * Returns the provider values already typed into the {@code --jdk-providers}
+	 * list of the command being completed. During completion aesh populates the
+	 * {@link JdkProvidersMixin} field (including the segment currently being
+	 * typed), so we read it reflectively from whichever command owns the mixin.
+	 */
+	private static Set<String> enteredProviders(Command command) {
+		Set<String> entered = new HashSet<>();
+		if (command == null) {
+			return entered;
+		}
+		for (Class<?> c = command.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+			for (Field f : c.getDeclaredFields()) {
+				if (!JdkProvidersMixin.class.isAssignableFrom(f.getType())) {
+					continue;
+				}
+				try {
+					f.setAccessible(true);
+					Object mixin = f.get(command);
+					if (mixin instanceof JdkProvidersMixin) {
+						List<String> list = ((JdkProvidersMixin) mixin).getJdkProviders();
+						if (list != null) {
+							entered.addAll(list);
+						}
+					}
+				} catch (Exception ignore) {
+					// best-effort — no dedup if the field can't be read
+				}
+			}
+		}
+		return entered;
 	}
 }
