@@ -39,7 +39,10 @@ public class RunWinIT extends BaseIT {
 	public void shouldNotLeaveVariablesPowershell() {
 		System.setProperty("jbang.it.usePowershell", "true");
 		try {
-			assertThat(shell(Map.of("JAVA_HOME", "fake_home"),
+			// start from known values, so we check they get restored rather than
+			// depending on what the test process inherited
+			assertThat(shell(Map.of("JAVA_HOME", "fake_home", "JBANG_RUNTIME_SHELL", "before",
+					"JBANG_STDIN_NOTTY", "before", "JBANG_LAUNCH_CMD", "before"),
 					"jbang run -c 'System.exit(3)'", ";", "echo",
 					"[${env:JAVA_HOME}]",
 					"O${env:JBANG_RUNTIME_SHELL}K",
@@ -47,7 +50,8 @@ public class RunWinIT extends BaseIT {
 					"O${env:JBANG_LAUNCH_CMD}K"))
 				// only jbang can produce exit code 3, so this proves it ran
 				.exitedWith(3)
-				.outFind(Pattern.compile("(?m)^\\[fake_home\\]\\r?\\n^OK\\r?\\n^OK\\r?\\n^OK\\r?$"));
+				.outFind(Pattern.compile(
+						"(?m)^\\[fake_home\\]\\r?\\n^ObeforeK\\r?\\n^ObeforeK\\r?\\n^ObeforeK\\r?$"));
 		} finally {
 			System.clearProperty("jbang.it.usePowershell");
 		}
