@@ -231,7 +231,6 @@ public class Catalog {
 			}
 			catalogRef += JBANG_CATALOG_JSON;
 		}
-		Path catalogPath = null;
 		try {
 			Catalog catalog = get(ResourceRef.forResource(catalogRef));
 			if (catalog == null) {
@@ -255,8 +254,9 @@ public class Catalog {
 			}
 			return catalog;
 		} catch (JsonParseException ex) {
+			Throwable reason = ex.getCause() != null ? ex.getCause() : ex;
 			throw new ExitException(EXIT_UNEXPECTED_STATE,
-					"Unable to download catalog: " + catalogRef + " via " + catalogPath, ex);
+					"Unable to parse catalog: " + catalogRef + ": " + reason.getMessage(), ex);
 		}
 	}
 
