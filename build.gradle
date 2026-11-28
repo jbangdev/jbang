@@ -22,7 +22,7 @@ plugins {
 }
 
 def allureVersion = '2.29.1'
-def aspectJVersion = '1.9.25'
+def aspectJVersion = '1.9.27'
 def assertjVersion = '3.27.7'
 def aeshVersion = '3.19'
 def devkitmanVersion = '0.4.9'
@@ -574,6 +574,10 @@ testing {
 
 tasks.named('integrationTest') {
 	dependsOn("installDist") // todo: move to after buildDist
+	// the ITs run the installed launcher scripts and copy the itests folder,
+	// neither of which is on the test classpath
+	inputs.files(tasks.named('installDist')).withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.dir('itests').withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 tasks.named('compileIntegrationTestJava') {

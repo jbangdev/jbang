@@ -91,6 +91,69 @@ import dev.jbang.util.WarTestFixtures;
 public class TestRun extends BaseTest {
 
 	@Test
+	void testVarsInSourcesPath() throws IOException {
+		String arg = examplesTestFolder.resolve("varsbasetop.java").toAbsolutePath().toString();
+
+		Run run = JBang.parseCommand("run", arg);
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project prj = pb.build(arg);
+
+		assertThat(prj.getMainSourceSet().getSources(), iterableWithSize(2));
+		assertThat(prj.getMainSourceSet()
+			.getSources()
+			.stream()
+			.filter(ref -> ref instanceof ResourceRef.UnresolvableResourceRef)
+			.collect(Collectors.toList()), iterableWithSize(0));
+	}
+
+	@Test
+	void testScopedVarsNestedTree() throws IOException {
+		String arg = examplesTestFolder.resolve("scopetop.java").toAbsolutePath().toString();
+
+		Run run = JBang.parseCommand("run", arg);
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project prj = pb.build(arg);
+		String result = Project.codeBuilder(BuildContext.forProject(prj)).build().build().generate();
+
+		assertThat(result, containsString("-Dprobe.top=top"));
+		assertThat(result, containsString("-Dprobe.a.common=top"));
+		assertThat(result, containsString("-Dprobe.a.vtop=2.8.0"));
+		assertThat(result, containsString("-Dprobe.b.common=top"));
+		assertThat(result, containsString("-Dprobe.b.fromb=1"));
+		assertThat(result, containsString("-Dprobe.c.common=top"));
+		assertThat(result, containsString("-Dprobe.c.fromb=1"));
+		assertThat(result, containsString("-Dprobe.c.vtop=2.8.0"));
+	}
+
+	@Test
+	void testPropsDirectiveParentWinsAndCommandLineBeatsAll() throws IOException {
+		String arg = examplesTestFolder.resolve("propstop.java").toAbsolutePath().toString();
+
+		Run run = JBang.parseCommand("run", arg);
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project prj = pb.build(arg);
+		String result = Project.codeBuilder(BuildContext.forProject(prj)).build().build().generate();
+
+		assertThat(result, containsString("-Dmy.greeting=hello"));
+		assertThat(result, containsString("-Dmy.fixed=top"));
+		assertThat(result, not(containsString("-Dmy.fixed=child")));
+		assertThat(result, containsString("-Dmy.childonly=yes"));
+	}
+
+	@Test
+	void testPropsDirectiveOverriddenByD() throws IOException {
+		String arg = examplesTestFolder.resolve("propstop.java").toAbsolutePath().toString();
+
+		Run run = JBang.parseCommand("run", "-Dmy.fixed=cli", arg);
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project prj = pb.build(arg);
+		String result = Project.codeBuilder(BuildContext.forProject(prj)).build().build().generate();
+
+		assertThat(result, containsString("-Dmy.fixed=cli"));
+		assertThat(result, not(containsString("-Dmy.fixed=top")));
+	}
+
+	@Test
 	void testHelloWorld() throws IOException {
 		testHelloWorld(true);
 	}
@@ -422,7 +485,7 @@ public class TestRun extends BaseTest {
 		Project code = pb.build(jar);
 
 		assertThat(code.getResourceRef().getFile().toString(),
-				matchesPattern(".*jbang_tests_maven.*codegen-4.6.3.jar"));
+				matchesPattern(".*" + Pattern.quote(mavenTempDir.getFileName().toString()) + ".*codegen-4.6.3.jar"));
 
 		ExitException e = Assertions.assertThrows(ExitException.class,
 				() -> run.updateGeneratorForRun(CmdGenerator.builder(code)).build().generate());
@@ -459,7 +522,7 @@ public class TestRun extends BaseTest {
 		Project code = pb.build(jar);
 
 		assertThat(code.getResourceRef().getFile().toString(),
-				matchesPattern(".*jbang_tests_maven.*codegen-4.6.3.jar"));
+				matchesPattern(".*" + Pattern.quote(mavenTempDir.getFileName().toString()) + ".*codegen-4.6.3.jar"));
 
 		String result = run.updateGeneratorForRun(CmdGenerator.builder(code)).build().generate();
 		assertThat(result, matchesPattern("^.*jshell(.exe(\\^\")?)?.*"));
@@ -518,7 +581,8 @@ public class TestRun extends BaseTest {
 		Project code = pb.build(jar);
 
 		assertThat(code.getResourceRef().getFile().toString(),
-				matchesPattern(".*jbang_tests_maven.*eclipse.jgit.pgm.*.jar"));
+				matchesPattern(
+						".*" + Pattern.quote(mavenTempDir.getFileName().toString()) + ".*eclipse.jgit.pgm.*.jar"));
 
 		run.updateGeneratorForRun(CmdGenerator.builder(code)).build().generate();
 
@@ -543,7 +607,7 @@ public class TestRun extends BaseTest {
 		assertThat(cmd, endsWith("picocli.codegen.aot.graalvm.ReflectionConfigGenerator"));
 
 		assertThat(code.getResourceRef().getFile().toString(),
-				matchesPattern(".*jbang_tests_maven.*codegen-4.6.3.jar"));
+				matchesPattern(".*" + Pattern.quote(mavenTempDir.getFileName().toString()) + ".*codegen-4.6.3.jar"));
 
 		assertThat(cmd, matchesPattern(".* -classpath .*picocli-4.6.3.jar.*"));
 		assertThat(cmd, not(containsString(" -jar ")));
@@ -566,7 +630,7 @@ public class TestRun extends BaseTest {
 		assertThat(cmd, endsWith("info.picocli.codegen/picocli.codegen.aot.graalvm.ReflectionConfigGenerator"));
 
 		assertThat(code.getResourceRef().getFile().toString(),
-				matchesPattern(".*jbang_tests_maven.*codegen-4.6.3.jar"));
+				matchesPattern(".*" + Pattern.quote(mavenTempDir.getFileName().toString()) + ".*codegen-4.6.3.jar"));
 
 		assertThat(cmd, matchesPattern(".* -p .*picocli-4.6.3.jar.*"));
 		assertThat(cmd, not(containsString(" -jar ")));
@@ -2521,7 +2585,8 @@ public class TestRun extends BaseTest {
 		Project code = pb.build(jar);
 
 		// assertThat(code.getResourceRef().getFile().toString(),
-		// matchesPattern(".*jbang_tests_maven.*codegen-4.6.3.jar"));
+		// matchesPattern(".*" + Pattern.quote(mavenTempDir.getFileName().toString()) +
+		// ".*codegen-4.6.3.jar"));
 
 		ExitException e = Assertions.assertThrows(ExitException.class,
 				() -> run.updateGeneratorForRun(CmdGenerator.builder(code)).build().generate());
