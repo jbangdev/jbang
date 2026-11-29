@@ -9,6 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import org.eclipse.aether.repository.MirrorSelector;
 import org.eclipse.aether.repository.RemoteRepository;
@@ -16,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import dev.jbang.BaseTest;
+import dev.jbang.Configuration;
 import dev.jbang.ExitException;
 import dev.jbang.Settings;
 import dev.jbang.util.Util;
@@ -33,11 +39,15 @@ public class TestMavenSettings extends BaseTest {
 	private static final RemoteRepository JITPACK = repo("jitpack", "https://jitpack.io/");
 	private static final RemoteRepository LOCAL = repo("local", "file:///tmp/repo");
 
+	private static MirrorSelector selector(String spec) {
+		return ArtifactResolver.toMirrorSelector(Collections.singletonMap(Settings.REPOS_MIRROR_ID, spec));
+	}
+
 	@Test
 	void testNoSettingsOverrideByDefault() {
 		environmentVariables.clear(Settings.JBANG_MAVEN_SETTINGS);
 		assertThat(Settings.getMavenSettingsXmlOverride(), nullValue());
-		assertThat(Settings.getReposMirror(), nullValue());
+		assertThat(Settings.getReposMirrors().isEmpty(), equalTo(true));
 	}
 
 	@Test
@@ -55,18 +65,55 @@ public class TestMavenSettings extends BaseTest {
 
 	@Test
 	void testMirrorFromConfig() {
-		String mirror = Util.withConfig(Settings.CONFIG_REPOS_MIRROR, " https://nexus.example/maven/ ",
-				Settings::getReposMirror);
-		assertThat(mirror, equalTo("https://nexus.example/maven/"));
+		Map<String, String> mirrors = Util.withConfig(Settings.CONFIG_REPOS_MIRROR, " https://nexus.example/maven/ ",
+				Settings::getReposMirrors);
+		assertThat(mirrors,
+				equalTo(Collections.singletonMap(Settings.REPOS_MIRROR_ID, "https://nexus.example/maven/")));
+	}
+
+	@Test
+	void testNamedMirrorsSortedByIdThenUnnamed() {
+		Configuration global = Configuration.create(Configuration.instance());
+		global.put("repos-mirror.zeta", "https://zeta.example/");
+		global.put("repos-mirror.corp", "https://global-corp.example/");
+		Configuration local = Configuration.create(global);
+		local.put("repos-mirror.corp", "https://local-corp.example/");
+		local.put("repos-mirror.alpha", "jitpack=https://alpha.example/");
+		local.put(Settings.CONFIG_REPOS_MIRROR, "https://fallback.example/");
+
+		Map<String, String> mirrors = Util.withConfig(local, Settings::getReposMirrors);
+
+		assertThat(new ArrayList<>(mirrors.keySet()),
+				equalTo(Arrays.asList("alpha", "corp", "zeta", Settings.REPOS_MIRROR_ID)));
+		assertThat("local config overrides global per id", mirrors.get("corp"),
+				equalTo("https://local-corp.example/"));
+	}
+
+	@Test
+	void testReservedMirrorId() {
+		assertThrows(ExitException.class, () -> Util.withConfig(
+				Settings.CONFIG_REPOS_MIRROR + "." + Settings.REPOS_MIRROR_ID, "https://x.example/",
+				Settings::getReposMirrors));
+	}
+
+	@Test
+	void testExactMatchThenOrder() {
+		Map<String, String> mirrors = new LinkedHashMap<>();
+		mirrors.put("corp", "*=https://corp.example/");
+		mirrors.put("jp", "jitpack=https://jp.example/");
+		MirrorSelector selector = ArtifactResolver.toMirrorSelector(mirrors);
+
+		assertThat("exact match wins over an earlier wildcard", selector.getMirror(JITPACK).getId(), equalTo("jp"));
+		assertThat(selector.getMirror(CENTRAL).getId(), equalTo("corp"));
 	}
 
 	@Test
 	void testMirrorWithoutScopeMirrorsExternalRepositories() {
-		MirrorSelector selector = ArtifactResolver.toMirrorSelector("https://nexus.example/maven/?token=a=b");
+		MirrorSelector selector = selector("https://nexus.example/maven/?token=a=b");
 
 		RemoteRepository mirror = selector.getMirror(CENTRAL);
 		assertThat(mirror, notNullValue());
-		assertThat(mirror.getId(), equalTo(ArtifactResolver.JBANG_MIRROR_ID));
+		assertThat(mirror.getId(), equalTo(Settings.REPOS_MIRROR_ID));
 		assertThat(mirror.getUrl(), equalTo("https://nexus.example/maven/?token=a=b"));
 		assertThat(selector.getMirror(JITPACK), notNullValue());
 		assertThat("file repositories are not external", selector.getMirror(LOCAL), nullValue());
@@ -74,7 +121,7 @@ public class TestMavenSettings extends BaseTest {
 
 	@Test
 	void testMirrorWithScope() {
-		MirrorSelector selector = ArtifactResolver.toMirrorSelector("central=https://mirror.example/maven2/");
+		MirrorSelector selector = selector("central=https://mirror.example/maven2/");
 
 		assertThat(selector.getMirror(CENTRAL).getUrl(), equalTo("https://mirror.example/maven2/"));
 		assertThat(selector.getMirror(JITPACK), nullValue());
@@ -82,7 +129,7 @@ public class TestMavenSettings extends BaseTest {
 
 	@Test
 	void testMirrorWithMavenPattern() {
-		MirrorSelector selector = ArtifactResolver.toMirrorSelector(" external:*, !jitpack = https://nexus.example/");
+		MirrorSelector selector = selector(" external:*, !jitpack = https://nexus.example/");
 
 		assertThat(selector.getMirror(CENTRAL), notNullValue());
 		assertThat(selector.getMirror(JITPACK), nullValue());
@@ -92,7 +139,7 @@ public class TestMavenSettings extends BaseTest {
 	@Test
 	void testCentralMatchedWhateverItsId() {
 		MirrorSelector selector = ArtifactResolver.mirrorSelector(
-				ArtifactResolver.toMirrorSelector("central=https://mirror.example/maven2/"), r -> null);
+				selector("central=https://mirror.example/maven2/"), r -> null);
 
 		RemoteRepository mirror = selector.getMirror(repo("mavencentral", "https://repo1.maven.org/maven2/"));
 		assertThat(mirror, notNullValue());
@@ -105,17 +152,22 @@ public class TestMavenSettings extends BaseTest {
 	void testJBangMirrorFallsBackToSettingsMirrors() {
 		RemoteRepository settingsMirror = repo("corp", "https://corp.example/");
 		MirrorSelector selector = ArtifactResolver.mirrorSelector(
-				ArtifactResolver.toMirrorSelector("central=https://mirror.example/maven2/"), r -> settingsMirror);
+				selector("central=https://mirror.example/maven2/"), r -> settingsMirror);
 
-		assertThat(selector.getMirror(CENTRAL).getId(), equalTo(ArtifactResolver.JBANG_MIRROR_ID));
+		assertThat(selector.getMirror(CENTRAL).getId(), equalTo(Settings.REPOS_MIRROR_ID));
 		assertThat(selector.getMirror(JITPACK), equalTo(settingsMirror));
 	}
 
 	@Test
 	void testInvalidMirror() {
-		assertThrows(ExitException.class, () -> ArtifactResolver.toMirrorSelector("central="));
-		assertThrows(ExitException.class, () -> ArtifactResolver.toMirrorSelector("=https://nexus.example/"));
-		assertThrows(ExitException.class, () -> ArtifactResolver.toMirrorSelector("nexus.example"));
+		assertThrows(ExitException.class, () -> selector("central="));
+		assertThrows(ExitException.class, () -> selector("=https://nexus.example/"));
+		assertThrows(ExitException.class, () -> selector("nexus.example"));
+		for (String id : Arrays.asList("", "local", "a/b", "a:b", "a b?")) {
+			assertThrows(ExitException.class,
+					() -> ArtifactResolver.toMirrorSelector(Collections.singletonMap(id, "https://x.example/")),
+					"id '" + id + "'");
+		}
 	}
 
 	@Test

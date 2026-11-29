@@ -291,13 +291,30 @@ jbang config set repos-mirror central=https://maven-central.storage-download.goo
 jbang config set repos-mirror "external:*, !jitpack=https://nexus.mycompany.com/maven/"
 ----
 
-The mirror gets the id `jbang-mirror` and takes precedence over the mirrors in `settings.xml`; repositories it doesn't match still use those. Like any configuration key it can be set per project with `jbang config set --file=. repos-mirror ...`.
+This mirror gets the id `jbang-repos-mirror`. To configure more than one mirror, or to give a mirror your own id, use `repos-mirror.<id>`:
+
+[source,bash]
+----
+jbang config set repos-mirror.corp "external:*,!jitpack=https://nexus.mycompany.com/maven/"
+jbang config set repos-mirror.jp jitpack=https://jitpack-proxy.mycompany.com/
+----
+
+The id is used in logs and error messages and to find credentials (see below). It follows the same rules as a Maven mirror id: it must not be `local` or contain any of `\/:"<>|?*`.
+
+A repository is redirected to the first mirror that matches, checked in this order:
+
+. a JBang mirror whose `<mirrorOf>` is exactly the repository id (like `repos-mirror.jp` for `jitpack` above)
+. the `repos-mirror.<id>` mirrors, sorted by id
+. the `repos-mirror` mirror
+. the mirrors in `settings.xml`, using Maven's rules
+
+Like any configuration key they can be set per project with `jbang config set --file=. ...`. A project's `repos-mirror.<id>` replaces a global one with the same id.
 
 ==== Mirror credentials
 
 Credentials for a mirror are looked up for the *mirror*, not for the repository it replaces:
 
-1. a `settings.xml` `<server>` whose `<id>` matches the mirror id (`corp` above, `jbang-mirror` for `repos-mirror`), otherwise
+1. a `settings.xml` `<server>` whose `<id>` matches the mirror id (`corp` above, `jbang-repos-mirror` for `repos-mirror`), otherwise
 2. the regular credential chain above (`.netrc`, `GITHUB_TOKEN`/`GITLAB_TOKEN`, `JBANG_AUTH_BASIC_*`, ...) for the mirror's host (`nexus.mycompany.com`).
 
 Credentials of the replaced repository are never sent to the mirror.

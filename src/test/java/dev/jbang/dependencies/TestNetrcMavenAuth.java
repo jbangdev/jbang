@@ -32,6 +32,7 @@ import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 
 import dev.jbang.BaseTest;
 import dev.jbang.ExitException;
+import dev.jbang.Settings;
 import dev.jbang.util.NetUtil;
 
 /**
@@ -167,7 +168,8 @@ public class TestNetrcMavenAuth extends BaseTest {
 			.repositories(Collections.singletonList(central))
 			.withUserSettings(true)
 			.settingsXml(settingsXml)
-			.mirror(jbangMirror)
+			.mirrors(jbangMirror == null ? Collections.emptyMap()
+					: Collections.singletonMap(Settings.REPOS_MIRROR_ID, jbangMirror))
 			.logging(false);
 		try (ArtifactResolver resolver = builder.build()) {
 			return assertThrows(ExitException.class, () -> resolver.resolve(Collections.singletonList(
@@ -560,6 +562,6 @@ public class TestNetrcMavenAuth extends BaseTest {
 				WireMock.findAll(WireMock.anyRequestedFor(WireMock.urlPathMatching("/jbang-mirror/.*"))).size(),
 				equalTo(all));
 		assertThat(requestsWithAuth(basicAuth("mirror-user", "mirror-pass")).size(), greaterThan(0));
-		assertThat(ex.getMessage(), containsString(ArtifactResolver.JBANG_MIRROR_ID));
+		assertThat(ex.getMessage(), containsString(Settings.REPOS_MIRROR_ID));
 	}
 }

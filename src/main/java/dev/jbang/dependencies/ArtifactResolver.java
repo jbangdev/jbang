@@ -63,7 +63,7 @@ public class ArtifactResolver implements Closeable {
 		private boolean withUserSettings;
 		private Path localFolder;
 		private Path settingsXml;
-		private String mirror;
+		private Map<String, String> mirrors = Collections.emptyMap();
 		private boolean updateCache;
 		private boolean loggingEnabled;
 
@@ -102,11 +102,12 @@ public class ArtifactResolver implements Closeable {
 		}
 
 		/**
-		 * A mirror as {@code [<mirrorOf>=]<url>}, taking precedence over the mirrors in
-		 * settings.xml. Without {@code <mirrorOf>} it mirrors {@code external:*}.
+		 * Mirrors as id to {@code [<mirrorOf>=]<url>}, tried in the given order and
+		 * taking precedence over the mirrors in settings.xml. Without
+		 * {@code <mirrorOf>} a mirror mirrors {@code external:*}.
 		 */
-		public Builder mirror(String mirror) {
-			this.mirror = mirror;
+		public Builder mirrors(Map<String, String> mirrors) {
+			this.mirrors = mirrors;
 			return this;
 		}
 
@@ -203,7 +204,7 @@ public class ArtifactResolver implements Closeable {
 		authSession.setAuthenticationSelector(new RepositoryAuthenticationSelector(
 				authSession.getAuthenticationSelector(), partialRepos));
 		authSession.setMirrorSelector(mirrorSelector(
-				builder.mirror != null ? toMirrorSelector(builder.mirror) : null,
+				builder.mirrors.isEmpty() ? null : toMirrorSelector(builder.mirrors),
 				authSession.getMirrorSelector()));
 		this.session = authSession;
 		this.remoteRepositories = context.repositorySystem()
@@ -429,12 +430,11 @@ public class ArtifactResolver implements Closeable {
 		}
 	}
 
-	static final String JBANG_MIRROR_ID = "jbang-mirror";
 	private static final List<String> CENTRAL_URLS = Arrays.asList("https://repo1.maven.org/maven2",
 			"https://repo.maven.apache.org/maven2");
 
 	/**
-	 * The JBang mirror wins over the settings.xml mirrors. Maven Central is matched
+	 * The JBang mirrors win over the settings.xml mirrors. Maven Central is matched
 	 * as "central" whatever id it was given (e.g. "mavencentral" from //REPOS), so
 	 * a mirror of central also covers it.
 	 */
@@ -450,11 +450,29 @@ public class ArtifactResolver implements Closeable {
 	}
 
 	/**
+	 * Builds a selector for mirrors given as id to {@code [<mirrorOf>=]<url>}. Like
+	 * Maven it first looks for a mirror whose {@code <mirrorOf>} is exactly the
+	 * repository id, then takes the first matching mirror in the given order.
+	 */
+	static DefaultMirrorSelector toMirrorSelector(Map<String, String> mirrors) {
+		DefaultMirrorSelector selector = new DefaultMirrorSelector();
+		mirrors.forEach((id, spec) -> addMirror(selector, id, spec));
+		return selector;
+	}
+
+	/**
 	 * Parses {@code [<mirrorOf>=]<url>}. {@code <mirrorOf>} uses Maven's syntax and
 	 * can't contain '=', so the first '=' separates it from the URL unless it is
 	 * part of the URL itself (no scope given).
 	 */
-	static DefaultMirrorSelector toMirrorSelector(String spec) {
+	private static void addMirror(DefaultMirrorSelector selector, String id, String spec) {
+		String key = Settings.REPOS_MIRROR_ID.equals(id) ? Settings.CONFIG_REPOS_MIRROR
+				: Settings.CONFIG_REPOS_MIRROR + "." + id;
+		// same rules as Maven applies to mirror ids in settings.xml
+		if (id.isEmpty() || id.equals("local") || id.matches(".*[\\\\/:\"<>|?*].*")) {
+			throw ExitException.invalidInput("Invalid mirror id '" + id + "' in '" + key
+					+ "', it must not be empty or 'local' and must not contain any of \\/:\"<>|?*");
+		}
 		String mirrorOf = "external:*";
 		String url = spec.trim();
 		int eq = url.indexOf('=');
@@ -467,9 +485,9 @@ public class ArtifactResolver implements Closeable {
 			url = url.substring(eq + 1).trim();
 		}
 		if (mirrorOf.isEmpty() || !url.contains("://")) {
-			throw ExitException.invalidInput("Invalid repos-mirror '" + spec + "', expected [<mirrorOf>=]<url>");
+			throw ExitException.invalidInput("Invalid " + key + " '" + spec + "', expected [<mirrorOf>=]<url>");
 		}
-		return new DefaultMirrorSelector().add(JBANG_MIRROR_ID, url, "default", false, false, mirrorOf, null);
+		selector.add(id, url, "default", false, false, mirrorOf, null);
 	}
 
 	/**

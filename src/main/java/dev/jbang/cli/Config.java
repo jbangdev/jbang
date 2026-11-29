@@ -35,7 +35,7 @@ public class Config extends BaseCommand {
 			new AvailableOption(Settings.CONFIG_CONNECTION_TIMEOUT,
 					"The timeout in milliseconds that will be used for any remote connections"),
 			new AvailableOption(Settings.CONFIG_REPOS_MIRROR,
-					"Mirror for the dependency repositories (--repos, //REPOS and transitive ones), as '[<mirrorOf>=]<url>'. Without <mirrorOf> it mirrors 'external:*'. Takes precedence over mirrors in settings.xml"),
+					"Mirror for the dependency repositories (--repos, //REPOS and transitive ones), as '[<mirrorOf>=]<url>'. Without <mirrorOf> it mirrors 'external:*'. Use 'repos-mirror.<id>' for more mirrors or your own id. Takes precedence over mirrors in settings.xml"),
 			new AvailableOption(Settings.CONFIG_MAVEN_SETTINGS,
 					"Path to the Maven settings.xml to use instead of ~/.m2/settings.xml (the JBANG_MAVEN_SETTINGS environment variable takes precedence)")
 	};
