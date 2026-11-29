@@ -237,7 +237,7 @@ If you add any `//REPOS` lines `jbang` will no longer consult `mavencentral` thu
 ====
 For secure authentication `jbang` will honor `~/.m2/settings.xml` and `~/.m2/settings-security.xml` for configuring
 username/passwords. Credentials from `~/.netrc`, `GITHUB_TOKEN`, `GITLAB_TOKEN`, and git credential helpers
-are also applied automatically — see xref:configuration.adoc#_http_authentication[HTTP Authentication] for details.
+are also applied automatically — see xref:configuration.adoc#http-authentication[HTTP Authentication] for details.
 ====
 
 By default, `jbang` uses `~/.m2` as local repository, but this can be overwritten by the environment variable `JBANG_REPO`.
@@ -251,7 +251,7 @@ export JBANG_MAVEN_SETTINGS=/path/to/settings.xml
 jbang config set maven-settings /path/to/settings.xml
 ----
 
-Mirrors, proxies, `<server>` credentials and `<localRepository>` are taken from that file. See xref:configuration.adoc#_maven_mirrors[Maven mirrors] for using a mirror or repository manager.
+Mirrors, proxies, `<server>` credentials and `<localRepository>` are taken from that file. See xref:configuration.adoc#maven-mirrors[Maven mirrors] for using a mirror or repository manager.
 
 === Relative Repository Paths [EXPERIMENTAL]
 

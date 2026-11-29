@@ -17,6 +17,7 @@ import java.util.Map;
 
 import org.eclipse.aether.repository.MirrorSelector;
 import org.eclipse.aether.repository.RemoteRepository;
+import org.eclipse.aether.util.repository.DefaultMirrorSelector;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -146,6 +147,24 @@ public class TestMavenSettings extends BaseTest {
 		assertThat(mirror.getUrl(), equalTo("https://mirror.example/maven2/"));
 		assertThat(selector.getMirror(repo("mavencentral", "https://repo.maven.apache.org/maven2")), notNullValue());
 		assertThat(selector.getMirror(JITPACK), nullValue());
+	}
+
+	private static RemoteRepository mirrorFor(String mirrorOf, RemoteRepository repo) {
+		DefaultMirrorSelector settings = new DefaultMirrorSelector().add("corp", "https://corp.example/", "default",
+				false, false, mirrorOf, null);
+		return ArtifactResolver.mirrorSelector(null, settings).getMirror(repo);
+	}
+
+	@Test
+	void testRulesNamingTheOriginalCentralIdAreKept() {
+		RemoteRepository mavencentral = repo("mavencentral", "https://repo1.maven.org/maven2/");
+
+		assertThat(mirrorFor("mavencentral", mavencentral), notNullValue());
+		assertThat(mirrorFor("central", mavencentral), notNullValue());
+		assertThat(mirrorFor("*,!mavencentral", mavencentral), nullValue());
+		assertThat(mirrorFor("*,!central", mavencentral), nullValue());
+		assertThat(mirrorFor("*", mavencentral), notNullValue());
+		assertThat(mirrorFor("jitpack", mavencentral), nullValue());
 	}
 
 	@Test

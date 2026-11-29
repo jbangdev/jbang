@@ -247,7 +247,7 @@ As long as `gh auth login --hostname github.mycompany.com` has been run, JBang w
 
 === Maven mirrors
 
-JBang honors `<mirrors>` in `~/.m2/settings.xml` (or the file set in `JBANG_MAVEN_SETTINGS`), just like Maven. This is the way to send all dependency downloads through a corporate repository manager (Nexus, Artifactory, ...) or a Maven Central mirror:
+JBang honors `<mirrors>` in `~/.m2/settings.xml` (or the file set in `JBANG_MAVEN_SETTINGS`), just like Maven. This is the way to send all dependency downloads through a repository manager (Nexus, Artifactory, ...) or a Maven Central mirror:
 
 ```xml
 <settings>
@@ -273,7 +273,7 @@ JBang honors `<mirrors>` in `~/.m2/settings.xml` (or the file set in `JBANG_MAVE
 | `*,!jitpack` | every repository except `jitpack`
 |===
 
-Repositories from `--repos`, `//REPOS` and transitive dependencies are all redirected to a matching mirror. Note that in `settings.xml` Maven doesn't allow whitespace around the commas: `!jitpack, *` mirrors nothing.
+Repositories from `--repos`, `//REPOS` and transitive dependencies are all redirected to a matching mirror.
 
 ==== Mirror without changing settings.xml
 
@@ -287,7 +287,7 @@ jbang config set repos-mirror https://nexus.mycompany.com/repository/maven-publi
 # only Maven Central
 jbang config set repos-mirror central=https://maven-central.storage-download.googleapis.com/maven2/
 
-# any <mirrorOf> expression, whitespace around the commas is ignored here
+# any <mirrorOf> expression, whitespace around the commas is ignored
 jbang config set repos-mirror "external:*, !jitpack=https://nexus.mycompany.com/maven/"
 ----
 
