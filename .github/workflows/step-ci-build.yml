@@ -31,6 +31,12 @@
 #   Maven repo, not into JBANG_REPO.
 #
 # All caches share the repository's 10 GB limit and are evicted least recently used first.
+#
+# Maven Central mirror:
+#   Whatever the caches lack is resolved through Google's mirror of Maven Central instead of
+#   Central itself, which rate limits CI (HTTP 429). shared-build-setup writes a
+#   ~/.m2/settings.xml mirroring "central" to JBANG_CI_MAVEN_CENTRAL_MIRROR, which jbang
+#   (and Quarkus' resolver) honor. Unit tests don't see it, they use their own user.home.
 
 name: step-ci-build
 on:
@@ -59,6 +65,9 @@ on:
   workflow_call:
     inputs: *inputs
 
+
+env:
+  JBANG_CI_MAVEN_CENTRAL_MIRROR: https://maven-central.storage-download.googleapis.com/maven2/
 
 jobs:
   format-check:
