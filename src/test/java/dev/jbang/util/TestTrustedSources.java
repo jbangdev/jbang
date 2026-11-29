@@ -22,6 +22,10 @@ public class TestTrustedSources extends BaseTest {
 				Util.goodTrustURL(
 						"https://repo1.maven.org/maven2/io/quarkus/quarkus-cli/2.0.0.Final/quarkus-cli-2.0.0.Final-runner.jar"));
 
+		assertEquals("https://repo.maven.apache.org/maven2/io/quarkus/quarkus-cli/",
+				Util.goodTrustURL(
+						"https://repo.maven.apache.org/maven2/io/quarkus/quarkus-cli/2.0.0.Final/quarkus-cli-2.0.0.Final-runner.jar"));
+
 		assertEquals("https://github.com/t.java",
 				Util.goodTrustURL("https://github.com/t.java"));
 

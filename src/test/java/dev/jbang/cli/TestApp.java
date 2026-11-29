@@ -203,7 +203,7 @@ public class TestApp extends BaseTest {
 
 		ProjectBuilder pb = app.createBaseProjectBuilder();
 		Project prj = pb.build(src);
-		assertThat(prj.getRepositories(), hasItem(new MavenRepo("central", "https://repo1.maven.org/maven2/")));
+		assertThat(prj.getRepositories(), hasItem(new MavenRepo("central", "https://repo.maven.apache.org/maven2/")));
 	}
 
 	@Test
