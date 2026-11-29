@@ -12,6 +12,7 @@ import dev.jbang.util.Util;
 
 public class Settings {
 	public static final String JBANG_REPO = "JBANG_REPO";
+	public static final String JBANG_MAVEN_SETTINGS = "JBANG_MAVEN_SETTINGS";
 	public static final String JBANG_DIR = "JBANG_DIR";
 	public static final String JBANG_CACHE_DIR = "JBANG_CACHE_DIR";
 	public static final String JBANG_LOCAL_ROOT = "JBANG_LOCAL_ROOT";
@@ -37,6 +38,15 @@ public class Settings {
 
 	final public static String CONFIG_CACHE_EVICT = "cache-evict";
 	final public static String DEFAULT_CACHE_EVICT = "PT12H";
+
+	public static Path getMavenSettingsXmlOverride() {
+		String settingsXml = System.getenv().get(JBANG_MAVEN_SETTINGS);
+		if (settingsXml != null && !settingsXml.trim().isEmpty()) {
+			return Paths.get(settingsXml);
+		} else {
+			return null;
+		}
+	}
 
 	public static Path getJBangLocalMavenRepoOverride() {
 		String jbangRepo = System.getenv().get(JBANG_REPO);

@@ -3,8 +3,6 @@ package dev.jbang.dependencies;
 import static dev.jbang.util.Util.infoMsg;
 
 import java.io.Closeable;
-import java.net.MalformedURLException;
-import java.net.URL;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -22,7 +20,6 @@ import org.eclipse.aether.artifact.DefaultArtifactType;
 import org.eclipse.aether.collection.CollectRequest;
 import org.eclipse.aether.graph.Dependency;
 import org.eclipse.aether.metadata.Metadata;
-import org.eclipse.aether.repository.Authentication;
 import org.eclipse.aether.repository.RemoteRepository;
 import org.eclipse.aether.resolution.ArtifactDescriptorException;
 import org.eclipse.aether.resolution.ArtifactDescriptorRequest;
@@ -36,14 +33,13 @@ import org.eclipse.aether.resolution.DependencyResult;
 import org.eclipse.aether.resolution.VersionRangeRequest;
 import org.eclipse.aether.resolution.VersionRangeResolutionException;
 import org.eclipse.aether.resolution.VersionRangeResult;
+import org.eclipse.aether.transfer.ArtifactTransferException;
 import org.eclipse.aether.util.artifact.JavaScopes;
 import org.eclipse.aether.util.artifact.SubArtifact;
-import org.eclipse.aether.util.repository.AuthenticationBuilder;
 import org.eclipse.aether.util.repository.SimpleArtifactDescriptorPolicy;
 
 import dev.jbang.ExitException;
 import dev.jbang.Settings;
-import dev.jbang.util.NetUtil;
 import dev.jbang.util.Util;
 
 import eu.maveniverse.maven.mima.context.Context;
@@ -52,6 +48,8 @@ import eu.maveniverse.maven.mima.context.Runtimes;
 
 public class ArtifactResolver implements Closeable {
 	private final Context context;
+	private final RepositorySystemSession session;
+	private final List<RemoteRepository> remoteRepositories;
 	private final boolean downloadSources;
 
 	public static class Builder {
@@ -145,7 +143,9 @@ public class ArtifactResolver implements Closeable {
 
 		final List<RemoteRepository> partialRepos; // always have reposes, at least Central if no user defined ones
 		if (builder.repositories != null) {
-			partialRepos = builder.repositories.stream().map(this::toRemoteRepo).collect(Collectors.toList());
+			partialRepos = builder.repositories.stream()
+				.map(r -> new RemoteRepository.Builder(r.getId(), "default", r.getUrl()).build())
+				.collect(Collectors.toList());
 		} else {
 			partialRepos = Collections.singletonList(ContextOverrides.CENTRAL);
 		}
@@ -168,6 +168,7 @@ public class ArtifactResolver implements Closeable {
 					ContextOverrides.AddRepositoriesOp.REPLACE) // ignore
 																// settings.xml
 																// reposes
+			.keepBareRepositories(true) // mirrors and auth applied below
 			.artifactUpdatePolicy(builder.updateCache
 					? ContextOverrides.UpdatePolicy.ALWAYS
 					: null)
@@ -180,6 +181,26 @@ public class ArtifactResolver implements Closeable {
 				Collections.singletonList(new DefaultArtifactType("fatjar", "jar", null, "java", true, true)));
 
 		this.context = Runtimes.INSTANCE.getRuntime().create(overridesBuilder.build());
+
+		// MIMA's session only knows settings.xml <server> credentials, which the
+		// resolver looks up by id. Layer the JBang credential chain on top so it
+		// also applies to configured repositories and to mirrors replacing them.
+		DefaultRepositorySystemSession authSession = new DefaultRepositorySystemSession(
+				context.repositorySystemSession());
+		authSession.setAuthenticationSelector(new RepositoryAuthenticationSelector(
+				authSession.getAuthenticationSelector(), partialRepos));
+		this.session = authSession;
+		this.remoteRepositories = context.repositorySystem()
+			.newResolutionRepositories(session, context.remoteRepositories());
+		for (RemoteRepository repo : remoteRepositories) {
+			if (!repo.getMirroredRepositories().isEmpty()) {
+				Util.verboseMsg(String.format("Using mirror %s (%s) for %s", repo.getId(), repo.getUrl(),
+						repo.getMirroredRepositories()
+							.stream()
+							.map(RemoteRepository::getId)
+							.collect(Collectors.joining(", "))));
+			}
+		}
 	}
 
 	@Override
@@ -190,25 +211,24 @@ public class ArtifactResolver implements Closeable {
 	public void downloadSources(Artifact artifact) {
 		try {
 			context.repositorySystem()
-				.resolveArtifact(context.repositorySystemSession(), new ArtifactRequest()
+				.resolveArtifact(session, new ArtifactRequest()
 					.setArtifact(
 							new SubArtifact(
 									artifact,
 									"sources",
 									"jar"))
 					.setRepositories(
-							context.remoteRepositories()));
+							remoteRepositories));
 		} catch (ArtifactResolutionException e) {
 			Util.verboseMsg("Could not resolve sources for " + artifact);
 		}
 	}
 
 	public List<ArtifactInfo> resolve(List<String> depIds) {
-		context.repositorySystemSession().getData().set("depIds", depIds);
+		session.getData().set("depIds", depIds);
 		// Maven is by default "forgiving" for dependency POM loading: here we want to
 		// ensure that all enlisted deps exists for sure
-		DefaultRepositorySystemSession strictSession = new DefaultRepositorySystemSession(
-				context.repositorySystemSession());
+		DefaultRepositorySystemSession strictSession = new DefaultRepositorySystemSession(session);
 
 		strictSession.setArtifactDescriptorPolicy(new SimpleArtifactDescriptorPolicy(false, false));
 		try {
@@ -235,11 +255,11 @@ public class ArtifactResolver implements Closeable {
 			CollectRequest collectRequest = new CollectRequest()
 				.setManagedDependencies(managedDeps)
 				.setDependencies(deps)
-				.setRepositories(context.remoteRepositories());
+				.setRepositories(remoteRepositories);
 
 			DependencyRequest dependencyRequest = new DependencyRequest(collectRequest, null);
 			DependencyResult dependencyResult = context.repositorySystem()
-				.resolveDependencies(context.repositorySystemSession(),
+				.resolveDependencies(session,
 						dependencyRequest);
 			List<ArtifactResult> artifacts = dependencyResult.getArtifactResults();
 
@@ -299,7 +319,6 @@ public class ArtifactResolver implements Closeable {
 
 			@SuppressWarnings("unchecked")
 			private void printEvent(String groupId, String artId, String version, String type, String classifier) {
-				RepositorySystemSession session = context.repositorySystemSession();
 				List<String> depIds = (List<String>) session.getData().get("depIds");
 				if (depIds == null) {
 					return;
@@ -364,13 +383,13 @@ public class ArtifactResolver implements Closeable {
 		try {
 			if (artifact.getVersion().trim().isEmpty()) {
 				return new ArtifactDescriptorResult(
-						new ArtifactDescriptorRequest(artifact, context.remoteRepositories(), ""));
+						new ArtifactDescriptorRequest(artifact, remoteRepositories, ""));
 			}
 			// one must resolve version, as it may be range; reading descriptor is possible
 			// only from exact versions
 			VersionRangeRequest versionRangeRequest = new VersionRangeRequest().setArtifact(artifact)
 				.setRepositories(
-						context.remoteRepositories());
+						remoteRepositories);
 			VersionRangeResult versionRangeResult = context.repositorySystem()
 				.resolveVersionRange(session, versionRangeRequest);
 			if (versionRangeResult.getVersions().isEmpty()) {
@@ -384,37 +403,27 @@ public class ArtifactResolver implements Closeable {
 						artifact.setVersion(
 								version))
 				.setRepositories(
-						context.remoteRepositories());
+						remoteRepositories);
 			return context.repositorySystem()
 				.readArtifactDescriptor(session, descriptorRequest);
 		} catch (VersionRangeResolutionException | ArtifactDescriptorException ex) {
-			throw new ExitException(1, "Could not read artifact descriptor for " + artifact, ex);
+			throw new ExitException(1,
+					"Could not read artifact descriptor for " + artifact + ": " + describeFailure(ex),
+					ex);
 		}
 	}
 
-	private RemoteRepository toRemoteRepo(MavenRepo repo) {
-		RemoteRepository.Builder builder = new RemoteRepository.Builder(repo.getId(), "default", repo.getUrl());
-
-		// Apply credentials from .netrc / env vars as a baseline.
-		// If ~/.m2/settings.xml also has a <server> entry whose ID matches
-		// this repository's ID, MIMA's AuthenticationSelector will override
-		// the netrc auth during newResolutionRepositories() — which is the
-		// correct precedence (Maven-native config wins).
-		try {
-			URL url = new URL(repo.getUrl());
-			String[] creds = NetUtil.getCredentialsForHost(url.getHost());
-			if (creds != null) {
-				Authentication auth = new AuthenticationBuilder()
-					.addUsername(creds[0])
-					.addPassword(creds[1])
-					.build();
-				builder.setAuthentication(auth);
+	/**
+	 * The resolver's top-level messages don't say which repository (or mirror)
+	 * failed and why, the underlying transfer error does.
+	 */
+	private static String describeFailure(Exception ex) {
+		for (Throwable t = ex; t != null; t = t.getCause()) {
+			if (t instanceof ArtifactTransferException) {
+				return t.getMessage();
 			}
-		} catch (MalformedURLException e) {
-			Util.verboseMsg("Could not parse repository URL for auth lookup: " + repo.getUrl());
 		}
-
-		return builder.build();
+		return ex.getMessage();
 	}
 
 	private static Dependency toDependency(Artifact artifact) {
@@ -430,7 +439,7 @@ public class ArtifactResolver implements Closeable {
 		String cls = coord.getClassifier();
 		String ext = coord.getType();
 		if (coord.getType() != null) {
-			ArtifactType type = context.repositorySystemSession().getArtifactTypeRegistry().get(coord.getType());
+			ArtifactType type = session.getArtifactTypeRegistry().get(coord.getType());
 			if (type != null) {
 				ext = type.getExtension();
 				cls = Optional.ofNullable(cls).orElse(type.getClassifier());
@@ -448,7 +457,11 @@ public class ArtifactResolver implements Closeable {
 	}
 
 	public static Path getLocalMavenRepo() {
-		try (ArtifactResolver ar = Builder.create().localFolder(Settings.getJBangLocalMavenRepoOverride()).build()) {
+		try (ArtifactResolver ar = Builder.create()
+			.withUserSettings(true)
+			.settingsXml(Settings.getMavenSettingsXmlOverride())
+			.localFolder(Settings.getJBangLocalMavenRepoOverride())
+			.build()) {
 			return ar.context
 				.repositorySystemSession()
 				.getLocalRepository()

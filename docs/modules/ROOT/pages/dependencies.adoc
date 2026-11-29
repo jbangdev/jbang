@@ -242,6 +242,15 @@ are also applied automatically — see xref:configuration.adoc#_http_authenticat
 
 By default, `jbang` uses `~/.m2` as local repository, but this can be overwritten by the environment variable `JBANG_REPO`.
 
+`jbang` reads Maven settings from `~/.m2/settings.xml`. Set `JBANG_MAVEN_SETTINGS` to use another file, for example a per-project or CI specific one:
+
+[source,bash]
+----
+export JBANG_MAVEN_SETTINGS=/path/to/settings.xml
+----
+
+Mirrors, proxies, `<server>` credentials and `<localRepository>` are taken from that file. See xref:configuration.adoc#_maven_mirrors[Maven mirrors] for using a mirror or repository manager.
+
 === Relative Repository Paths [EXPERIMENTAL]
 
 You can use relative paths to reference repositories. This is useful if you want to use a local Maven repository or a custom repository. For example using Gradle and its `publishAllPublicationsToBuildRepository` task, it can be useful to use: `--repos local=./build/repo`.

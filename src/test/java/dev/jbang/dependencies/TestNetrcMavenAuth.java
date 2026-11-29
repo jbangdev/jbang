@@ -1,10 +1,12 @@
 package dev.jbang.dependencies;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -17,6 +19,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import org.eclipse.aether.repository.RemoteRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +31,7 @@ import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 
 import dev.jbang.BaseTest;
+import dev.jbang.ExitException;
 import dev.jbang.util.NetUtil;
 
 /**
@@ -128,6 +132,49 @@ public class TestNetrcMavenAuth extends BaseTest {
 		}
 
 		return WireMock.findAll(WireMock.anyRequestedFor(WireMock.anyUrl()));
+	}
+
+	/**
+	 * settings.xml mirroring "central" to the WireMock server, optionally with a
+	 * {@code <server>} entry for the mirror.
+	 */
+	private Path writeMirrorSettingsXml(WireMockRuntimeInfo wmri, String serverXml) throws IOException {
+		return writeSettingsXml(
+				"<settings>\n"
+						+ "  <mirrors>\n"
+						+ "    <mirror>\n"
+						+ "      <id>corp-mirror</id>\n"
+						+ "      <mirrorOf>central</mirrorOf>\n"
+						+ "      <url>" + wmri.getHttpBaseUrl() + "/mirror/</url>\n"
+						+ "    </mirror>\n"
+						+ "  </mirrors>\n"
+						+ serverXml
+						+ "</settings>\n");
+	}
+
+	/**
+	 * Resolve a dummy artifact from "central" (pointed at a host that must never be
+	 * contacted) through the mirror configured in settings.xml.
+	 */
+	private ExitException resolveViaMirror(Path settingsXml) {
+		MavenRepo central = new MavenRepo("central", "http://original.example/maven2/");
+		ArtifactResolver.Builder builder = ArtifactResolver.Builder
+			.create()
+			.repositories(Collections.singletonList(central))
+			.withUserSettings(true)
+			.settingsXml(settingsXml)
+			.logging(false);
+		try (ArtifactResolver resolver = builder.build()) {
+			return assertThrows(ExitException.class, () -> resolver.resolve(Collections.singletonList(
+					"com.example.test:nonexistent-artifact:1.0.0")));
+		}
+	}
+
+	private static List<LoggedRequest> requestsWithAuth(String auth) {
+		return WireMock.findAll(WireMock.anyRequestedFor(WireMock.anyUrl()))
+			.stream()
+			.filter(r -> auth.equals(r.getHeader("Authorization")))
+			.collect(Collectors.toList());
 	}
 
 	// --- Unit-level tests for NetUtil.getCredentialsForHost ---
@@ -422,5 +469,75 @@ public class TestNetrcMavenAuth extends BaseTest {
 		assertThat(creds, notNullValue());
 		assertThat(creds[0], equalTo("myuser"));
 		assertThat(creds[1], equalTo("fallback-pass"));
+	}
+
+	// --- Mirrors from settings.xml ---
+
+	@Test
+	void testNetrcCredentialsForMirrorHostSentToMirror(WireMockRuntimeInfo wmri) throws IOException {
+		setNetrc("machine localhost\nlogin mirror-user\npassword mirror-pass\n"
+				+ "machine original.example\nlogin central-user\npassword central-pass\n");
+		Path settings = writeMirrorSettingsXml(wmri, "");
+
+		stubAuthenticatedMavenRepo("mirror-user", "mirror-pass");
+		resolveViaMirror(settings);
+
+		assertThat("Mirror should get .netrc credentials for its own host",
+				requestsWithAuth(basicAuth("mirror-user", "mirror-pass")).size(), greaterThan(0));
+		assertThat("Credentials of the mirrored repository must not be sent to the mirror",
+				requestsWithAuth(basicAuth("central-user", "central-pass")).size(), equalTo(0));
+		assertThat("All requests should go to the mirror",
+				WireMock.findAll(WireMock.anyRequestedFor(WireMock.urlPathMatching("/mirror/.*"))).size(),
+				equalTo(WireMock.findAll(WireMock.anyRequestedFor(WireMock.anyUrl())).size()));
+	}
+
+	@Test
+	void testSettingsXmlServerForMirrorOverridesNetrc(WireMockRuntimeInfo wmri) throws IOException {
+		setNetrc("machine localhost\nlogin netrc-user\npassword netrc-pass\n");
+		Path settings = writeMirrorSettingsXml(wmri,
+				"  <servers>\n"
+						+ "    <server>\n"
+						+ "      <id>corp-mirror</id>\n"
+						+ "      <username>settings-user</username>\n"
+						+ "      <password>settings-pass</password>\n"
+						+ "    </server>\n"
+						+ "  </servers>\n");
+
+		stubAuthenticatedMavenRepo("settings-user", "settings-pass");
+		resolveViaMirror(settings);
+
+		assertThat(requestsWithAuth(basicAuth("settings-user", "settings-pass")).size(), greaterThan(0));
+		assertThat(requestsWithAuth(basicAuth("netrc-user", "netrc-pass")).size(), equalTo(0));
+	}
+
+	@Test
+	void testMirrorFailureMentionsMirrorAndStatus(WireMockRuntimeInfo wmri) throws IOException {
+		setNetrc("");
+		Path settings = writeMirrorSettingsXml(wmri, "");
+
+		stubAuthenticatedMavenRepo("mirror-user", "mirror-pass");
+		ExitException ex = resolveViaMirror(settings);
+
+		assertThat(ex.getMessage(), containsString("corp-mirror"));
+		assertThat(ex.getMessage(), containsString("401"));
+	}
+
+	@Test
+	void testNoChainCredentialsForPomDeclaredRepository() throws IOException {
+		setNetrc("default\nlogin fallback\npassword fallbackpass\n");
+		RemoteRepository configured = new RemoteRepository.Builder("acme", "default", "https://acme.example/maven/")
+			.build();
+		RepositoryAuthenticationSelector selector = new RepositoryAuthenticationSelector(r -> null,
+				Collections.singletonList(configured));
+
+		assertThat(selector.getAuthentication(configured), notNullValue());
+		assertThat("Same id but a different URL is not the configured repository",
+				selector.getAuthentication(
+						new RemoteRepository.Builder("acme", "default", "https://evil.example/maven/").build()),
+				nullValue());
+		assertThat("Repositories declared in POMs get no chain credentials",
+				selector.getAuthentication(
+						new RemoteRepository.Builder("pom-repo", "default", "https://pom.example/maven/").build()),
+				nullValue());
 	}
 }

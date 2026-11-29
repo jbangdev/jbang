@@ -2,6 +2,7 @@ package dev.jbang.dependencies;
 
 import static dev.jbang.Settings.CP_SEPARATOR;
 import static dev.jbang.Settings.getJBangLocalMavenRepoOverride;
+import static dev.jbang.Settings.getMavenSettingsXmlOverride;
 import static dev.jbang.util.Util.errorMsg;
 import static dev.jbang.util.Util.infoMsg;
 import static dev.jbang.util.Util.isWindows;
@@ -107,6 +108,7 @@ public class DependencyUtil {
 			.create()
 			.repositories(repos)
 			.withUserSettings(true)
+			.settingsXml(getMavenSettingsXmlOverride())
 			.localFolder(getJBangLocalMavenRepoOverride())
 			.offline(offline)
 			.ignoreTransitiveRepositories(

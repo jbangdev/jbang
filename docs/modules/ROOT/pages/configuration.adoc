@@ -245,6 +245,33 @@ jbang-auth-host github.mycompany.com
 
 As long as `gh auth login --hostname github.mycompany.com` has been run, JBang will use the stored token.
 
+=== Maven mirrors
+
+JBang honors `<mirrors>` in `~/.m2/settings.xml` (or the file set in `JBANG_MAVEN_SETTINGS`), just like Maven. This is the way to send all dependency downloads through a corporate repository manager (Nexus, Artifactory, ...) or a Maven Central mirror:
+
+```xml
+<settings>
+  <mirrors>
+    <mirror>
+      <id>corp</id>
+      <mirrorOf>*</mirrorOf>
+      <url>https://nexus.mycompany.com/repository/maven-public/</url>
+    </mirror>
+  </mirrors>
+</settings>
+```
+
+`<mirrorOf>` takes the same values as in Maven: a repository id such as `central`, `*`, `external:*`, or a comma separated list. Repositories from `--repos`, `//REPOS` and transitive dependencies are all redirected to a matching mirror.
+
+Credentials for a mirror are looked up for the *mirror*, not for the repository it replaces:
+
+1. a `settings.xml` `<server>` whose `<id>` matches the mirror id (`corp` above), otherwise
+2. the regular credential chain above (`.netrc`, `GITHUB_TOKEN`/`GITLAB_TOKEN`, `JBANG_AUTH_BASIC_*`, ...) for the mirror's host (`nexus.mycompany.com`).
+
+Credentials of the replaced repository are never sent to the mirror.
+
+With `--verbose` JBang prints which mirror is used, e.g. `Using mirror corp (https://nexus.mycompany.com/repository/maven-public/) for central`.
+
 === Debugging authentication
 
 Use `--verbose` to see which credential source JBang selected for each request:
