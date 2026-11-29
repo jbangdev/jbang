@@ -265,7 +265,7 @@ JBang honors `<mirrors>` in `~/.m2/settings.xml` (or the file set in `JBANG_MAVE
 
 [cols="1,3"]
 |===
-| `central` | Maven Central. JBang matches any repository with Maven Central's URL (or that of `google-central`, Google's mirror of it) as `central`, also when it was added under another id such as `//REPOS mavencentral`. Other repositories are matched by their `--repos`/`//REPOS` id, e.g. `jitpack`
+| `central` | Maven Central. JBang matches any repository with Maven Central's URL as `central`, also when it was added under another id such as `//REPOS mavencentral`. Other repositories are matched by their `--repos`/`//REPOS` id, e.g. `jitpack`
 | `*` | every repository
 | `external:*` | every repository except `localhost` and `file:` ones
 | `external:http:*` | every plain `http:` repository except `localhost`

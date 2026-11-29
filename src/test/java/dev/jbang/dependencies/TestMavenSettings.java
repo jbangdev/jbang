@@ -147,8 +147,6 @@ public class TestMavenSettings extends BaseTest {
 		assertThat(mirror, notNullValue());
 		assertThat(mirror.getUrl(), equalTo("https://mirror.example/maven2/"));
 		assertThat(selector.getMirror(repo("mavencentral", "https://repo.maven.apache.org/maven2")), notNullValue());
-		MavenRepo googleCentral = DependencyUtil.toMavenRepo("google-central");
-		assertThat(selector.getMirror(repo(googleCentral.getId(), googleCentral.getUrl())), notNullValue());
 		assertThat(selector.getMirror(JITPACK), nullValue());
 	}
 

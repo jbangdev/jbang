@@ -431,7 +431,7 @@ public class ArtifactResolver implements Closeable {
 	}
 
 	private static final List<String> CENTRAL_URLS = Arrays.asList("https://repo1.maven.org/maven2",
-			"https://repo.maven.apache.org/maven2", "https://maven-central.storage-download.googleapis.com/maven2");
+			"https://repo.maven.apache.org/maven2");
 
 	/**
 	 * The JBang mirrors win over the settings.xml mirrors. Maven Central added
