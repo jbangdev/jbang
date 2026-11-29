@@ -27,6 +27,24 @@ runs:
       with:
         java-version: ${{ inputs.java-version }}
         distribution: temurin
+    # Must come after setup-java, which overwrites ~/.m2/settings.xml. Only workflows that
+    # set JBANG_CI_MAVEN_CENTRAL_MIRROR get it; see "Maven Central mirror" in step-ci-build.yml.
+    - name: Mirror Maven Central
+      if: ${{ env.JBANG_CI_MAVEN_CENTRAL_MIRROR != '' }}
+      shell: bash
+      run: |
+        mkdir -p ~/.m2
+        cat > ~/.m2/settings.xml <<EOF
+        <settings>
+          <mirrors>
+            <mirror>
+              <id>ci-maven-central-mirror</id>
+              <mirrorOf>central</mirrorOf>
+              <url>${JBANG_CI_MAVEN_CENTRAL_MIRROR}</url>
+            </mirror>
+          </mirrors>
+        </settings>
+        EOF
     # Caches the Gradle User Home; see "Caching" in .github/workflows/step-ci-build.yml.
     # Defaults we rely on: cache-read-only (only the default branch writes, PRs restore)
     # and cache-cleanup: on-success (stale files are removed before saving).
