@@ -157,12 +157,17 @@ public class TestNetrcMavenAuth extends BaseTest {
 	 * contacted) through the mirror configured in settings.xml.
 	 */
 	private ExitException resolveViaMirror(Path settingsXml) {
+		return resolveViaMirror(settingsXml, null);
+	}
+
+	private ExitException resolveViaMirror(Path settingsXml, String jbangMirror) {
 		MavenRepo central = new MavenRepo("central", "http://original.example/maven2/");
 		ArtifactResolver.Builder builder = ArtifactResolver.Builder
 			.create()
 			.repositories(Collections.singletonList(central))
 			.withUserSettings(true)
 			.settingsXml(settingsXml)
+			.mirror(jbangMirror)
 			.logging(false);
 		try (ArtifactResolver resolver = builder.build()) {
 			return assertThrows(ExitException.class, () -> resolver.resolve(Collections.singletonList(
@@ -539,5 +544,22 @@ public class TestNetrcMavenAuth extends BaseTest {
 				selector.getAuthentication(
 						new RemoteRepository.Builder("pom-repo", "default", "https://pom.example/maven/").build()),
 				nullValue());
+	}
+
+	@Test
+	void testJBangMirrorTakesPrecedenceOverSettingsXmlMirror(WireMockRuntimeInfo wmri) throws IOException {
+		setNetrc("machine localhost\nlogin mirror-user\npassword mirror-pass\n");
+		Path settings = writeMirrorSettingsXml(wmri, "");
+
+		stubAuthenticatedMavenRepo("mirror-user", "mirror-pass");
+		ExitException ex = resolveViaMirror(settings, wmri.getHttpBaseUrl() + "/jbang-mirror/");
+
+		int all = WireMock.findAll(WireMock.anyRequestedFor(WireMock.anyUrl())).size();
+		assertThat(all, greaterThan(0));
+		assertThat("All requests should go to the jbang mirror",
+				WireMock.findAll(WireMock.anyRequestedFor(WireMock.urlPathMatching("/jbang-mirror/.*"))).size(),
+				equalTo(all));
+		assertThat(requestsWithAuth(basicAuth("mirror-user", "mirror-pass")).size(), greaterThan(0));
+		assertThat(ex.getMessage(), containsString(ArtifactResolver.JBANG_MIRROR_ID));
 	}
 }

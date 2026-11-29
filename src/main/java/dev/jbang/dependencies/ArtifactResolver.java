@@ -20,6 +20,7 @@ import org.eclipse.aether.artifact.DefaultArtifactType;
 import org.eclipse.aether.collection.CollectRequest;
 import org.eclipse.aether.graph.Dependency;
 import org.eclipse.aether.metadata.Metadata;
+import org.eclipse.aether.repository.MirrorSelector;
 import org.eclipse.aether.repository.RemoteRepository;
 import org.eclipse.aether.resolution.ArtifactDescriptorException;
 import org.eclipse.aether.resolution.ArtifactDescriptorRequest;
@@ -36,7 +37,9 @@ import org.eclipse.aether.resolution.VersionRangeResult;
 import org.eclipse.aether.transfer.ArtifactTransferException;
 import org.eclipse.aether.util.artifact.JavaScopes;
 import org.eclipse.aether.util.artifact.SubArtifact;
+import org.eclipse.aether.util.repository.DefaultMirrorSelector;
 import org.eclipse.aether.util.repository.SimpleArtifactDescriptorPolicy;
+import org.jspecify.annotations.Nullable;
 
 import dev.jbang.ExitException;
 import dev.jbang.Settings;
@@ -60,6 +63,7 @@ public class ArtifactResolver implements Closeable {
 		private boolean withUserSettings;
 		private Path localFolder;
 		private Path settingsXml;
+		private String mirror;
 		private boolean updateCache;
 		private boolean loggingEnabled;
 
@@ -94,6 +98,15 @@ public class ArtifactResolver implements Closeable {
 
 		public Builder settingsXml(Path settingsXml) {
 			this.settingsXml = settingsXml;
+			return this;
+		}
+
+		/**
+		 * A mirror as {@code [<mirrorOf>=]<url>}, taking precedence over the mirrors in
+		 * settings.xml. Without {@code <mirrorOf>} it mirrors {@code external:*}.
+		 */
+		public Builder mirror(String mirror) {
+			this.mirror = mirror;
 			return this;
 		}
 
@@ -189,6 +202,9 @@ public class ArtifactResolver implements Closeable {
 				context.repositorySystemSession());
 		authSession.setAuthenticationSelector(new RepositoryAuthenticationSelector(
 				authSession.getAuthenticationSelector(), partialRepos));
+		authSession.setMirrorSelector(mirrorSelector(
+				builder.mirror != null ? toMirrorSelector(builder.mirror) : null,
+				authSession.getMirrorSelector()));
 		this.session = authSession;
 		this.remoteRepositories = context.repositorySystem()
 			.newResolutionRepositories(session, context.remoteRepositories());
@@ -411,6 +427,49 @@ public class ArtifactResolver implements Closeable {
 					"Could not read artifact descriptor for " + artifact + ": " + describeFailure(ex),
 					ex);
 		}
+	}
+
+	static final String JBANG_MIRROR_ID = "jbang-mirror";
+	private static final List<String> CENTRAL_URLS = Arrays.asList("https://repo1.maven.org/maven2",
+			"https://repo.maven.apache.org/maven2");
+
+	/**
+	 * The JBang mirror wins over the settings.xml mirrors. Maven Central is matched
+	 * as "central" whatever id it was given (e.g. "mavencentral" from //REPOS), so
+	 * a mirror of central also covers it.
+	 */
+	static MirrorSelector mirrorSelector(@Nullable MirrorSelector jbangMirror, MirrorSelector settingsMirrors) {
+		return repo -> {
+			String url = repo.getUrl().replaceAll("/+$", "");
+			RemoteRepository match = CENTRAL_URLS.contains(url) && !"central".equals(repo.getId())
+					? new RemoteRepository.Builder(repo).setId("central").build()
+					: repo;
+			RemoteRepository mirror = jbangMirror != null ? jbangMirror.getMirror(match) : null;
+			return mirror != null ? mirror : settingsMirrors.getMirror(match);
+		};
+	}
+
+	/**
+	 * Parses {@code [<mirrorOf>=]<url>}. {@code <mirrorOf>} uses Maven's syntax and
+	 * can't contain '=', so the first '=' separates it from the URL unless it is
+	 * part of the URL itself (no scope given).
+	 */
+	static DefaultMirrorSelector toMirrorSelector(String spec) {
+		String mirrorOf = "external:*";
+		String url = spec.trim();
+		int eq = url.indexOf('=');
+		if (eq >= 0 && !url.substring(0, eq).contains("://")) {
+			// unlike Maven, ignore whitespace around the comma separated tokens
+			mirrorOf = Arrays.stream(url.substring(0, eq).split(","))
+				.map(String::trim)
+				.filter(t -> !t.isEmpty())
+				.collect(Collectors.joining(","));
+			url = url.substring(eq + 1).trim();
+		}
+		if (mirrorOf.isEmpty() || !url.contains("://")) {
+			throw ExitException.invalidInput("Invalid Maven mirror '" + spec + "', expected [<mirrorOf>=]<url>");
+		}
+		return new DefaultMirrorSelector().add(JBANG_MIRROR_ID, url, "default", false, false, mirrorOf, null);
 	}
 
 	/**

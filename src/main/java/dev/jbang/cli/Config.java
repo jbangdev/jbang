@@ -33,7 +33,11 @@ public class Config extends BaseCommand {
 			new AvailableOption(Settings.CONFIG_CACHE_EVICT,
 					"Time that locally cached files are kept before they are evicted. Can be a simple number in seconds, an ISO8601 Duration or the word 'never'"),
 			new AvailableOption(Settings.CONFIG_CONNECTION_TIMEOUT,
-					"The timeout in milliseconds that will be used for any remote connections")
+					"The timeout in milliseconds that will be used for any remote connections"),
+			new AvailableOption(Settings.CONFIG_MAVEN_MIRROR,
+					"Mirror for Maven repositories, as '[<mirrorOf>=]<url>'. Without <mirrorOf> it mirrors 'external:*'. Takes precedence over mirrors in settings.xml"),
+			new AvailableOption(Settings.CONFIG_MAVEN_SETTINGS,
+					"Path to the Maven settings.xml to use instead of ~/.m2/settings.xml (the JBANG_MAVEN_SETTINGS environment variable takes precedence)")
 	};
 
 	@Override

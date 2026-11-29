@@ -34,6 +34,8 @@ public class Settings {
 	final public static String CP_SEPARATOR = File.pathSeparator;
 
 	final public static String CONFIG_CONNECTION_TIMEOUT = "connection-timeout";
+	final public static String CONFIG_MAVEN_MIRROR = "maven-mirror";
+	final public static String CONFIG_MAVEN_SETTINGS = "maven-settings";
 	final public static int DEFAULT_CONNECTION_TIMEOUT = -1;
 
 	final public static String CONFIG_CACHE_EVICT = "cache-evict";
@@ -41,11 +43,19 @@ public class Settings {
 
 	public static Path getMavenSettingsXmlOverride() {
 		String settingsXml = System.getenv().get(JBANG_MAVEN_SETTINGS);
+		if (settingsXml == null || settingsXml.trim().isEmpty()) {
+			settingsXml = Configuration.instance().get(CONFIG_MAVEN_SETTINGS);
+		}
 		if (settingsXml != null && !settingsXml.trim().isEmpty()) {
-			return Paths.get(settingsXml);
+			return Paths.get(settingsXml.trim());
 		} else {
 			return null;
 		}
+	}
+
+	public static String getMavenMirror() {
+		String mirror = Configuration.instance().get(CONFIG_MAVEN_MIRROR);
+		return mirror == null || mirror.trim().isEmpty() ? null : mirror.trim();
 	}
 
 	public static Path getJBangLocalMavenRepoOverride() {
