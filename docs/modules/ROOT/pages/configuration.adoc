@@ -277,27 +277,27 @@ Repositories from `--repos`, `//REPOS` and transitive dependencies are all redir
 
 ==== Mirror without changing settings.xml
 
-To use a mirror only for JBang, without touching Maven's `settings.xml`, set the `maven-mirror` configuration key to `[<mirrorOf>=]<url>`:
+To use a mirror only for JBang, without touching Maven's `settings.xml`, set the `repos-mirror` configuration key to `[<mirrorOf>=]<url>`:
 
 [source,bash]
 ----
 # everything except localhost and file repositories (mirrorOf defaults to external:*)
-jbang config set maven-mirror https://nexus.mycompany.com/repository/maven-public/
+jbang config set repos-mirror https://nexus.mycompany.com/repository/maven-public/
 
 # only Maven Central
-jbang config set maven-mirror central=https://maven-central.storage-download.googleapis.com/maven2/
+jbang config set repos-mirror central=https://maven-central.storage-download.googleapis.com/maven2/
 
 # any <mirrorOf> expression, whitespace around the commas is ignored here
-jbang config set maven-mirror "external:*, !jitpack=https://nexus.mycompany.com/maven/"
+jbang config set repos-mirror "external:*, !jitpack=https://nexus.mycompany.com/maven/"
 ----
 
-The mirror gets the id `jbang-mirror` and takes precedence over the mirrors in `settings.xml`; repositories it doesn't match still use those. Like any configuration key it can be set per project with `jbang config set --file=. maven-mirror ...`.
+The mirror gets the id `jbang-mirror` and takes precedence over the mirrors in `settings.xml`; repositories it doesn't match still use those. Like any configuration key it can be set per project with `jbang config set --file=. repos-mirror ...`.
 
 ==== Mirror credentials
 
 Credentials for a mirror are looked up for the *mirror*, not for the repository it replaces:
 
-1. a `settings.xml` `<server>` whose `<id>` matches the mirror id (`corp` above, `jbang-mirror` for `maven-mirror`), otherwise
+1. a `settings.xml` `<server>` whose `<id>` matches the mirror id (`corp` above, `jbang-mirror` for `repos-mirror`), otherwise
 2. the regular credential chain above (`.netrc`, `GITHUB_TOKEN`/`GITLAB_TOKEN`, `JBANG_AUTH_BASIC_*`, ...) for the mirror's host (`nexus.mycompany.com`).
 
 Credentials of the replaced repository are never sent to the mirror.

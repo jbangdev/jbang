@@ -467,7 +467,7 @@ public class ArtifactResolver implements Closeable {
 			url = url.substring(eq + 1).trim();
 		}
 		if (mirrorOf.isEmpty() || !url.contains("://")) {
-			throw ExitException.invalidInput("Invalid Maven mirror '" + spec + "', expected [<mirrorOf>=]<url>");
+			throw ExitException.invalidInput("Invalid repos-mirror '" + spec + "', expected [<mirrorOf>=]<url>");
 		}
 		return new DefaultMirrorSelector().add(JBANG_MIRROR_ID, url, "default", false, false, mirrorOf, null);
 	}

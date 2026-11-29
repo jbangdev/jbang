@@ -34,7 +34,7 @@ public class Settings {
 	final public static String CP_SEPARATOR = File.pathSeparator;
 
 	final public static String CONFIG_CONNECTION_TIMEOUT = "connection-timeout";
-	final public static String CONFIG_MAVEN_MIRROR = "maven-mirror";
+	final public static String CONFIG_REPOS_MIRROR = "repos-mirror";
 	final public static String CONFIG_MAVEN_SETTINGS = "maven-settings";
 	final public static int DEFAULT_CONNECTION_TIMEOUT = -1;
 
@@ -53,8 +53,8 @@ public class Settings {
 		}
 	}
 
-	public static String getMavenMirror() {
-		String mirror = Configuration.instance().get(CONFIG_MAVEN_MIRROR);
+	public static String getReposMirror() {
+		String mirror = Configuration.instance().get(CONFIG_REPOS_MIRROR);
 		return mirror == null || mirror.trim().isEmpty() ? null : mirror.trim();
 	}
 

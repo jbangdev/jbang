@@ -37,7 +37,7 @@ public class TestMavenSettings extends BaseTest {
 	void testNoSettingsOverrideByDefault() {
 		environmentVariables.clear(Settings.JBANG_MAVEN_SETTINGS);
 		assertThat(Settings.getMavenSettingsXmlOverride(), nullValue());
-		assertThat(Settings.getMavenMirror(), nullValue());
+		assertThat(Settings.getReposMirror(), nullValue());
 	}
 
 	@Test
@@ -55,8 +55,8 @@ public class TestMavenSettings extends BaseTest {
 
 	@Test
 	void testMirrorFromConfig() {
-		String mirror = Util.withConfig(Settings.CONFIG_MAVEN_MIRROR, " https://nexus.example/maven/ ",
-				Settings::getMavenMirror);
+		String mirror = Util.withConfig(Settings.CONFIG_REPOS_MIRROR, " https://nexus.example/maven/ ",
+				Settings::getReposMirror);
 		assertThat(mirror, equalTo("https://nexus.example/maven/"));
 	}
 
