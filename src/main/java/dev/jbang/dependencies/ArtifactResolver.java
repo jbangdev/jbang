@@ -51,8 +51,6 @@ import eu.maveniverse.maven.mima.context.Runtimes;
 
 public class ArtifactResolver implements Closeable {
 	private final Context context;
-	private final RepositorySystemSession session;
-	private final List<RemoteRepository> remoteRepositories;
 	private final boolean downloadSources;
 
 	public static class Builder {
@@ -182,7 +180,11 @@ public class ArtifactResolver implements Closeable {
 					ContextOverrides.AddRepositoriesOp.REPLACE) // ignore
 																// settings.xml
 																// reposes
-			.keepBareRepositories(true) // mirrors and auth applied below
+			// layer the JBang credential chain and repos-mirror on top of what
+			// settings.xml gives (<server> by id, <mirrors>)
+			.authenticationSelectorCustomizer(settings -> new RepositoryAuthenticationSelector(settings, partialRepos))
+			.mirrorSelectorCustomizer(settings -> mirrorSelector(
+					builder.mirrors.isEmpty() ? null : toMirrorSelector(builder.mirrors), settings))
 			.artifactUpdatePolicy(builder.updateCache
 					? ContextOverrides.UpdatePolicy.ALWAYS
 					: null)
@@ -195,21 +197,7 @@ public class ArtifactResolver implements Closeable {
 				Collections.singletonList(new DefaultArtifactType("fatjar", "jar", null, "java", true, true)));
 
 		this.context = Runtimes.INSTANCE.getRuntime().create(overridesBuilder.build());
-
-		// MIMA's session only knows settings.xml <server> credentials, which the
-		// resolver looks up by id. Layer the JBang credential chain on top so it
-		// also applies to configured repositories and to mirrors replacing them.
-		DefaultRepositorySystemSession authSession = new DefaultRepositorySystemSession(
-				context.repositorySystemSession());
-		authSession.setAuthenticationSelector(new RepositoryAuthenticationSelector(
-				authSession.getAuthenticationSelector(), partialRepos));
-		authSession.setMirrorSelector(mirrorSelector(
-				builder.mirrors.isEmpty() ? null : toMirrorSelector(builder.mirrors),
-				authSession.getMirrorSelector()));
-		this.session = authSession;
-		this.remoteRepositories = context.repositorySystem()
-			.newResolutionRepositories(session, context.remoteRepositories());
-		for (RemoteRepository repo : remoteRepositories) {
+		for (RemoteRepository repo : context.remoteRepositories()) {
 			if (!repo.getMirroredRepositories().isEmpty()) {
 				Util.verboseMsg(String.format("Using mirror %s (%s) for %s", repo.getId(), repo.getUrl(),
 						repo.getMirroredRepositories()
@@ -228,24 +216,25 @@ public class ArtifactResolver implements Closeable {
 	public void downloadSources(Artifact artifact) {
 		try {
 			context.repositorySystem()
-				.resolveArtifact(session, new ArtifactRequest()
+				.resolveArtifact(context.repositorySystemSession(), new ArtifactRequest()
 					.setArtifact(
 							new SubArtifact(
 									artifact,
 									"sources",
 									"jar"))
 					.setRepositories(
-							remoteRepositories));
+							context.remoteRepositories()));
 		} catch (ArtifactResolutionException e) {
 			Util.verboseMsg("Could not resolve sources for " + artifact);
 		}
 	}
 
 	public List<ArtifactInfo> resolve(List<String> depIds) {
-		session.getData().set("depIds", depIds);
+		context.repositorySystemSession().getData().set("depIds", depIds);
 		// Maven is by default "forgiving" for dependency POM loading: here we want to
 		// ensure that all enlisted deps exists for sure
-		DefaultRepositorySystemSession strictSession = new DefaultRepositorySystemSession(session);
+		DefaultRepositorySystemSession strictSession = new DefaultRepositorySystemSession(
+				context.repositorySystemSession());
 
 		strictSession.setArtifactDescriptorPolicy(new SimpleArtifactDescriptorPolicy(false, false));
 		try {
@@ -272,11 +261,11 @@ public class ArtifactResolver implements Closeable {
 			CollectRequest collectRequest = new CollectRequest()
 				.setManagedDependencies(managedDeps)
 				.setDependencies(deps)
-				.setRepositories(remoteRepositories);
+				.setRepositories(context.remoteRepositories());
 
 			DependencyRequest dependencyRequest = new DependencyRequest(collectRequest, null);
 			DependencyResult dependencyResult = context.repositorySystem()
-				.resolveDependencies(session,
+				.resolveDependencies(context.repositorySystemSession(),
 						dependencyRequest);
 			List<ArtifactResult> artifacts = dependencyResult.getArtifactResults();
 
@@ -336,6 +325,7 @@ public class ArtifactResolver implements Closeable {
 
 			@SuppressWarnings("unchecked")
 			private void printEvent(String groupId, String artId, String version, String type, String classifier) {
+				RepositorySystemSession session = context.repositorySystemSession();
 				List<String> depIds = (List<String>) session.getData().get("depIds");
 				if (depIds == null) {
 					return;
@@ -400,13 +390,13 @@ public class ArtifactResolver implements Closeable {
 		try {
 			if (artifact.getVersion().trim().isEmpty()) {
 				return new ArtifactDescriptorResult(
-						new ArtifactDescriptorRequest(artifact, remoteRepositories, ""));
+						new ArtifactDescriptorRequest(artifact, context.remoteRepositories(), ""));
 			}
 			// one must resolve version, as it may be range; reading descriptor is possible
 			// only from exact versions
 			VersionRangeRequest versionRangeRequest = new VersionRangeRequest().setArtifact(artifact)
 				.setRepositories(
-						remoteRepositories);
+						context.remoteRepositories());
 			VersionRangeResult versionRangeResult = context.repositorySystem()
 				.resolveVersionRange(session, versionRangeRequest);
 			if (versionRangeResult.getVersions().isEmpty()) {
@@ -420,7 +410,7 @@ public class ArtifactResolver implements Closeable {
 						artifact.setVersion(
 								version))
 				.setRepositories(
-						remoteRepositories);
+						context.remoteRepositories());
 			return context.repositorySystem()
 				.readArtifactDescriptor(session, descriptorRequest);
 		} catch (VersionRangeResolutionException | ArtifactDescriptorException ex) {
@@ -541,7 +531,7 @@ public class ArtifactResolver implements Closeable {
 		String cls = coord.getClassifier();
 		String ext = coord.getType();
 		if (coord.getType() != null) {
-			ArtifactType type = session.getArtifactTypeRegistry().get(coord.getType());
+			ArtifactType type = context.repositorySystemSession().getArtifactTypeRegistry().get(coord.getType());
 			if (type != null) {
 				ext = type.getExtension();
 				cls = Optional.ofNullable(cls).orElse(type.getClassifier());
@@ -564,7 +554,8 @@ public class ArtifactResolver implements Closeable {
 			.settingsXml(Settings.getMavenSettingsXmlOverride())
 			.localFolder(Settings.getJBangLocalMavenRepoOverride())
 			.build()) {
-			return ar.session
+			return ar.context
+				.repositorySystemSession()
 				.getLocalRepository()
 				.getBasePath();
 		}
