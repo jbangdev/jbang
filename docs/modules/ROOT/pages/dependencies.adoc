@@ -254,6 +254,8 @@ export JBANG_MAVEN_SETTINGS=/path/to/settings.xml
 jbang config set maven-settings /path/to/settings.xml
 ----
 
+Maven 4's `maven.user.settings` and `maven.user.conf` system properties (e.g. via `JBANG_JAVA_OPTIONS`) are honored as well, with `JBANG_MAVEN_SETTINGS`/`maven-settings` taking precedence.
+
 Mirrors, proxies, `<server>` credentials and `<localRepository>` are taken from that file. See xref:configuration.adoc#maven-mirrors[Maven mirrors] for using a mirror or repository manager.
 
 === Relative Repository Paths [EXPERIMENTAL]
