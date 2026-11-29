@@ -96,7 +96,7 @@ public class TestEdit extends BaseTest {
 		assertThat(buildGradle, not(containsString("bogus")));
 		assertThat(buildGradle, containsString("id 'application'"));
 		assertThat(buildGradle, containsString("mainClass = 'edit'"));
-		assertThat(buildGradle, containsString("repo1.maven.org")); // auto-added maven
+		assertThat(buildGradle, containsString("repo.maven.apache.org")); // auto-added maven
 		assertThat(buildGradle, not(containsString("jitpack.io"))); // auto-added jitpack repo
 		// no //JAVA directive → sandbox build.gradle must not force a toolchain
 		assertThat(buildGradle, not(containsString("JavaLanguageVersion")));
@@ -182,7 +182,7 @@ public class TestEdit extends BaseTest {
 		assertThat(buildGradle, not(containsString("bogus")));
 		assertThat(buildGradle, containsString("id 'application'"));
 		assertThat(buildGradle, containsString("mainClass = 'edit'"));
-		assertThat(buildGradle, containsString("repo1.maven.org")); // auto-added maven
+		assertThat(buildGradle, containsString("repo.maven.apache.org")); // auto-added maven
 		assertThat(buildGradle, not(containsString("jitpack.io"))); // auto-added jitpack repo
 
 		Path java = project.resolve("src/edit.java");
@@ -213,7 +213,7 @@ public class TestEdit extends BaseTest {
 		assert (Files.exists(gradle));
 		String buildGradle = Util.readString(gradle);
 		assertThat(buildGradle, not(containsString("github.com"))); // should be com.github
-		assertThat(buildGradle, containsString("repo1.maven.org")); // auto-added maven
+		assertThat(buildGradle, containsString("repo.maven.apache.org")); // auto-added maven
 		assertThat(buildGradle, containsString("jitpack.io")); // auto-added jitpack repo
 		assertThat(buildGradle, containsString("implementation 'com.github.oldskoolsh:libvirt-schema:0.0.2'"));
 	}
