@@ -404,8 +404,9 @@ public class TestProjectBuilder extends BaseTest {
 		assertThat(prj.getMainSourceSet().getDependencies(), contains(
 				gav, "info.picocli:picocli:4.6.3"));
 		assertThat(prj.getRepositories(), iterableWithSize(2));
-		assertThat(prj.getRepositories(), contains(new MavenRepo("mavencentral", "https://repo1.maven.org/maven2/"),
-				new MavenRepo("tworepo", "tworepo")));
+		assertThat(prj.getRepositories(),
+				contains(new MavenRepo("mavencentral", "https://repo.maven.apache.org/maven2/"),
+						new MavenRepo("tworepo", "tworepo")));
 		assertThat(prj.getMainSourceSet().getClassPaths(), iterableWithSize(1));
 		assertThat(prj.getMainSourceSet().getClassPaths(), contains("twocp"));
 		assertThat(prj.getProperties(), aMapWithSize(1));
