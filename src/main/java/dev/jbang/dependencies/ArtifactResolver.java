@@ -558,8 +558,7 @@ public class ArtifactResolver implements Closeable {
 			.settingsXml(Settings.getMavenSettingsXmlOverride())
 			.localFolder(Settings.getJBangLocalMavenRepoOverride())
 			.build()) {
-			return ar.context
-				.repositorySystemSession()
+			return ar.session
 				.getLocalRepository()
 				.getBasePath();
 		}
