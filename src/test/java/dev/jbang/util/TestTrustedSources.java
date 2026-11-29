@@ -26,6 +26,18 @@ public class TestTrustedSources extends BaseTest {
 				Util.goodTrustURL(
 						"https://repo.maven.apache.org/maven2/io/quarkus/quarkus-cli/2.0.0.Final/quarkus-cli-2.0.0.Final-runner.jar"));
 
+		// a digit-leading group segment must not widen trust to the parent namespace
+		assertEquals("https://repo.maven.apache.org/maven2/io/github/123user/tool/",
+				Util.goodTrustURL("https://repo.maven.apache.org/maven2/io/github/123user/tool/v1.0/tool-v1.0.jar"));
+
+		// versions not starting with a digit are handled too
+		assertEquals("https://repo.maven.apache.org/maven2/com/example/tool/",
+				Util.goodTrustURL("https://repo.maven.apache.org/maven2/com/example/tool/v1.0/tool-v1.0.jar"));
+
+		// not the Maven layout: falls back to the parent directory
+		assertEquals("https://repo.maven.apache.org/maven2/com/example/tool/",
+				Util.goodTrustURL("https://repo.maven.apache.org/maven2/com/example/tool/maven-metadata.xml"));
+
 		assertEquals("https://github.com/t.java",
 				Util.goodTrustURL("https://github.com/t.java"));
 
