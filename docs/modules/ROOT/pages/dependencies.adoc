@@ -215,7 +215,10 @@ For ease of use there are also a few shorthands to use popular commonly availabl
 |`https://jcenter.bintray.com/` *(defunct, redirects to Maven Central; do not use)*
 
 |`google`
-|`https://maven.google.com/`
+|Google's Maven repository for Android and Google libraries (`https://maven.google.com/`). Not a copy of Maven Central.
+
+|`google-central`
+|Google's mirror of Maven Central (`https://maven-central.storage-download.googleapis.com/maven2/`)
 
 |`jitpack`
 |`https://jitpack.io/`

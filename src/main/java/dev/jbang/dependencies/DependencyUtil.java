@@ -39,6 +39,7 @@ public class DependencyUtil {
 		aliasToRepos.put("redhat", "https://maven.repository.redhat.com/ga/");
 		aliasToRepos.put("jcenter", "https://jcenter.bintray.com/");
 		aliasToRepos.put("google", "https://maven.google.com/");
+		aliasToRepos.put("google-central", "https://maven-central.storage-download.googleapis.com/maven2/");
 		aliasToRepos.put(ALIAS_JITPACK, REPO_JITPACK);
 		aliasToRepos.put("sponge", "https://repo.spongepowered.org/maven");
 		aliasToRepos.put("central-portal-snapshots", "https://central.sonatype.com/repository/maven-snapshots/");

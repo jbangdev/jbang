@@ -480,9 +480,10 @@ public class ArtifactResolver implements Closeable {
 	}
 
 	/**
-	 * Parses {@code [<mirrorOf>=]<url>}. {@code <mirrorOf>} uses Maven's syntax and
-	 * can't contain '=', so the first '=' separates it from the URL unless it is
-	 * part of the URL itself (no scope given).
+	 * Parses {@code [<mirrorOf>=]<url>}, where the URL can also be a repository
+	 * alias or relative path like for {@code --repos}. {@code <mirrorOf>} uses
+	 * Maven's syntax and can't contain '=', so the first '=' separates it from the
+	 * URL unless it is part of the URL itself (no scope given).
 	 */
 	private static void addMirror(DefaultMirrorSelector selector, String id, String spec) {
 		String key = Settings.REPOS_MIRROR_ID.equals(id) ? Settings.CONFIG_REPOS_MIRROR
@@ -503,8 +504,13 @@ public class ArtifactResolver implements Closeable {
 				.collect(Collectors.joining(","));
 			url = url.substring(eq + 1).trim();
 		}
+		if (!url.isEmpty() && !url.contains("://")) {
+			// a repository alias or relative path, like for --repos
+			url = DependencyUtil.toMavenRepo(url).getUrl();
+		}
 		if (mirrorOf.isEmpty() || !url.contains("://")) {
-			throw ExitException.invalidInput("Invalid " + key + " '" + spec + "', expected [<mirrorOf>=]<url>");
+			throw ExitException.invalidInput(
+					"Invalid " + key + " '" + spec + "', expected [<mirrorOf>=]<url, repository alias or path>");
 		}
 		selector.add(id, url, "default", false, false, mirrorOf, null);
 	}

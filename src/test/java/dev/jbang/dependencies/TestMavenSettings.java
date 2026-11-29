@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -175,6 +176,21 @@ public class TestMavenSettings extends BaseTest {
 
 		assertThat(selector.getMirror(CENTRAL).getId(), equalTo(Settings.REPOS_MIRROR_ID));
 		assertThat(selector.getMirror(JITPACK), equalTo(settingsMirror));
+	}
+
+	@Test
+	void testMirrorTargetCanBeAliasOrPath() {
+		assertThat(selector("central=google-central").getMirror(CENTRAL).getUrl(),
+				equalTo("https://maven-central.storage-download.googleapis.com/maven2/"));
+		assertThat(selector("jitpack").getMirror(CENTRAL).getUrl(), equalTo("https://jitpack.io/"));
+		assertThat(selector("*=./build/seeded-repo").getMirror(CENTRAL).getUrl(),
+				equalTo(Paths.get("build/seeded-repo").toAbsolutePath().toUri().toString()));
+	}
+
+	@Test
+	void testGoogleCentralAlias() {
+		assertThat(DependencyUtil.toMavenRepo("google-central").getUrl(),
+				equalTo("https://maven-central.storage-download.googleapis.com/maven2/"));
 	}
 
 	@Test

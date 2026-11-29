@@ -277,15 +277,18 @@ Repositories from `--repos`, `//REPOS` and transitive dependencies are all redir
 
 ==== Mirror without changing settings.xml
 
-To use a mirror only for JBang, without touching Maven's `settings.xml`, set the `repos-mirror` configuration key to `[<mirrorOf>=]<url>`:
+To use a mirror only for JBang, without touching Maven's `settings.xml`, set the `repos-mirror` configuration key to `[<mirrorOf>=]<url>`. Like with `--repos`, the URL can also be a repository shorthand (see xref:dependencies.adoc#repositories[Repositories]) or a relative path:
 
 [source,bash]
 ----
 # everything except localhost and file repositories (mirrorOf defaults to external:*)
 jbang config set repos-mirror https://nexus.mycompany.com/repository/maven-public/
 
-# only Maven Central
-jbang config set repos-mirror central=https://maven-central.storage-download.googleapis.com/maven2/
+# only Maven Central, through Google's mirror of it
+jbang config set repos-mirror central=google-central
+
+# everything from a local file repository, e.g. for tests
+jbang config set repos-mirror "*=./build/seeded-repo"
 
 # any <mirrorOf> expression, whitespace around the commas is ignored
 jbang config set repos-mirror "external:*, !jitpack=https://nexus.mycompany.com/maven/"
