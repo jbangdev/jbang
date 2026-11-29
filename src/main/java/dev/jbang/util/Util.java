@@ -806,7 +806,10 @@ public class Util {
 		url = url.replaceFirst("^https://twitter.com/(.*)/status/(.*)$",
 				"https://twitter.com/$1/");
 
-		url = url.replaceFirst("https://(repo1\\.maven\\.org|repo\\.maven\\.apache\\.org)/maven2/(.*)/[0-9]+.*$",
+		// <group>/<artifactId>/<version>/<artifactId>-<version>... ->
+		// <group>/<artifactId>/
+		url = url.replaceFirst(
+				"^https://(repo1\\.maven\\.org|repo\\.maven\\.apache\\.org)/maven2/(.+/([^/]+))/[^/]+/\\3-[^/]+$",
 				"https://$1/maven2/$2/");
 
 		if (url.equals(originalUrl)) {
