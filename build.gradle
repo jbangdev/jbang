@@ -167,7 +167,7 @@ dependencies {
 	annotationProcessor "org.aesh:aesh-processor:${aeshVersion}"
 	implementation 'io.quarkus.qute:qute-core:1.13.7.Final'
 	implementation 'org.codehaus.plexus:plexus-java:1.5.2'
-	implementation 'com.google.code.gson:gson:2.13.2'
+	implementation 'com.google.code.gson:gson:2.15.0'
 	implementation 'org.jsoup:jsoup:1.23.2'
 	implementation 'org.codejive:java-properties:0.0.7'
 
