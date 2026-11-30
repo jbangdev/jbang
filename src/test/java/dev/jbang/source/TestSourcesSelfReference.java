@@ -77,7 +77,8 @@ public class TestSourcesSelfReference extends BaseTest {
 		// on Windows), so string comparison doesn't recognize it
 		Path launcherPath = cwdDir.resolve(".jbang").resolve("Launcher.java");
 		Files.createDirectories(launcherPath.getParent());
-		Files.write(launcherPath, ("//SOURCES " + launcherPath.toAbsolutePath() + "\n"
+		// quoted, the path may contain spaces
+		Files.write(launcherPath, ("//SOURCES \"" + launcherPath.toAbsolutePath() + "\"\n"
 				+ "public class Launcher {\n}\n")
 			.getBytes());
 

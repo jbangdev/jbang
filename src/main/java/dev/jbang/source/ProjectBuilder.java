@@ -95,6 +95,7 @@ public class ProjectBuilder {
 	private Properties contextProperties;
 	private ModularClassPath mcp;
 	private final Set<ResourceRef> buildRefs;
+	private final Map<ResourceRef, Object> sourceIdentities = new HashMap<>();
 
 	ProjectBuilder() {
 		buildRefs = new HashSet<>();
@@ -757,7 +758,7 @@ public class ProjectBuilder {
 	 * symlink, other path separators or absolute vs relative) are recognized and a
 	 * //SOURCES that leads back to an included file can't loop forever.
 	 */
-	private static boolean isAlreadyIncluded(Project prj, ResourceRef srcRef) {
+	private boolean isAlreadyIncluded(Project prj, ResourceRef srcRef) {
 		Object id = sourceIdentity(srcRef);
 		for (ResourceRef included : prj.getMainSourceSet().getSources()) {
 			if (included.equals(srcRef) || id.equals(sourceIdentity(included))) {
@@ -775,7 +776,13 @@ public class ProjectBuilder {
 		return false;
 	}
 
-	private static Object sourceIdentity(ResourceRef ref) {
+	// computed once per source and build, isAlreadyIncluded() compares against all
+	// sources included so far
+	private Object sourceIdentity(ResourceRef ref) {
+		return sourceIdentities.computeIfAbsent(ref, ProjectBuilder::resolveSourceIdentity);
+	}
+
+	private static Object resolveSourceIdentity(ResourceRef ref) {
 		if (!(ref instanceof ResourceRef.UnresolvableResourceRef)) {
 			try {
 				Path file = ref.getFile();
