@@ -980,21 +980,31 @@ public class Util {
 	 *         failed or could not be run
 	 */
 	public static String runCommand(String stdin, Map<String, String> env, String... cmd) {
-		return runCommand(stdin, env, 0, true, cmd);
+		return runCommand(stdin, env, 0, false, cmd);
 	}
 
+	/**
+	 * Like {@link #runCommand(String, Map, String...)}, but returns only stdout and
+	 * never logs it, e.g. for commands that print credentials. stderr (warnings,
+	 * update notices) is only shown with --verbose.
+	 */
 	public static String runCommandQuietly(String stdin, Map<String, String> env, int timeoutSeconds, String... cmd) {
-		return runCommand(stdin, env, timeoutSeconds, false, cmd);
+		return runCommand(stdin, env, timeoutSeconds, true, cmd);
 	}
 
-	private static String runCommand(String stdin, Map<String, String> env, int timeoutSeconds, boolean logOutput,
+	/**
+	 * @param sensitive stdout may contain credentials: return stdout only (a
+	 *                  warning on stderr must not be taken for a token) and never
+	 *                  log it, stderr is only logged with --verbose
+	 */
+	private static String runCommand(String stdin, Map<String, String> env, int timeoutSeconds, boolean sensitive,
 			String... cmd) {
 		try {
 			ProcessBuilder pb = CommandBuffer.of(cmd).asProcessBuilder();
 			if (env != null) {
 				pb.environment().putAll(env);
 			}
-			pb.redirectErrorStream(true);
+			pb.redirectErrorStream(!sensitive);
 			Process p = pb.start();
 			if (stdin != null) {
 				try (OutputStream os = p.getOutputStream()) {
@@ -1005,6 +1015,11 @@ public class Util {
 			BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()));
 			CompletableFuture<String> output = CompletableFuture.supplyAsync(
 					() -> br.lines().collect(Collectors.joining("\n")));
+			// still read stderr when it's separate, so a chatty command can't block on it
+			BufferedReader ebr = new BufferedReader(new InputStreamReader(p.getErrorStream()));
+			CompletableFuture<String> errors = sensitive
+					? CompletableFuture.supplyAsync(() -> ebr.lines().collect(Collectors.joining("\n")))
+					: CompletableFuture.completedFuture("");
 			int exitCode;
 			if (timeoutSeconds <= 0) {
 				exitCode = p.waitFor();
@@ -1018,13 +1033,15 @@ public class Util {
 				exitCode = p.exitValue();
 			}
 			String cmdOutput = output.join();
+			String cmdErrors = errors.join();
+			if (!cmdErrors.isEmpty()) {
+				verboseMsg(String.format("Command stderr: %s - %s", String.join(" ", cmd), cmdErrors));
+			}
 			if (exitCode == 0) {
 				return cmdOutput;
-			} else if (logOutput) {
-				verboseMsg(String.format("Command failed: #%d - %s", exitCode, cmdOutput));
-			} else {
-				verboseMsg(String.format("Command failed: #%d - %s", exitCode, String.join(" ", cmd)));
 			}
+			String failure = String.format("Command failed: #%d - %s", exitCode, String.join(" ", cmd));
+			verboseMsg(sensitive || cmdOutput.isEmpty() ? failure : failure + "\n" + cmdOutput);
 		} catch (CompletionException ex) {
 			verboseMsg("Error reading output from: " + String.join(" ", cmd), ex);
 		} catch (IOException ex) {
