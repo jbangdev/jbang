@@ -14,10 +14,8 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 
 import com.google.gson.FieldNamingPolicy;
@@ -60,9 +58,8 @@ public class Catalog {
 	public static final String JBANG_CATALOG_JSON = "jbang-catalog.json";
 	public static final String JBANG_IMPLICIT_CATALOG_JSON = "implicit-catalog.json";
 
-	static final Map<String, Catalog> catalogCache = new HashMap<>();
-	// catalogs we already warned about, so a broken file is reported once
-	static final Set<String> unreadableCatalogs = new HashSet<>();
+	// catalogs read so far: the catalog, or why it couldn't be read
+	static final Map<String, CachedCatalog> catalogCache = new HashMap<>();
 
 	static final String JBANG_CATALOG_REPO = "jbang-catalog";
 
@@ -297,35 +294,23 @@ public class Catalog {
 			Function<Catalog, Catalog> acceptCatalog) {
 		Function<Path, Path> acceptFile = Util.acceptFile(JBANG_CATALOG_JSON);
 		Catalog catalog = Util.findNearestWith(dir, acceptFile.andThen(Util.notNull(p -> {
-			try {
-				Catalog cat = get(p);
-				return acceptCatalog.apply(cat);
-			} catch (Exception e) {
-				warnUnreadableCatalog(p, e);
-				return null;
-			}
+			Catalog cat = getIfReadable(p);
+			return cat != null ? acceptCatalog.apply(cat) : null;
 		})));
 		if (catalog == null && includeImported) {
 			catalog = Util.findNearestWith(dir, acceptFile.andThen(Util.notNull(p -> {
-				try {
-					Catalog cat = get(p);
-					return findImportedCatalogsWith(cat, acceptCatalog);
-				} catch (Exception e) {
-					warnUnreadableCatalog(p, e);
-					return null;
-				}
+				Catalog cat = getIfReadable(p);
+				return cat != null ? findImportedCatalogsWith(cat, acceptCatalog) : null;
 			})));
 		}
 		if (catalog == null && includeImplicits) {
 			Path file = Settings.getUserImplicitCatalogFile();
 			if (Files.isRegularFile(file) && Files.isReadable(file)) {
-				try {
-					Catalog cat = get(file);
-					catalog = acceptCatalog.apply(cat);
-				} catch (Exception e) {
-					warnUnreadableCatalog(file, e);
+				Catalog cat = getIfReadable(file);
+				if (cat == null) {
 					return null;
 				}
+				catalog = acceptCatalog.apply(cat);
 			}
 		}
 		if (catalog == null) {
@@ -361,16 +346,58 @@ public class Catalog {
 	}
 
 	private static Catalog get(ResourceRef ref) {
-		Catalog catalog;
-		Path catalogPath = ref.getFile();
-		if (Util.isFresh() || !catalogCache.containsKey(catalogPath.toString())) {
-			catalog = read(ref);
-			catalog.catalogRef = ref;
-			catalogCache.put(catalogPath.toString(), catalog);
-		} else {
-			catalog = catalogCache.get(catalogPath.toString());
+		String key = ref.getFile().toString();
+		CachedCatalog cached = catalogCache.get(key);
+		if (Util.isFresh() || cached == null) {
+			try {
+				Catalog catalog = read(ref);
+				catalog.catalogRef = ref;
+				cached = new CachedCatalog(catalog, null);
+			} catch (RuntimeException e) {
+				cached = new CachedCatalog(null, e);
+			}
+			catalogCache.put(key, cached);
 		}
-		return catalog;
+		return cached.get();
+	}
+
+	/**
+	 * Like {@link #get(Path)}, but returns null for a catalog that can't be read,
+	 * for the catalogs found while searching (a broken one shouldn't stop
+	 * everything). The reason is shown once, when the failure is first cached;
+	 * every later search finds the cached failure.
+	 */
+	static Catalog getIfReadable(Path catalogPath) {
+		if (Files.isDirectory(catalogPath)) {
+			catalogPath = catalogPath.resolve(Catalog.JBANG_CATALOG_JSON);
+		}
+		CachedCatalog cached = catalogCache.get(catalogPath.toString());
+		if (cached != null && cached.failure != null) {
+			return null;
+		}
+		try {
+			return get(catalogPath);
+		} catch (RuntimeException e) {
+			Util.warnMsg(unreadableCatalogMessage(catalogPath.toString(), e));
+			return null;
+		}
+	}
+
+	static final class CachedCatalog {
+		final Catalog catalog;
+		final RuntimeException failure;
+
+		CachedCatalog(Catalog catalog, RuntimeException failure) {
+			this.catalog = catalog;
+			this.failure = failure;
+		}
+
+		Catalog get() {
+			if (failure != null) {
+				throw failure;
+			}
+			return catalog;
+		}
 	}
 
 	// This returns the built-in Catalog that can be found in the resources
@@ -382,23 +409,12 @@ public class Catalog {
 			if (catRef != null) {
 				catalog = read(catRef);
 				catalog.catalogRef = catRef;
-				catalogCache.put(CACHE_BUILTIN, catalog);
+				catalogCache.put(CACHE_BUILTIN, new CachedCatalog(catalog, null));
 			}
 		} else {
-			catalog = catalogCache.get(CACHE_BUILTIN);
+			catalog = catalogCache.get(CACHE_BUILTIN).get();
 		}
 		return catalog;
-	}
-
-	/**
-	 * Warns, once per file, that a catalog that was found can't be used.
-	 */
-	static void warnUnreadableCatalog(Path catalogFile, Exception e) {
-		if (unreadableCatalogs.add(catalogFile.toString())) {
-			Util.warnMsg(unreadableCatalogMessage(catalogFile.toString(), e));
-		} else {
-			Util.verboseMsg(unreadableCatalogMessage(catalogFile.toString(), e));
-		}
 	}
 
 	/**
@@ -416,7 +432,6 @@ public class Catalog {
 
 	public static void clearCache() {
 		catalogCache.clear();
-		unreadableCatalogs.clear();
 	}
 
 	static Catalog read(ResourceRef catalogRef) {

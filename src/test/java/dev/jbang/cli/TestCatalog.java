@@ -121,13 +121,22 @@ public class TestCatalog extends BaseTest {
 		Files.write(catalogFile, badCatalog.getBytes());
 		Util.setCwd(dir);
 
-		CaptureResult<Catalog> result = captureOutput(() -> Catalog.getMerged(true, true));
+		// several lookups in one run, also with --fresh: the failure is cached like a
+		// successfully read catalog, so it's only reported once
+		CaptureResult<Catalog> result = captureOutput(() -> {
+			Catalog.getMerged(true, true);
+			Util.setFresh(true);
+			try {
+				return Catalog.getMerged(true, true);
+			} finally {
+				Util.setFresh(false);
+			}
+		});
 
 		String warning = "[WARN] Unable to parse catalog: " + catalogFile + ": ";
 		assertThat(result.err, containsString(warning));
 		assertThat(result.err, containsString("line 5 column 8"));
 		assertThat(result.err, not(containsString("JsonSyntaxException")));
-		// the local catalog is read for both its own and its imported entries
 		assertThat(result.err.indexOf(warning), equalTo(result.err.lastIndexOf(warning)));
 	}
 
