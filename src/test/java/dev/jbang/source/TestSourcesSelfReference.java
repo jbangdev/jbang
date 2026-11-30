@@ -2,10 +2,13 @@ package dev.jbang.source;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -66,6 +69,42 @@ public class TestSourcesSelfReference extends BaseTest {
 		Project prj = Project.builder().build(source);
 
 		assertThat(fileNames(prj), containsInAnyOrder("Main.java", "A.java"));
+	}
+
+	@Test
+	void testSourceIncludingItselfThroughAbsolutePath() throws Exception {
+		// same file spelled differently (relative vs absolute; also covers "/" vs "\\"
+		// on Windows), so string comparison doesn't recognize it
+		Path launcherPath = cwdDir.resolve(".jbang").resolve("Launcher.java");
+		Files.createDirectories(launcherPath.getParent());
+		Files.write(launcherPath, ("//SOURCES " + launcherPath.toAbsolutePath() + "\n"
+				+ "public class Launcher {\n}\n")
+			.getBytes());
+
+		CaptureResult<Project> result = captureOutput(
+				() -> Project.builder().build(Source.forResource(".jbang/Launcher.java", null)));
+
+		assertThat(fileNames(result.result), containsInAnyOrder("Launcher.java"));
+		assertThat(result.err, containsString("Ignoring //SOURCES " + launcherPath.toAbsolutePath()));
+	}
+
+	@Test
+	void testSourceIncludingItselfThroughSymlink() throws Exception {
+		// d/self -> . makes the path grow with every step: d/self/X.java,
+		// d/self/self/X.java, ... all the same file
+		Path dir = Files.createDirectories(cwdDir.resolve("d"));
+		try {
+			Files.createSymbolicLink(dir.resolve("self"), Paths.get("."));
+		} catch (IOException | UnsupportedOperationException e) {
+			assumeTrue(false, "symlinks not supported: " + e);
+		}
+		Files.write(dir.resolve("X.java"), ("//SOURCES self/X.java\n"
+				+ "public class X {\n}\n")
+			.getBytes());
+
+		Project prj = Project.builder().build(Source.forResource("d/X.java", null));
+
+		assertThat(fileNames(prj), containsInAnyOrder("X.java"));
 	}
 
 	private static List<String> fileNames(Project prj) {

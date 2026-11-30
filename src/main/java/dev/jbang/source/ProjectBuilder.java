@@ -706,7 +706,7 @@ public class ProjectBuilder {
 	@NonNull
 	private Project updateProject(Source src, Project prj, ResourceResolver resolver) {
 		ResourceRef srcRef = src.getResourceRef();
-		if (!prj.getMainSourceSet().getSources().contains(srcRef)) {
+		if (!isAlreadyIncluded(prj, srcRef)) {
 			SourceSet ss = prj.getMainSourceSet();
 			ss.addSource(srcRef);
 			if (srcRef instanceof ResourceRef.UnresolvableResourceRef) {
@@ -749,6 +749,44 @@ public class ProjectBuilder {
 			}
 		}
 		return prj;
+	}
+
+	/**
+	 * Checks if the source is already part of the project. Local files are compared
+	 * by their real path, so different spellings of the same file (through "..", a
+	 * symlink, other path separators or absolute vs relative) are recognized and a
+	 * //SOURCES that leads back to an included file can't loop forever.
+	 */
+	private static boolean isAlreadyIncluded(Project prj, ResourceRef srcRef) {
+		Object id = sourceIdentity(srcRef);
+		for (ResourceRef included : prj.getMainSourceSet().getSources()) {
+			if (included.equals(srcRef) || id.equals(sourceIdentity(included))) {
+				Source main = prj.getMainSource();
+				if (main != null && id.equals(sourceIdentity(main.getResourceRef()))) {
+					Util.warnMsg("Ignoring //SOURCES " + srcRef.getOriginalResource() + ", it refers back to "
+							+ main.getResourceRef().getOriginalResource());
+				} else {
+					Util.verboseMsg("Skipping //SOURCES " + srcRef.getOriginalResource() + ", already included as "
+							+ included.getOriginalResource());
+				}
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static Object sourceIdentity(ResourceRef ref) {
+		if (!(ref instanceof ResourceRef.UnresolvableResourceRef)) {
+			try {
+				Path file = ref.getFile();
+				if (Files.exists(file)) {
+					return file.toRealPath();
+				}
+			} catch (IOException | ResourceNotFoundException e) {
+				// fall back to the reference itself
+			}
+		}
+		return ref.getOriginalResource();
 	}
 
 	private ResourceResolver getResourceResolver() {
