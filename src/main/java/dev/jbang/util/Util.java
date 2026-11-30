@@ -1039,11 +1039,9 @@ public class Util {
 			}
 			if (exitCode == 0) {
 				return cmdOutput;
-			} else if (!sensitive) {
-				verboseMsg(String.format("Command failed: #%d - %s", exitCode, cmdOutput));
-			} else {
-				verboseMsg(String.format("Command failed: #%d - %s", exitCode, String.join(" ", cmd)));
 			}
+			String failure = String.format("Command failed: #%d - %s", exitCode, String.join(" ", cmd));
+			verboseMsg(sensitive || cmdOutput.isEmpty() ? failure : failure + "\n" + cmdOutput);
 		} catch (CompletionException ex) {
 			verboseMsg("Error reading output from: " + String.join(" ", cmd), ex);
 		} catch (IOException ex) {
