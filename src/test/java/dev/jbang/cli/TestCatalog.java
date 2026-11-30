@@ -17,6 +17,7 @@ import dev.jbang.ExitException;
 import dev.jbang.catalog.Alias;
 import dev.jbang.catalog.Catalog;
 import dev.jbang.catalog.CatalogUtil;
+import dev.jbang.util.Util;
 
 public class TestCatalog extends BaseTest {
 
@@ -111,6 +112,32 @@ public class TestCatalog extends BaseTest {
 		assertThat(ex.getMessage(), startsWith("Unable to parse catalog: " + badCatalogFile));
 		assertThat(ex.getMessage(), containsString("line 5 column 8"));
 		assertThat(ex.getMessage(), not(containsString("via null")));
+	}
+
+	@Test
+	void testInvalidLocalCatalogWarnsOnce() throws Exception {
+		Path dir = Files.createDirectories(cwdDir.resolve("broken"));
+		Path catalogFile = dir.resolve(Catalog.JBANG_CATALOG_JSON);
+		Files.write(catalogFile, badCatalog.getBytes());
+		Util.setCwd(dir);
+
+		// several lookups in one run, also with --fresh: the failure is cached like a
+		// successfully read catalog, so it's only reported once
+		CaptureResult<Catalog> result = captureOutput(() -> {
+			Catalog.getMerged(true, true);
+			Util.setFresh(true);
+			try {
+				return Catalog.getMerged(true, true);
+			} finally {
+				Util.setFresh(false);
+			}
+		});
+
+		String warning = "[WARN] Unable to parse catalog: " + catalogFile + ": ";
+		assertThat(result.err, containsString(warning));
+		assertThat(result.err, containsString("line 5 column 8"));
+		assertThat(result.err, not(containsString("JsonSyntaxException")));
+		assertThat(result.err.indexOf(warning), equalTo(result.err.lastIndexOf(warning)));
 	}
 
 	@Test
