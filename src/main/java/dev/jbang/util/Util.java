@@ -983,6 +983,11 @@ public class Util {
 		return runCommand(stdin, env, 0, true, cmd);
 	}
 
+	/**
+	 * Like {@link #runCommand(String, Map, String...)}, but returns only stdout and
+	 * never logs it, e.g. for commands that print credentials. stderr (warnings,
+	 * update notices) is only shown with --verbose.
+	 */
 	public static String runCommandQuietly(String stdin, Map<String, String> env, int timeoutSeconds, String... cmd) {
 		return runCommand(stdin, env, timeoutSeconds, false, cmd);
 	}
@@ -994,7 +999,7 @@ public class Util {
 			if (env != null) {
 				pb.environment().putAll(env);
 			}
-			pb.redirectErrorStream(true);
+			pb.redirectErrorStream(logOutput);
 			Process p = pb.start();
 			if (stdin != null) {
 				try (OutputStream os = p.getOutputStream()) {
@@ -1005,6 +1010,10 @@ public class Util {
 			BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()));
 			CompletableFuture<String> output = CompletableFuture.supplyAsync(
 					() -> br.lines().collect(Collectors.joining("\n")));
+			// still read stderr when it's separate, so a chatty command can't block on it
+			BufferedReader ebr = new BufferedReader(new InputStreamReader(p.getErrorStream()));
+			CompletableFuture<String> errors = logOutput ? CompletableFuture.completedFuture("")
+					: CompletableFuture.supplyAsync(() -> ebr.lines().collect(Collectors.joining("\n")));
 			int exitCode;
 			if (timeoutSeconds <= 0) {
 				exitCode = p.waitFor();
@@ -1018,6 +1027,10 @@ public class Util {
 				exitCode = p.exitValue();
 			}
 			String cmdOutput = output.join();
+			String cmdErrors = errors.join();
+			if (!cmdErrors.isEmpty()) {
+				verboseMsg(String.format("Command stderr: %s - %s", String.join(" ", cmd), cmdErrors));
+			}
 			if (exitCode == 0) {
 				return cmdOutput;
 			} else if (logOutput) {
