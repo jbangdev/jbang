@@ -162,6 +162,10 @@ public class TestNetrcMavenAuth extends BaseTest {
 	}
 
 	private ExitException resolveViaMirror(Path settingsXml, String jbangMirror) {
+		return resolveViaMirror(settingsXml, jbangMirror, "com.example.test:nonexistent-artifact:1.0.0");
+	}
+
+	private ExitException resolveViaMirror(Path settingsXml, String jbangMirror, String coord) {
 		MavenRepo central = new MavenRepo("central", "http://original.example/maven2/");
 		ArtifactResolver.Builder builder = ArtifactResolver.Builder
 			.create()
@@ -172,8 +176,7 @@ public class TestNetrcMavenAuth extends BaseTest {
 					: Collections.singletonMap(Settings.REPOS_MIRROR_ID, jbangMirror))
 			.logging(false);
 		try (ArtifactResolver resolver = builder.build()) {
-			return assertThrows(ExitException.class, () -> resolver.resolve(Collections.singletonList(
-					"com.example.test:nonexistent-artifact:1.0.0")));
+			return assertThrows(ExitException.class, () -> resolver.resolve(Collections.singletonList(coord)));
 		}
 	}
 
@@ -524,6 +527,18 @@ public class TestNetrcMavenAuth extends BaseTest {
 
 		stubAuthenticatedMavenRepo("mirror-user", "mirror-pass");
 		ExitException ex = resolveViaMirror(settings);
+
+		assertThat(ex.getMessage(), containsString("corp-mirror"));
+		assertThat(ex.getMessage(), containsString("401"));
+	}
+
+	@Test
+	void testVersionRangeFailureMentionsMirrorAndStatus(WireMockRuntimeInfo wmri) throws IOException {
+		setNetrc("");
+		Path settings = writeMirrorSettingsXml(wmri, "");
+
+		stubAuthenticatedMavenRepo("mirror-user", "mirror-pass");
+		ExitException ex = resolveViaMirror(settings, null, "com.example.test:nonexistent-artifact:[1.0,2.0)");
 
 		assertThat(ex.getMessage(), containsString("corp-mirror"));
 		assertThat(ex.getMessage(), containsString("401"));

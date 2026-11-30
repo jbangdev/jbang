@@ -175,6 +175,23 @@ public class TestMavenSettings extends BaseTest {
 	}
 
 	@Test
+	void testMirrorTargetPathWithEquals() {
+		// "=" after the scope belongs to the path, it's not another id=target
+		assertThat(selector("*=./build/repo=jitpack").getMirror(CENTRAL).getUrl(),
+				equalTo(Paths.get("build/repo=jitpack").toAbsolutePath().toUri().toString()));
+	}
+
+	@Test
+	void testUserInfoNotLogged() {
+		assertThat(ArtifactResolver.withoutUserInfo("https://user:secret@mirror.example/repo/"),
+				equalTo("https://mirror.example/repo/"));
+		assertThat(ArtifactResolver.withoutUserInfo("https://mirror.example/repo/"),
+				equalTo("https://mirror.example/repo/"));
+		assertThat(ArtifactResolver.withoutUserInfo("https://mirror.example/a@b/"),
+				equalTo("https://mirror.example/a@b/"));
+	}
+
+	@Test
 	void testGoogleCentralAlias() {
 		assertThat(DependencyUtil.toMavenRepo("google-central").getUrl(),
 				equalTo("https://maven-central.storage-download.googleapis.com/maven2/"));

@@ -35,6 +35,7 @@ import org.eclipse.aether.resolution.VersionRangeRequest;
 import org.eclipse.aether.resolution.VersionRangeResolutionException;
 import org.eclipse.aether.resolution.VersionRangeResult;
 import org.eclipse.aether.transfer.ArtifactTransferException;
+import org.eclipse.aether.transfer.MetadataTransferException;
 import org.eclipse.aether.util.artifact.JavaScopes;
 import org.eclipse.aether.util.artifact.SubArtifact;
 import org.eclipse.aether.util.repository.DefaultMirrorSelector;
@@ -199,11 +200,12 @@ public class ArtifactResolver implements Closeable {
 		this.context = Runtimes.INSTANCE.getRuntime().create(overridesBuilder.build());
 		for (RemoteRepository repo : context.remoteRepositories()) {
 			if (!repo.getMirroredRepositories().isEmpty()) {
-				Util.verboseMsg(String.format("Using mirror %s (%s) for %s", repo.getId(), repo.getUrl(),
-						repo.getMirroredRepositories()
-							.stream()
-							.map(RemoteRepository::getId)
-							.collect(Collectors.joining(", "))));
+				Util.verboseMsg(
+						String.format("Using mirror %s (%s) for %s", repo.getId(), withoutUserInfo(repo.getUrl()),
+								repo.getMirroredRepositories()
+									.stream()
+									.map(RemoteRepository::getId)
+									.collect(Collectors.joining(", "))));
 			}
 		}
 	}
@@ -400,7 +402,14 @@ public class ArtifactResolver implements Closeable {
 			VersionRangeResult versionRangeResult = context.repositorySystem()
 				.resolveVersionRange(session, versionRangeRequest);
 			if (versionRangeResult.getVersions().isEmpty()) {
-				throw new ExitException(1, "Could not resolve version range: " + artifact);
+				List<Exception> errors = versionRangeResult.getExceptions();
+				String why = errors.stream()
+					.map(ArtifactResolver::transferFailure)
+					.filter(Objects::nonNull)
+					.findFirst()
+					.orElse(errors.isEmpty() ? null : errors.get(0).getMessage());
+				why = why != null ? ": " + why : "";
+				throw new ExitException(1, "Could not resolve version range: " + artifact + why);
 			}
 			String version = versionRangeResult.getVersions()
 				.get(versionRangeResult.getVersions().size() - 1)
@@ -468,7 +477,7 @@ public class ArtifactResolver implements Closeable {
 		}
 		if (!url.isEmpty() && !url.contains("://")) {
 			// a repository alias or relative path, like for --repos
-			url = DependencyUtil.toMavenRepo(url).getUrl();
+			url = DependencyUtil.toRepoUrl(url);
 		}
 		if (mirrorOf.isEmpty() || !url.contains("://")) {
 			throw ExitException.invalidInput(
@@ -482,12 +491,30 @@ public class ArtifactResolver implements Closeable {
 	 * failed and why, the underlying transfer error does.
 	 */
 	private static String describeFailure(Exception ex) {
+		String failure = transferFailure(ex);
+		return failure != null ? failure : ex.getMessage();
+	}
+
+	/**
+	 * The message of the first failed transfer from a remote repository, which
+	 * names the repository (or mirror) and why it failed.
+	 */
+	private static @Nullable String transferFailure(Throwable ex) {
 		for (Throwable t = ex; t != null; t = t.getCause()) {
-			if (t instanceof ArtifactTransferException) {
+			if ((t instanceof ArtifactTransferException && ((ArtifactTransferException) t).getRepository() != null)
+					|| (t instanceof MetadataTransferException
+							&& ((MetadataTransferException) t).getRepository() != null)) {
 				return t.getMessage();
 			}
 		}
-		return ex.getMessage();
+		return null;
+	}
+
+	/**
+	 * Drops {@code user:password@} from a URL, so it can be logged.
+	 */
+	static String withoutUserInfo(String url) {
+		return url.replaceFirst("(?<=://)[^/@]+@", "");
 	}
 
 	private static Dependency toDependency(Artifact artifact) {
