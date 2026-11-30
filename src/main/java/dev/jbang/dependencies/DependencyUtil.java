@@ -2,6 +2,8 @@ package dev.jbang.dependencies;
 
 import static dev.jbang.Settings.CP_SEPARATOR;
 import static dev.jbang.Settings.getJBangLocalMavenRepoOverride;
+import static dev.jbang.Settings.getMavenSettingsXmlOverride;
+import static dev.jbang.Settings.getReposMirrors;
 import static dev.jbang.util.Util.errorMsg;
 import static dev.jbang.util.Util.infoMsg;
 import static dev.jbang.util.Util.isWindows;
@@ -38,6 +40,7 @@ public class DependencyUtil {
 		aliasToRepos.put("redhat", "https://maven.repository.redhat.com/ga/");
 		aliasToRepos.put("jcenter", "https://jcenter.bintray.com/");
 		aliasToRepos.put("google", "https://maven.google.com/");
+		aliasToRepos.put("google-central", "https://maven-central.storage-download.googleapis.com/maven2/");
 		aliasToRepos.put(ALIAS_JITPACK, REPO_JITPACK);
 		aliasToRepos.put("sponge", "https://repo.spongepowered.org/maven");
 		aliasToRepos.put("central-portal-snapshots", "https://central.sonatype.com/repository/maven-snapshots/");
@@ -108,6 +111,8 @@ public class DependencyUtil {
 			.create()
 			.repositories(repos)
 			.withUserSettings(true)
+			.settingsXml(getMavenSettingsXmlOverride())
+			.mirrors(getReposMirrors())
 			.localFolder(getJBangLocalMavenRepoOverride())
 			.offline(offline)
 			.ignoreTransitiveRepositories(
@@ -219,19 +224,27 @@ public class DependencyUtil {
 			throw new IllegalStateException("Invalid Maven repository reference: " + repoReference);
 		}
 
+		return new MavenRepo(repoid, toRepoUrl(reporef));
+	}
+
+	/**
+	 * Turns a repository alias or relative path into its URL, anything else is
+	 * returned as is.
+	 */
+	public static String toRepoUrl(String reporef) {
 		String repo = aliasToRepos.get(reporef.toLowerCase());
 		if (repo != null) {
-			return new MavenRepo(repoid, repo);
+			return repo;
 		} else if (isRelativePathRepoReference(reporef)) {
 			Path base = Paths.get(".").toAbsolutePath().normalize();
 			Path resolved = base.resolve(reporef).normalize();
 			String resolvedUrl = resolved.toUri().toString();
-			verboseMsg("Maven local path resolved: " + repoReference + " -> " + resolvedUrl);
+			verboseMsg("Maven local path resolved: " + reporef + " -> " + resolvedUrl);
 			// TODO: should we throw an error if the resolved path is not a child of the
 			// base path?
-			return new MavenRepo(repoid, resolvedUrl);
+			return resolvedUrl;
 		} else {
-			return new MavenRepo(repoid, reporef);
+			return reporef;
 		}
 	}
 

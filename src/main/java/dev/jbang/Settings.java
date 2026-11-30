@@ -5,6 +5,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import dev.jbang.catalog.Catalog;
 import dev.jbang.devkitman.util.OsUtils;
@@ -12,6 +14,7 @@ import dev.jbang.util.Util;
 
 public class Settings {
 	public static final String JBANG_REPO = "JBANG_REPO";
+	public static final String JBANG_MAVEN_SETTINGS = "JBANG_MAVEN_SETTINGS";
 	public static final String JBANG_DIR = "JBANG_DIR";
 	public static final String JBANG_CACHE_DIR = "JBANG_CACHE_DIR";
 	public static final String JBANG_LOCAL_ROOT = "JBANG_LOCAL_ROOT";
@@ -33,10 +36,57 @@ public class Settings {
 	final public static String CP_SEPARATOR = File.pathSeparator;
 
 	final public static String CONFIG_CONNECTION_TIMEOUT = "connection-timeout";
+	final public static String CONFIG_REPOS_MIRROR = "repos-mirror";
+	final public static String REPOS_MIRROR_ID = "jbang-repos-mirror";
+	final public static String CONFIG_MAVEN_SETTINGS = "maven-settings";
 	final public static int DEFAULT_CONNECTION_TIMEOUT = -1;
 
 	final public static String CONFIG_CACHE_EVICT = "cache-evict";
 	final public static String DEFAULT_CACHE_EVICT = "PT12H";
+
+	public static Path getMavenSettingsXmlOverride() {
+		String settingsXml = System.getenv().get(JBANG_MAVEN_SETTINGS);
+		if (settingsXml == null || settingsXml.trim().isEmpty()) {
+			settingsXml = Configuration.instance().get(CONFIG_MAVEN_SETTINGS);
+		}
+		if (settingsXml != null && !settingsXml.trim().isEmpty()) {
+			return Paths.get(settingsXml.trim());
+		} else {
+			return null;
+		}
+	}
+
+	/**
+	 * The mirrors configured with {@code repos-mirror.<id>} (sorted by id) followed
+	 * by the one configured with plain {@code repos-mirror} (id
+	 * {@value #REPOS_MIRROR_ID}), as mirror id to {@code [<mirrorOf>=]<url>}.
+	 */
+	public static Map<String, String> getReposMirrors() {
+		Configuration cfg = Configuration.instance();
+		String prefix = CONFIG_REPOS_MIRROR + ".";
+		Map<String, String> mirrors = new LinkedHashMap<>();
+		cfg.flatten()
+			.keySet()
+			.stream()
+			.filter(k -> k.startsWith(prefix))
+			.sorted()
+			.forEach(k -> {
+				String id = k.substring(prefix.length());
+				if (REPOS_MIRROR_ID.equals(id)) {
+					throw ExitException.invalidInput("Mirror id '" + id + "' is reserved for '" + CONFIG_REPOS_MIRROR
+							+ "', use another id for '" + k + "'");
+				}
+				putIfNotBlank(mirrors, id, cfg.get(k));
+			});
+		putIfNotBlank(mirrors, REPOS_MIRROR_ID, cfg.get(CONFIG_REPOS_MIRROR));
+		return mirrors;
+	}
+
+	private static void putIfNotBlank(Map<String, String> map, String key, String value) {
+		if (value != null && !value.trim().isEmpty()) {
+			map.put(key, value.trim());
+		}
+	}
 
 	public static Path getJBangLocalMavenRepoOverride() {
 		String jbangRepo = System.getenv().get(JBANG_REPO);
