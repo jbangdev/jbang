@@ -166,7 +166,7 @@ public class FileResourceResolver implements ResourceResolver {
 				return null;
 			}
 			Path baseDir = Paths.get(originalResource);
-			String sibRef = baseDir.resolveSibling(resource).toString();
+			String sibRef = baseDir.resolveSibling(resource).normalize().toString();
 			return resolver.resolve(sibRef, trusted);
 		}
 
