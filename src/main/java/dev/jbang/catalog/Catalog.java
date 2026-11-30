@@ -14,8 +14,10 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 import com.google.gson.FieldNamingPolicy;
@@ -59,6 +61,8 @@ public class Catalog {
 	public static final String JBANG_IMPLICIT_CATALOG_JSON = "implicit-catalog.json";
 
 	static final Map<String, Catalog> catalogCache = new HashMap<>();
+	// catalogs we already warned about, so a broken file is reported once
+	static final Set<String> unreadableCatalogs = new HashSet<>();
 
 	static final String JBANG_CATALOG_REPO = "jbang-catalog";
 
@@ -254,9 +258,7 @@ public class Catalog {
 			}
 			return catalog;
 		} catch (JsonParseException ex) {
-			Throwable reason = ex.getCause() != null ? ex.getCause() : ex;
-			throw new ExitException(EXIT_UNEXPECTED_STATE,
-					"Unable to parse catalog: " + catalogRef + ": " + reason.getMessage(), ex);
+			throw new ExitException(EXIT_UNEXPECTED_STATE, unreadableCatalogMessage(catalogRef, ex), ex);
 		}
 	}
 
@@ -299,7 +301,7 @@ public class Catalog {
 				Catalog cat = get(p);
 				return acceptCatalog.apply(cat);
 			} catch (Exception e) {
-				Util.warnMsg("Unable to read catalog " + p + " because " + e);
+				warnUnreadableCatalog(p, e);
 				return null;
 			}
 		})));
@@ -309,7 +311,7 @@ public class Catalog {
 					Catalog cat = get(p);
 					return findImportedCatalogsWith(cat, acceptCatalog);
 				} catch (Exception e) {
-					Util.warnMsg("Unable to read catalog " + p + " because " + e);
+					warnUnreadableCatalog(p, e);
 					return null;
 				}
 			})));
@@ -321,7 +323,7 @@ public class Catalog {
 					Catalog cat = get(file);
 					catalog = acceptCatalog.apply(cat);
 				} catch (Exception e) {
-					Util.warnMsg("Unable to read catalog " + file + " because " + e);
+					warnUnreadableCatalog(file, e);
 					return null;
 				}
 			}
@@ -388,8 +390,33 @@ public class Catalog {
 		return catalog;
 	}
 
+	/**
+	 * Warns, once per file, that a catalog that was found can't be used.
+	 */
+	static void warnUnreadableCatalog(Path catalogFile, Exception e) {
+		if (unreadableCatalogs.add(catalogFile.toString())) {
+			Util.warnMsg(unreadableCatalogMessage(catalogFile.toString(), e));
+		} else {
+			Util.verboseMsg(unreadableCatalogMessage(catalogFile.toString(), e));
+		}
+	}
+
+	/**
+	 * Explains why a catalog can't be used: the parser's own message for JSON
+	 * errors (it has the line and column), without exception class names.
+	 */
+	static String unreadableCatalogMessage(String catalogRef, Exception e) {
+		if (e instanceof JsonParseException) {
+			Throwable reason = e.getCause() != null ? e.getCause() : e;
+			return "Unable to parse catalog: " + catalogRef + ": " + reason.getMessage();
+		}
+		return "Unable to read catalog: " + catalogRef + ": "
+				+ (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+	}
+
 	public static void clearCache() {
 		catalogCache.clear();
+		unreadableCatalogs.clear();
 	}
 
 	static Catalog read(ResourceRef catalogRef) {
