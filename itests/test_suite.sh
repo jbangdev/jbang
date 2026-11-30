@@ -80,14 +80,8 @@ case "$JAVA8" in
 esac
 
 ## test dependency resolution on custom local repo (to avoid conflicts with existing ~/.m2)
+# (on CI it resolves through the Maven Central mirror in ~/.m2/settings.xml, not Central itself)
 OLD_JBANG_REPO=${JBANG_REPO-}
-# seed it with log4j from the repo we normally use (cached on CI), so this doesn't
-# download from Maven Central (which rate limits CI with HTTP 429)
-SEED_LOG4J=${JBANG_REPO:-$HOME/.m2/repository}/log4j/log4j/1.2.17
-if [ -d "$SEED_LOG4J" ]; then
-  mkdir -p $SCRATCH/testrepo/log4j/log4j
-  cp -r "$SEED_LOG4J" $SCRATCH/testrepo/log4j/log4j/
-fi
 export JBANG_REPO=$SCRATCH/testrepo
 jbang classpath_log.java
 ##assert_stderr "jbang classpath_log.java" "[jbang] Resolving dependencies...\n[jbang]\tlog4j:log4j:jar:1.2.17\nDone\n[jbang] Dependencies resolved\n[jbang] Building jar..."
