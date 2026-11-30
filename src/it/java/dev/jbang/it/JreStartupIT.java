@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -15,6 +16,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -56,12 +59,13 @@ class JreStartupIT extends BaseIT {
 		}
 	}
 
-	private void assertJreStartup(String script, boolean javaHome) {
+	private void assertJreStartup(String script, boolean javaHome) throws IOException {
 		Map<String, String> env = new HashMap<>(baseEnv);
 		env.put("JAVA_HOME", javaHome ? jreHome.toString() : "");
 		env.put("JBANG_DIR", jbangDir.toString());
 		env.put("JBANG_CACHE_DIR", jbangDir.resolve("cache").toString());
 		env.put("JBANG_USE_NATIVE", "false");
+		env.put("JBANG_JAVA_OPTIONS", "-XshowSettings:properties");
 		String path = jreHome.resolve("bin").toString();
 		if (Util.isWindows()) {
 			path += File.pathSeparator + Paths.get(System.getenv("SystemRoot"), "System32")
@@ -70,7 +74,9 @@ class JreStartupIT extends BaseIT {
 		} else {
 			path += File.pathSeparator + "/usr/bin" + File.pathSeparator + "/bin";
 		}
-		env.put("PATH", path);
+		String pathKey = pathVariableName();
+		env.remove("PATH");
+		env.put(pathKey, path);
 
 		Path launcher = Paths.get("src/main/scripts").resolve(script).toAbsolutePath();
 		List<String> command = new ArrayList<>();
@@ -82,47 +88,62 @@ class JreStartupIT extends BaseIT {
 		} else {
 			Path bash = Util.searchPath("bash");
 			assumeTrue(bash != null, "Bash is not available");
-			env.put("PATH", env.get("PATH") + File.pathSeparator + bash.getParent());
+			env.put(pathKey, env.get(pathKey) + File.pathSeparator + bash.getParent());
 			command.addAll(Arrays.asList(bash.toString(), launcher.toString(), "version"));
 		}
 
-		assertThat(run(baseDir(), env, command))
+		CommandResult result = run(baseDir(), env, command);
+		assertThat(result)
 			.succeeded()
 			.errNotContains("Downloading JDK")
 			.errNotContains("valid Java");
+		Matcher javaHomeSetting = Pattern.compile("^\\s*java\\.home = (.+)$", Pattern.MULTILINE).matcher(result.err());
+		assertTrue(javaHomeSetting.find(), result.err());
+		assertTrue(Files.isSameFile(jreHome, Paths.get(javaHomeSetting.group(1).trim())), result.err());
 		assertFalse(Files.exists(jbangDir.resolve("cache").resolve("jdks")));
 	}
 
+	private static String pathVariableName() {
+		if (Util.isWindows()) {
+			for (String name : System.getenv().keySet()) {
+				if (name.equalsIgnoreCase("PATH")) {
+					return name;
+				}
+			}
+		}
+		return "PATH";
+	}
+
 	@Test
-	void bashUsesJreFromJavaHome() {
+	void bashUsesJreFromJavaHome() throws IOException {
 		assertJreStartup("jbang", true);
 	}
 
 	@Test
-	void bashUsesJreFromPath() {
+	void bashUsesJreFromPath() throws IOException {
 		assertJreStartup("jbang", false);
 	}
 
 	@Test
-	void cmdUsesJreFromJavaHome() {
+	void cmdUsesJreFromJavaHome() throws IOException {
 		assumeTrue(Util.isWindows());
 		assertJreStartup("jbang.cmd", true);
 	}
 
 	@Test
-	void cmdUsesJreFromPath() {
+	void cmdUsesJreFromPath() throws IOException {
 		assumeTrue(Util.isWindows());
 		assertJreStartup("jbang.cmd", false);
 	}
 
 	@Test
-	void powershellUsesJreFromJavaHome() {
+	void powershellUsesJreFromJavaHome() throws IOException {
 		assumeTrue(Util.isWindows());
 		assertJreStartup("jbang.ps1", true);
 	}
 
 	@Test
-	void powershellUsesJreFromPath() {
+	void powershellUsesJreFromPath() throws IOException {
 		assumeTrue(Util.isWindows());
 		assertJreStartup("jbang.ps1", false);
 	}
