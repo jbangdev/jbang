@@ -138,18 +138,6 @@ public class TestMavenSettings extends BaseTest {
 		assertThat(selector.getMirror(LOCAL), nullValue());
 	}
 
-	@Test
-	void testCentralMatchedWhateverItsId() {
-		MirrorSelector selector = ArtifactResolver.mirrorSelector(
-				selector("central=https://mirror.example/maven2/"), r -> null);
-
-		RemoteRepository mirror = selector.getMirror(repo("mavencentral", "https://repo1.maven.org/maven2/"));
-		assertThat(mirror, notNullValue());
-		assertThat(mirror.getUrl(), equalTo("https://mirror.example/maven2/"));
-		assertThat(selector.getMirror(repo("mavencentral", "https://repo.maven.apache.org/maven2")), notNullValue());
-		assertThat(selector.getMirror(JITPACK), nullValue());
-	}
-
 	private static RemoteRepository mirrorFor(String mirrorOf, RemoteRepository repo) {
 		DefaultMirrorSelector settings = new DefaultMirrorSelector().add("corp", "https://corp.example/", "default",
 				false, false, mirrorOf, null);
@@ -157,15 +145,14 @@ public class TestMavenSettings extends BaseTest {
 	}
 
 	@Test
-	void testRulesNamingTheOriginalCentralIdAreKept() {
-		RemoteRepository mavencentral = repo("mavencentral", "https://repo1.maven.org/maven2/");
+	void testMirrorsMatchRepositoryIdOnly() {
+		// same URL as central, but a different id: like Maven, only the id counts
+		RemoteRepository mavencentral = repo("mavencentral", "https://repo.maven.apache.org/maven2/");
 
+		assertThat(mirrorFor("central", mavencentral), nullValue());
 		assertThat(mirrorFor("mavencentral", mavencentral), notNullValue());
-		assertThat(mirrorFor("central", mavencentral), notNullValue());
 		assertThat(mirrorFor("*,!mavencentral", mavencentral), nullValue());
-		assertThat(mirrorFor("*,!central", mavencentral), nullValue());
 		assertThat(mirrorFor("*", mavencentral), notNullValue());
-		assertThat(mirrorFor("jitpack", mavencentral), nullValue());
 	}
 
 	@Test

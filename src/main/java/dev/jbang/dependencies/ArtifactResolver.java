@@ -420,42 +420,14 @@ public class ArtifactResolver implements Closeable {
 		}
 	}
 
-	private static final List<String> CENTRAL_URLS = Arrays.asList("https://repo1.maven.org/maven2",
-			"https://repo.maven.apache.org/maven2");
-
 	/**
-	 * The JBang mirrors win over the settings.xml mirrors. Maven Central added
-	 * under another id (e.g. "mavencentral" from //REPOS) is also matched as
-	 * "central", unless a mirror rule names its own id (as include or exclusion).
+	 * The JBang mirrors win over the settings.xml mirrors.
 	 */
 	static MirrorSelector mirrorSelector(@Nullable MirrorSelector jbangMirror, MirrorSelector settingsMirrors) {
-		MirrorSelector selector = repo -> {
+		return repo -> {
 			RemoteRepository mirror = jbangMirror != null ? jbangMirror.getMirror(repo) : null;
 			return mirror != null ? mirror : settingsMirrors.getMirror(repo);
 		};
-		return repo -> {
-			RemoteRepository mirror = selector.getMirror(repo);
-			String url = repo.getUrl().replaceAll("/+$", "");
-			if (!CENTRAL_URLS.contains(url) || "central".equals(repo.getId())) {
-				return mirror;
-			}
-			// an id no rule names gets what wildcards give it; anything else means the
-			// repository's own id is named and wins
-			RemoteRepository unnamed = selector.getMirror(withId(repo, "jbang-unnamed-repository"));
-			if (!sameRepository(mirror, unnamed)) {
-				return mirror;
-			}
-			return selector.getMirror(withId(repo, "central"));
-		};
-	}
-
-	private static RemoteRepository withId(RemoteRepository repo, String id) {
-		return new RemoteRepository.Builder(repo).setId(id).build();
-	}
-
-	private static boolean sameRepository(@Nullable RemoteRepository a, @Nullable RemoteRepository b) {
-		return a == null ? b == null
-				: b != null && a.getId().equals(b.getId()) && a.getUrl().equals(b.getUrl());
 	}
 
 	/**
