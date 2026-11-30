@@ -3,6 +3,7 @@ package dev.jbang.cli;
 import static dev.jbang.util.TestUtil.clearSettingsCaches;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import dev.jbang.BaseTest;
+import dev.jbang.ExitException;
 import dev.jbang.catalog.Alias;
 import dev.jbang.catalog.Catalog;
 import dev.jbang.catalog.CatalogUtil;
@@ -30,6 +32,15 @@ public class TestCatalog extends BaseTest {
 			"    },\n" +
 			"    \"fj\": {\n" +
 			"      \"script-ref\": \"i.look:like-a-gav:1.0.0.Beta5@fatjar\"\n" +
+			"    }\n" +
+			"  }\n" +
+			"}";
+
+	static final String badCatalog = "{\n" +
+			"  \"aliases\": {\n" +
+			"    \"one\": {\n" +
+			"      \"script-ref\": \"one.java\"\n" +
+			"      \"description\": \"missing comma before this line\"\n" +
 			"    }\n" +
 			"  }\n" +
 			"}";
@@ -87,6 +98,19 @@ public class TestCatalog extends BaseTest {
 		assertThat(Catalog.get(catsFile).catalogs, hasKey("test"));
 		CatalogUtil.removeCatalogRef(catsFile, "test");
 		assertThat(Catalog.get(catsFile).catalogs, not(hasKey("test")));
+	}
+
+	@Test
+	void testInvalidCatalogJson() throws IOException {
+		Path badCatalogFile = cwdDir.resolve("bad-catalog.json");
+		Files.write(badCatalogFile, badCatalog.getBytes());
+
+		ExitException ex = assertThrows(ExitException.class,
+				() -> Catalog.getByRef(badCatalogFile.toString()));
+
+		assertThat(ex.getMessage(), startsWith("Unable to parse catalog: " + badCatalogFile));
+		assertThat(ex.getMessage(), containsString("line 5 column 8"));
+		assertThat(ex.getMessage(), not(containsString("via null")));
 	}
 
 	@Test
