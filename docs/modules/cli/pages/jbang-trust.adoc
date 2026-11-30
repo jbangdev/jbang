@@ -1,4 +1,4 @@
-= JBANG-TRUST
+= JBANG TRUST
 
 == NAME
 
@@ -8,12 +8,21 @@ jbang trust -- Manage which domains you trust to run scripts from.
 
 [source]
 ----
-jbang trust [-hox] [--config=<config>] [--insecure] [--verbose] [--quiet] [--fresh] [COMMAND]
+jbang trust [OPTIONS] [COMMAND]
 ----
 
-== DESCRIPTION
+jbang only runs scripts from remote URLs you trust, and asks the first time it
+meets a new one. These commands manage that list of trusted URL prefixes.
 
-Manage which domains you trust to run scripts from.
+Examples:
+
+[source,bash]
+----
+jbang trust add https://github.com/jbangdev/
+jbang trust list
+jbang trust remove https://github.com/jbangdev/
+----
+
 
 == OPTIONS
 
@@ -26,20 +35,26 @@ Path to config file to be used instead of the default
 *--insecure*::
 Enable insecure trust of all SSL certificates.
 
-*--verbose*::
+*--[no-]verbose*::
 jbang will be verbose on what it does.
 
-*--quiet*::
+*--[no-]quiet*::
 jbang will be quiet, only print when error occurs.
 
-*-o*, *--offline*::
+*-o*, *--[no-]offline*::
 Work offline. Fail-fast if dependencies are missing.
 
-*--fresh*::
+*--[no-]fresh*::
 Make sure we use fresh (i.e. non-cached) resources.
 
-*-x*, *--stacktrace*::
+*-x*, *--[no-]stacktrace*::
 Print exceptions stacktraces to stderr (even when quiet).
+
+*--netrc*=<netrc>::
+Path to a .netrc file for HTTP authentication credentials.
+
+*--no-netrc*::
+Disable .netrc authentication lookup.
 
 == COMMANDS
 

@@ -1,4 +1,4 @@
-= JBANG-CATALOG
+= JBANG CATALOG
 
 == NAME
 
@@ -8,12 +8,23 @@ jbang catalog -- Manage Catalogs of aliases.
 
 [source]
 ----
-jbang catalog [-hox] [--config=<config>] [--insecure] [--verbose] [--quiet] [--fresh] [COMMAND]
+jbang catalog [OPTIONS] [COMMAND]
 ----
 
-== DESCRIPTION
+Catalogs are jbang-catalog.json files that publish aliases and templates,
+locally or on GitHub, GitLab and other hosts. Once added, run their aliases as
+`jbang <alias>@<catalog>`.
 
-Manage Catalogs of aliases.
+Examples:
+
+[source,bash]
+----
+jbang catalog add --name demo jbangdev
+jbang catalog list
+jbang catalog update
+jbang catalog remove demo
+----
+
 
 == OPTIONS
 
@@ -26,20 +37,26 @@ Path to config file to be used instead of the default
 *--insecure*::
 Enable insecure trust of all SSL certificates.
 
-*--verbose*::
+*--[no-]verbose*::
 jbang will be verbose on what it does.
 
-*--quiet*::
+*--[no-]quiet*::
 jbang will be quiet, only print when error occurs.
 
-*-o*, *--offline*::
+*-o*, *--[no-]offline*::
 Work offline. Fail-fast if dependencies are missing.
 
-*--fresh*::
+*--[no-]fresh*::
 Make sure we use fresh (i.e. non-cached) resources.
 
-*-x*, *--stacktrace*::
+*-x*, *--[no-]stacktrace*::
 Print exceptions stacktraces to stderr (even when quiet).
+
+*--netrc*=<netrc>::
+Path to a .netrc file for HTTP authentication credentials.
+
+*--no-netrc*::
+Disable .netrc authentication lookup.
 
 == COMMANDS
 

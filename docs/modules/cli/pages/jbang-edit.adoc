@@ -1,24 +1,38 @@
-= JBANG-EDIT
+= JBANG EDIT
 
 == NAME
 
-jbang edit -- Setup a temporary project to edit script in an IDE.
+jbang edit -- Edit a script in an IDE.
 
 == SYNOPSIS
 
 [source]
 ----
-jbang edit [-hbox] [-s=<sources>] [--files=<files>] [-T=<source-type>] [--jsh] [--catalog=<catalog>] [-D<key>=<value>] [--deps=<deps>] [--repos=<repos>] [--cp=<cp>] [--ignore-transitive-repositories] [--live] [--open] [--no-open] [--config=<config>] [--insecure] [--verbose] [--quiet] [--fresh] [<scriptOrFile>] [<additionalFiles>]
+jbang edit [OPTIONS] [<scriptOrFile>] [<additionalFiles>...]
 ----
 
-== DESCRIPTION
+Opens your script for editing in an IDE. By default it opens the script's
+existing location and assumes the editor has JBang support (see
+https://jbang.dev/ide). With --sandbox (-b) it instead creates a temporary
+IDE project linking your script and its dependencies, so you get code
+completion without a build file - handy for editors without JBang support.
+Choose the editor with --open (or $JBANG_EDITOR); --no-open only prints the
+path, and --live (sandbox only) regenerates the project when dependencies
+change.
 
-Setup a temporary project to edit script in an IDE.
+Examples:
+
+[source,bash]
+----
+jbang edit hello.java
+jbang edit --open=code hello.java
+jbang edit --no-open hello.java
+jbang edit --sandbox hello.java
+jbang edit --sandbox --live --open=idea hello.java
+----
+
 
 == OPTIONS
-
-*-h*, *--help*::
-Display this help and exit
 
 *-s*, *--sources*=<sources>::
 Add additional sources.
@@ -27,7 +41,7 @@ Add additional sources.
 Add additional files.
 
 *-T*, *--source-type*=<source-type>::
-Force input to be interpreted as the given type. Can be: java, jshell, groovy, kotlin, or markdown
+Force input to be interpreted as the given type. One of: java, jshell, kotlin, groovy, markdown.
 
 *--jsh*::
 Force input to be interpreted with jsh/jshell. Deprecated: use '--source-type jshell'
@@ -61,6 +75,8 @@ Open directory in IDE's that support JBang or generate temporary project with op
 
 *--open*=<open>::
 Opens editor/IDE on the temporary project.
++
+Default: ``
 
 *--no-open*::
 Explicitly prevent JBang from opening an editor/IDE
@@ -68,26 +84,35 @@ Explicitly prevent JBang from opening an editor/IDE
 *-b*, *--sandbox*::
 Edit in sandbox mode. Useful when the editor/IDE used has no JBang support
 
+*-h*, *--help*::
+Display this help and exit
+
 *--config*=<config>::
 Path to config file to be used instead of the default
 
 *--insecure*::
 Enable insecure trust of all SSL certificates.
 
-*--verbose*::
+*--[no-]verbose*::
 jbang will be verbose on what it does.
 
-*--quiet*::
+*--[no-]quiet*::
 jbang will be quiet, only print when error occurs.
 
-*-o*, *--offline*::
+*-o*, *--[no-]offline*::
 Work offline. Fail-fast if dependencies are missing.
 
-*--fresh*::
+*--[no-]fresh*::
 Make sure we use fresh (i.e. non-cached) resources.
 
-*-x*, *--stacktrace*::
+*-x*, *--[no-]stacktrace*::
 Print exceptions stacktraces to stderr (even when quiet).
+
+*--netrc*=<netrc>::
+Path to a .netrc file for HTTP authentication credentials.
+
+*--no-netrc*::
+Disable .netrc authentication lookup.
 
 == ARGUMENTS
 

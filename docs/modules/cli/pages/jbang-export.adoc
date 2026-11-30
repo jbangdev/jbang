@@ -1,4 +1,4 @@
-= JBANG-EXPORT
+= JBANG EXPORT
 
 == NAME
 
@@ -8,12 +8,23 @@ jbang export -- Export the result of a build or the set of the sources to a proj
 
 [source]
 ----
-jbang export [-hox] [--config=<config>] [--insecure] [--verbose] [--quiet] [--fresh] [COMMAND]
+jbang export [OPTIONS] [COMMAND]
 ----
 
-== DESCRIPTION
+Builds a script, jar or GAV and exports the result in a form you can ship or
+keep working on: a runnable jar (local, portable or fat), a native executable, a
+minimized JDK image, a Maven repository layout, or a full Gradle/Maven project.
 
-Export the result of a build or the set of the sources to a project.
+Examples:
+
+[source,bash]
+----
+jbang export fatjar hello.java
+jbang export portable -O dist/app.jar hello.java
+jbang export native hello.java
+jbang export maven -g org.acme hello.java
+----
+
 
 == OPTIONS
 
@@ -26,20 +37,26 @@ Path to config file to be used instead of the default
 *--insecure*::
 Enable insecure trust of all SSL certificates.
 
-*--verbose*::
+*--[no-]verbose*::
 jbang will be verbose on what it does.
 
-*--quiet*::
+*--[no-]quiet*::
 jbang will be quiet, only print when error occurs.
 
-*-o*, *--offline*::
+*-o*, *--[no-]offline*::
 Work offline. Fail-fast if dependencies are missing.
 
-*--fresh*::
+*--[no-]fresh*::
 Make sure we use fresh (i.e. non-cached) resources.
 
-*-x*, *--stacktrace*::
+*-x*, *--[no-]stacktrace*::
 Print exceptions stacktraces to stderr (even when quiet).
+
+*--netrc*=<netrc>::
+Path to a .netrc file for HTTP authentication credentials.
+
+*--no-netrc*::
+Disable .netrc authentication lookup.
 
 == COMMANDS
 

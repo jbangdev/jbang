@@ -24,9 +24,20 @@ if (($PSVersionTable.PSVersion.Major) -lt 5) {
     break
 }
 
-# Check that the correct Execution Policy is set
+# Check that the correct Execution Policy is set. This matters when we're run through
+# Invoke-Expression (the install one-liner), which ignores the policy, while the
+# installed jbang.ps1 would then be blocked by it.
 $allowedExecutionPolicy = @('Unrestricted', 'RemoteSigned', 'ByPass')
-if ((Get-ExecutionPolicy).ToString() -notin $allowedExecutionPolicy) {
+try {
+    $executionPolicy = Get-ExecutionPolicy
+} catch {
+    # Windows PowerShell started (indirectly) from PowerShell 7 inherits its
+    # PSModulePath and then fails to autoload PowerShell 7's Security module, so
+    # load the one that comes with the PowerShell we're running in
+    Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security')
+    $executionPolicy = Get-ExecutionPolicy
+}
+if ($executionPolicy.ToString() -notin $allowedExecutionPolicy) {
     [Console]::Error.WriteLine("PowerShell requires an execution policy in [$($allowedExecutionPolicy -join ", ")] to continue.")
     [Console]::Error.WriteLine("For example, to set the execution policy to 'RemoteSigned' please run :")
     [Console]::Error.WriteLine("'Set-ExecutionPolicy RemoteSigned -scope CurrentUser'")
@@ -109,7 +120,7 @@ function Invoke-JBang {
         $err=$LASTEXITCODE
     } else {
         # Run JAR
-        $output = & "$javaExec" $env:JBANG_JAVA_OPTIONS -classpath "$jarPath" dev.jbang.Main $args
+        $output = & "$javaExec" $env:JBANG_JAVA_OPTIONS -jar "$jarPath" $args
         $err=$LASTEXITCODE
     }
     
@@ -128,17 +139,28 @@ function Invoke-JBang {
 # detect architecture for platform-specific binary lookup
 $jbang_arch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [System.Runtime.InteropServices.Architecture]::Arm64) { "aarch64" } else { "x64" }
 
+$nativeUpdatePath = "$PSScriptRoot\jbang.bin-windows-${jbang_arch}.exe.new"
+if (Test-Path $nativeUpdatePath) {
+  # keep the staged update if the exe is still locked (e.g. another jbang
+  # running) so it is retried on the next run instead of aborting startup
+  try {
+    Move-Item -Path $nativeUpdatePath -Destination "$PSScriptRoot\jbang.bin-windows-${jbang_arch}.exe" -Force
+  } catch {
+    [Console]::Error.WriteLine("WARNING: could not apply staged JBang update, it will be retried on the next run: $($_.Exception.Message)")
+  }
+}
+
 # resolve native binary or jar path from script location
 $binaryPath=""
 $jarPath=""
 if ($env:JBANG_USE_NATIVE -eq "true") {
   # Look for platform-specific native binary first, then fall back to jbang.bin.exe
-  if (Test-Path "$PSScriptRoot\jbang-windows-${jbang_arch}.bin.exe") {
-    $binaryPath="$PSScriptRoot\jbang-windows-${jbang_arch}.bin.exe"
+  if (Test-Path "$PSScriptRoot\jbang.bin-windows-${jbang_arch}.exe") {
+    $binaryPath="$PSScriptRoot\jbang.bin-windows-${jbang_arch}.exe"
   } elseif (Test-Path "$PSScriptRoot\jbang.bin.exe") {
     $binaryPath="$PSScriptRoot\jbang.bin.exe"
   } else {
-    [Console]::Error.WriteLine("WARNING: JBang native binary (jbang-windows-${jbang_arch}.bin.exe or jbang.bin.exe) not found in $PSScriptRoot")
+    [Console]::Error.WriteLine("WARNING: JBang native binary (jbang.bin-windows-${jbang_arch}.exe or jbang.bin.exe) not found in $PSScriptRoot")
   }
 }
 if (-not $binaryPath) {
@@ -151,11 +173,16 @@ if (-not $binaryPath) {
 }
 if (-not $binaryPath -and -not $jarPath) {
   if (-not (Test-Path "$JBDIR\bin\jbang.jar") -or -not (Test-Path "$JBDIR\bin\jbang.ps1")) {
+    if ($env:JBANG_USE_NATIVE -eq "true") {
+      $bundleName = "jbang-windows-${jbang_arch}.zip"
+    } else {
+      $bundleName = "jbang.zip"
+    }
     New-Item -ItemType Directory -Force -Path "$TDIR\urls" >$null 2>&1
     if (Test-Path env:JBANG_DOWNLOAD_URL) {
         $jburl=$env:JBANG_DOWNLOAD_URL
     } elseif (-not (Test-Path env:JBANG_DOWNLOAD_VERSION)) {
-        $jburl="$jbangDownloadBaseUrl/latest/download/jbang.zip"
+        $jburl="$jbangDownloadBaseUrl/latest/download/$bundleName"
     } else {
         # Numeric versions get a 'v' prefix (e.g. 0.120.0 -> v0.120.0); named
         # release tags (e.g. 'early-access', '1.0.0-rc1') are used as-is.
@@ -164,7 +191,7 @@ if (-not $binaryPath -and -not $jarPath) {
         } else {
             $jbtag = $env:JBANG_DOWNLOAD_VERSION
         }
-        $jburl="$jbangDownloadBaseUrl/download/$jbtag/jbang.zip";
+        $jburl="$jbangDownloadBaseUrl/download/$jbtag/$bundleName";
     }
     $dlVersion = if ($env:JBANG_DOWNLOAD_VERSION) { $env:JBANG_DOWNLOAD_VERSION } else { 'latest' }
     [Console]::Error.WriteLine("Downloading JBang $dlVersion from $jburl...")
@@ -193,8 +220,13 @@ if (-not $binaryPath -and -not $jarPath) {
   break
 }
 if (Test-Path "$jarPath.new") {
-  # a new jbang version was found, we replace the old one with it
-  Move-Item -Path "$jarPath.new" -Destination "$jarPath" -Force
+  # a new jbang version was found, we replace the old one with it; keep it
+  # for the next run if the jar is still locked instead of aborting startup
+  try {
+    Move-Item -Path "$jarPath.new" -Destination "$jarPath" -Force
+  } catch {
+    [Console]::Error.WriteLine("WARNING: could not apply staged JBang update, it will be retried on the next run: $($_.Exception.Message)")
+  }
 }
 
 # Find/get a JDK (only needed for JAR execution)
@@ -244,7 +276,7 @@ if (-not $binaryPath) {
         # Activate the downloaded JDK giving it its proper name
         Rename-Item -Path "$TDIR\jdks\$javaVersion.tmp" -NewName "$javaVersion" >$null 2>&1
         # Set the current JDK
-        & "$JAVA_EXEC" -classpath "$jarPath" dev.jbang.Main jdk default $javaVersion
+        & "$JAVA_EXEC" -jar "$jarPath" jdk default $javaVersion
       }
     }
   }

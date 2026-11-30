@@ -1,4 +1,4 @@
-= JBANG-JDK-DEFAULT
+= JBANG JDK DEFAULT
 
 == NAME
 
@@ -8,17 +8,28 @@ jbang jdk default -- Sets the default JDK to be used by JBang.
 
 [source]
 ----
-jbang jdk default [-hvdox] [--format=<format>] [--config=<config>] [--insecure] [--verbose] [--quiet] [--fresh] [<versionOrId>]
+jbang jdk default [OPTIONS] [<versionOrId>]
 ----
 
-== DESCRIPTION
+Sets the JDK jbang uses by default, installing it if needed. Without an argument
+it shows the current defaults.
 
-Sets the default JDK to be used by JBang.
+Examples:
+
+[source,bash]
+----
+jbang jdk default 21
+jbang jdk default
+----
+
 
 == OPTIONS
 
-*-h*, *--help*::
-Display this help and exit
+*--jdk-providers*=<jdk-providers>::
+Use the given providers to manage JDKs
+
+*--jdk-distros*=<jdk-distros>::
+Use the given distributions to install new JDKs
 
 *-v*, *--for-version*::
 Sets the default for the specified major version
@@ -31,26 +42,35 @@ Aliases: `--details`
 *--format*=<format>::
 Specify output format ('text' or 'json')
 
+*-h*, *--help*::
+Display this help and exit
+
 *--config*=<config>::
 Path to config file to be used instead of the default
 
 *--insecure*::
 Enable insecure trust of all SSL certificates.
 
-*--verbose*::
+*--[no-]verbose*::
 jbang will be verbose on what it does.
 
-*--quiet*::
+*--[no-]quiet*::
 jbang will be quiet, only print when error occurs.
 
-*-o*, *--offline*::
+*-o*, *--[no-]offline*::
 Work offline. Fail-fast if dependencies are missing.
 
-*--fresh*::
+*--[no-]fresh*::
 Make sure we use fresh (i.e. non-cached) resources.
 
-*-x*, *--stacktrace*::
+*-x*, *--[no-]stacktrace*::
 Print exceptions stacktraces to stderr (even when quiet).
+
+*--netrc*=<netrc>::
+Path to a .netrc file for HTTP authentication credentials.
+
+*--no-netrc*::
+Disable .netrc authentication lookup.
 
 == ARGUMENTS
 

@@ -1,4 +1,4 @@
-= JBANG-TEMPLATE-LIST
+= JBANG TEMPLATE LIST
 
 == NAME
 
@@ -8,17 +8,10 @@ jbang template list -- Lists locally defined templates or from the given catalog
 
 [source]
 ----
-jbang template list [-hgox] [--show-origin] [--show-files] [--show-properties] [--format=<format>] [-f=<file>] [--config=<config>] [--insecure] [--verbose] [--quiet] [--fresh] [<name>]
+jbang template list [OPTIONS] [<name>]
 ----
 
-== DESCRIPTION
-
-Lists locally defined templates or from the given catalog.
-
 == OPTIONS
-
-*-h*, *--help*::
-Display this help and exit
 
 *--show-origin*::
 Show the origin of the template
@@ -38,26 +31,35 @@ Use the global (user) catalog file
 *-f*, *--file*=<file>::
 Path to the catalog file to use
 
+*-h*, *--help*::
+Display this help and exit
+
 *--config*=<config>::
 Path to config file to be used instead of the default
 
 *--insecure*::
 Enable insecure trust of all SSL certificates.
 
-*--verbose*::
+*--[no-]verbose*::
 jbang will be verbose on what it does.
 
-*--quiet*::
+*--[no-]quiet*::
 jbang will be quiet, only print when error occurs.
 
-*-o*, *--offline*::
+*-o*, *--[no-]offline*::
 Work offline. Fail-fast if dependencies are missing.
 
-*--fresh*::
+*--[no-]fresh*::
 Make sure we use fresh (i.e. non-cached) resources.
 
-*-x*, *--stacktrace*::
+*-x*, *--[no-]stacktrace*::
 Print exceptions stacktraces to stderr (even when quiet).
+
+*--netrc*=<netrc>::
+Path to a .netrc file for HTTP authentication credentials.
+
+*--no-netrc*::
+Disable .netrc authentication lookup.
 
 == ARGUMENTS
 

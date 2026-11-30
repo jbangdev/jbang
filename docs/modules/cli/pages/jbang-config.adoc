@@ -1,4 +1,4 @@
-= JBANG-CONFIG
+= JBANG CONFIG
 
 == NAME
 
@@ -8,12 +8,23 @@ jbang config -- Read and write configuration options.
 
 [source]
 ----
-jbang config [-hox] [--config=<config>] [--insecure] [--verbose] [--quiet] [--fresh] [COMMAND]
+jbang config [OPTIONS] [COMMAND]
 ----
 
-== DESCRIPTION
+Reads and writes jbang settings in jbang.properties. A setting named
+`<command>.<option>` becomes the default for that option, e.g. `edit.open`.
+Changes go to the nearest config file unless you choose --global or --file.
 
-Read and write configuration options.
+Examples:
+
+[source,bash]
+----
+jbang config list
+jbang config set edit.open code
+jbang config get edit.open
+jbang config unset edit.open
+----
+
 
 == OPTIONS
 
@@ -26,20 +37,26 @@ Path to config file to be used instead of the default
 *--insecure*::
 Enable insecure trust of all SSL certificates.
 
-*--verbose*::
+*--[no-]verbose*::
 jbang will be verbose on what it does.
 
-*--quiet*::
+*--[no-]quiet*::
 jbang will be quiet, only print when error occurs.
 
-*-o*, *--offline*::
+*-o*, *--[no-]offline*::
 Work offline. Fail-fast if dependencies are missing.
 
-*--fresh*::
+*--[no-]fresh*::
 Make sure we use fresh (i.e. non-cached) resources.
 
-*-x*, *--stacktrace*::
+*-x*, *--[no-]stacktrace*::
 Print exceptions stacktraces to stderr (even when quiet).
+
+*--netrc*=<netrc>::
+Path to a .netrc file for HTTP authentication credentials.
+
+*--no-netrc*::
+Disable .netrc authentication lookup.
 
 == COMMANDS
 

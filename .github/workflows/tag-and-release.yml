@@ -10,7 +10,7 @@ jobs:
     outputs:
       debug_enabled: ${{ steps.check-msg.outputs.debug_enabled }}
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      - uses: actions/checkout@v5.1.0
       - name: Extract tag commit message and set debug flag
         id: check-msg
         run: |
@@ -25,7 +25,7 @@ jobs:
   validate-release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      - uses: actions/checkout@v5.1.0
         with:
           fetch-depth: 0
       - name: Verify commit is on main
@@ -38,26 +38,43 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          STATUS=$(gh api repos/${{ github.repository }}/commits/${{ github.sha }}/status --jq '.state')
-          echo "Commit CI status: $STATUS"
-          if [ "$STATUS" != "success" ]; then
-            echo "::error::CI has not passed for this commit (status: $STATUS). Aborting release."
-            exit 1
-          fi
+          # GitHub Actions reports results as check runs, not commit statuses.
+          # Poll until CI finishes (up to 30 minutes), then check result.
+          MAX_ATTEMPTS=60
+          SLEEP=30
+          for i in $(seq 1 $MAX_ATTEMPTS); do
+            CONCLUSION=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs" \
+              --jq '[.check_runs[] | select(.name | startswith("ci-build"))] | if length == 0 then "not_found" elif any(.conclusion == null) then "in_progress" elif all(.conclusion == "success") then "success" else map(select(.conclusion != "success")) | first | .conclusion // .status end')
+            echo "Attempt $i/$MAX_ATTEMPTS: CI status = $CONCLUSION"
+            if [ "$CONCLUSION" = "success" ]; then
+              echo "CI passed."
+              exit 0
+            elif [ "$CONCLUSION" = "in_progress" ] || [ "$CONCLUSION" = "not_found" ]; then
+              echo "CI still running or not started yet. Waiting ${SLEEP}s..."
+              sleep $SLEEP
+            else
+              echo "::error::CI failed for this commit (conclusion: $CONCLUSION). Aborting release."
+              gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs" \
+                --jq '.check_runs[] | select(.name | startswith("ci-build")) | "\(.name): \(.conclusion // .status)"'
+              exit 1
+            fi
+          done
+          echo "::error::Timed out waiting for CI to complete after $((MAX_ATTEMPTS * SLEEP))s."
+          exit 1
 
   build-shared:
     needs: validate-release
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      - uses: actions/checkout@v5.1.0
         with:
           fetch-depth: 0
       - id: shared-build
-        uses: ./.github/actions/shared-build-setup
+        uses: $/.github/actions/shared-build-setup
       - name: build
-        run: ./gradlew --no-daemon clean build installDist publish -x spotlessCheck -x test -x integrationTest --build-cache --scan -s
+        run: ./gradlew --no-daemon clean build installDist publish -x check --build-cache --scan -s
       - name: Upload build results
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ${{ steps.shared-build.outputs.github-short-sha }}-shared-build
           path: build
@@ -70,19 +87,19 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      - uses: actions/checkout@v5.1.0
         with:
           fetch-depth: 0
       - id: shared-build
-        uses: ./.github/actions/shared-build-setup
+        uses: $/.github/actions/shared-build-setup
       - name: setup-graalvm
-        uses: graalvm/setup-graalvm@bef4b0e916c7dd079bf60fb95d49139f67e32c5f # v1
+        uses: graalvm/setup-graalvm@v1.5.3
         with:
             java-version: '25'
             distribution: 'graalvm-community'
             github-token: ${{ secrets.GITHUB_TOKEN }}
             set-java-home: false
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: ${{ steps.shared-build.outputs.github-short-sha }}-shared-build
           path: build
@@ -93,7 +110,7 @@ jobs:
       - name: build-native-bundles
         run: ./gradlew --no-daemon nativeDistZip nativeDistTar latestNativeDistZip latestNativeDistTar
       - name: upload-native-bundles
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ${{ steps.shared-build.outputs.github-short-sha }}-jbang-native-bundles-${{ matrix.os }}
           path: |
@@ -107,12 +124,12 @@ jobs:
     env:
       _JBANG_: ./build/install/jbang/bin/jbang
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      - uses: actions/checkout@v5.1.0
         with:
           fetch-depth: 0
       - id: shared-build
-        uses: ./.github/actions/shared-build-setup
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        uses: $/.github/actions/shared-build-setup
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: ${{ steps.shared-build.outputs.github-short-sha }}-shared-build
           path: build
@@ -141,22 +158,23 @@ jobs:
       JRELEASER_GPG_SECRET_KEY: ${{ secrets.GPG_SECRET_KEY }}
       JRELEASER_MAVENCENTRAL_JBANG_USERNAME: ${{ secrets.OSSRH_USERNAME }}
       JRELEASER_MAVENCENTRAL_JBANG_PASSWORD: ${{ secrets.OSSRH_TOKEN }}
+      JRELEASER_SECRETS_HINT: ${{ secrets.JRELEASER_SECRETS_HINT }}
       JRELEASER_VERSION: early-access
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      - uses: actions/checkout@v5.1.0
         with:
           fetch-depth: 0
       - id: shared-build
-        uses: ./.github/actions/shared-build-setup
+        uses: $/.github/actions/shared-build-setup
         with:
           java-version: 11
       - name: Download build artifacts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        uses: actions/download-artifact@v8.0.2
         with:
           name: ${{ steps.shared-build.outputs.github-short-sha }}-shared-build
           path: build
       - name: Download native bundles
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: ${{ steps.shared-build.outputs.github-short-sha }}-jbang-native-bundles-*
           path: build/distributions
@@ -179,7 +197,7 @@ jobs:
           setup-java: false
       - name: JReleaser output
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: jreleaser-release
           path: |
@@ -188,6 +206,6 @@ jobs:
 
       - name: Start tmate session
         if: always() && needs.check-debug.outputs.debug_enabled == 'true'
-        uses: mxschmitt/action-tmate@c0afd6f790e3a5564914980036ebf83216678101 # v3
+        uses: mxschmitt/action-tmate@v3.23
         with:
             limit-access-to-actor: true

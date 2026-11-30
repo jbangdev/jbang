@@ -1,4 +1,4 @@
-= JBANG-APP
+= JBANG APP
 
 == NAME
 
@@ -8,12 +8,23 @@ jbang app -- Manage scripts installed on the user's PATH as commands.
 
 [source]
 ----
-jbang app [-hox] [--config=<config>] [--insecure] [--verbose] [--quiet] [--fresh] [COMMAND]
+jbang app [OPTIONS] [COMMAND]
 ----
 
-== DESCRIPTION
+Installs scripts, jars, GAVs or aliases as commands on your PATH, so you can run
+them without typing jbang. Run `jbang app setup` once to put the install folder
+on your PATH.
 
-Manage scripts installed on the user's PATH as commands.
+Examples:
+
+[source,bash]
+----
+jbang app install --name hello hello.java
+jbang app list
+jbang app uninstall hello
+jbang app setup
+----
+
 
 == OPTIONS
 
@@ -26,20 +37,26 @@ Path to config file to be used instead of the default
 *--insecure*::
 Enable insecure trust of all SSL certificates.
 
-*--verbose*::
+*--[no-]verbose*::
 jbang will be verbose on what it does.
 
-*--quiet*::
+*--[no-]quiet*::
 jbang will be quiet, only print when error occurs.
 
-*-o*, *--offline*::
+*-o*, *--[no-]offline*::
 Work offline. Fail-fast if dependencies are missing.
 
-*--fresh*::
+*--[no-]fresh*::
 Make sure we use fresh (i.e. non-cached) resources.
 
-*-x*, *--stacktrace*::
+*-x*, *--[no-]stacktrace*::
 Print exceptions stacktraces to stderr (even when quiet).
+
+*--netrc*=<netrc>::
+Path to a .netrc file for HTTP authentication credentials.
+
+*--no-netrc*::
+Disable .netrc authentication lookup.
 
 == COMMANDS
 

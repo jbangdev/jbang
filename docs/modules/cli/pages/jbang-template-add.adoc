@@ -1,4 +1,4 @@
-= JBANG-TEMPLATE-ADD
+= JBANG TEMPLATE ADD
 
 == NAME
 
@@ -8,17 +8,24 @@ jbang template add -- Add template for script reference.
 
 [source]
 ----
-jbang template add [-hgox] [-d=<description>] [--name=<name>] [--force] [-P=<property>] [-f=<file>] [--config=<config>] [--insecure] [--verbose] [--quiet] [--fresh] <files>
+jbang template add [OPTIONS] <files>...
 ----
 
-== DESCRIPTION
+Saves one or more files as a named template. The first file becomes the script;
+the rest are copied alongside it. Use --property for values `jbang init` asks
+for.
 
-Add template for script reference.
+Examples:
+
+[source,bash]
+----
+jbang template add --name logo showlogo.java img.jpg
+jbang template add --global --name tool tool.java
+jbang template add --name greet -P greeting=Greeting::Hello greet.java
+----
+
 
 == OPTIONS
-
-*-h*, *--help*::
-Display this help and exit
 
 *-d*, *--description*=<description>::
 A description for the template
@@ -38,26 +45,35 @@ Use the global (user) catalog file
 *-f*, *--file*=<file>::
 Path to the catalog file to use
 
+*-h*, *--help*::
+Display this help and exit
+
 *--config*=<config>::
 Path to config file to be used instead of the default
 
 *--insecure*::
 Enable insecure trust of all SSL certificates.
 
-*--verbose*::
+*--[no-]verbose*::
 jbang will be verbose on what it does.
 
-*--quiet*::
+*--[no-]quiet*::
 jbang will be quiet, only print when error occurs.
 
-*-o*, *--offline*::
+*-o*, *--[no-]offline*::
 Work offline. Fail-fast if dependencies are missing.
 
-*--fresh*::
+*--[no-]fresh*::
 Make sure we use fresh (i.e. non-cached) resources.
 
-*-x*, *--stacktrace*::
+*-x*, *--[no-]stacktrace*::
 Print exceptions stacktraces to stderr (even when quiet).
+
+*--netrc*=<netrc>::
+Path to a .netrc file for HTTP authentication credentials.
+
+*--no-netrc*::
+Disable .netrc authentication lookup.
 
 == ARGUMENTS
 

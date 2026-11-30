@@ -1,7 +1,7 @@
 package dev.jbang.catalog;
 
-import static dev.jbang.cli.BaseCommand.EXIT_INVALID_INPUT;
-import static dev.jbang.cli.BaseCommand.EXIT_UNEXPECTED_STATE;
+import static dev.jbang.ExitException.EXIT_INVALID_INPUT;
+import static dev.jbang.ExitException.EXIT_UNEXPECTED_STATE;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
+import com.google.gson.FieldNamingPolicy;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
@@ -27,8 +28,8 @@ import com.google.gson.JsonSerializer;
 import com.google.gson.annotations.JsonAdapter;
 import com.google.gson.annotations.SerializedName;
 
+import dev.jbang.ExitException;
 import dev.jbang.Settings;
-import dev.jbang.cli.ExitException;
 import dev.jbang.resources.ResourceRef;
 import dev.jbang.util.Util;
 
@@ -57,7 +58,8 @@ public class Catalog {
 	public static final String JBANG_CATALOG_JSON = "jbang-catalog.json";
 	public static final String JBANG_IMPLICIT_CATALOG_JSON = "implicit-catalog.json";
 
-	static final Map<String, Catalog> catalogCache = new HashMap<>();
+	// catalogs read so far: the catalog, or why it couldn't be read
+	static final Map<String, CachedCatalog> catalogCache = new HashMap<>();
 
 	static final String JBANG_CATALOG_REPO = "jbang-catalog";
 
@@ -74,8 +76,8 @@ public class Catalog {
 	public Map<String, Template> templates = new HashMap<>();
 
 	@SerializedName(value = "base-ref", alternate = { "baseRef" })
-	public final String baseRef;
-	public final String description;
+	private String baseRef;
+	private String description;
 	public transient ResourceRef catalogRef;
 
 	public Catalog(String baseRef, String description, ResourceRef catalogRef, Map<String, CatalogRef> catalogs,
@@ -84,10 +86,26 @@ public class Catalog {
 		this.description = description;
 		this.catalogRef = catalogRef;
 		catalogs.forEach((key, c) -> this.catalogs.put(key,
-				new CatalogRef(c.catalogRef, c.description, c.importItems, this)));
+				new CatalogRef(c.catalogRef(), c.description(), c.importItems(), this)));
 		aliases.forEach((key, a) -> this.aliases.put(key, a.withCatalog(this)));
 		templates.forEach((key, t) -> this.templates.put(key,
-				new Template(t.fileRefs, t.description, t.properties, this)));
+				new Template(t.fileRefs(), t.description(), t.properties(), this)));
+	}
+
+	public String baseRef() {
+		return baseRef;
+	}
+
+	public String description() {
+		return description;
+	}
+
+	/**
+	 * Catalog JSON uses kebab-case names, fields only need a `@SerializedName` when
+	 * the JSON name differs from the kebab-cased field name or has alternates.
+	 */
+	static GsonBuilder gsonBuilder() {
+		return new GsonBuilder().setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_DASHES);
 	}
 
 	public static Catalog empty() {
@@ -171,7 +189,7 @@ public class Catalog {
 	public static Catalog getByName(String catalogName) {
 		CatalogRef catalogRef = CatalogRef.get(simplifyRef(catalogName));
 		if (catalogRef != null) {
-			return getByRef(catalogRef.catalogRef);
+			return getByRef(catalogRef.catalogRef());
 		} else {
 			throw new ExitException(EXIT_INVALID_INPUT, "Unknown catalog '" + catalogName + "'");
 		}
@@ -214,7 +232,6 @@ public class Catalog {
 			}
 			catalogRef += JBANG_CATALOG_JSON;
 		}
-		Path catalogPath = null;
 		try {
 			Catalog catalog = get(ResourceRef.forResource(catalogRef));
 			if (catalog == null) {
@@ -238,8 +255,7 @@ public class Catalog {
 			}
 			return catalog;
 		} catch (JsonParseException ex) {
-			throw new ExitException(EXIT_UNEXPECTED_STATE,
-					"Unable to download catalog: " + catalogRef + " via " + catalogPath, ex);
+			throw new ExitException(EXIT_UNEXPECTED_STATE, unreadableCatalogMessage(catalogRef, ex), ex);
 		}
 	}
 
@@ -278,35 +294,23 @@ public class Catalog {
 			Function<Catalog, Catalog> acceptCatalog) {
 		Function<Path, Path> acceptFile = Util.acceptFile(JBANG_CATALOG_JSON);
 		Catalog catalog = Util.findNearestWith(dir, acceptFile.andThen(Util.notNull(p -> {
-			try {
-				Catalog cat = get(p);
-				return acceptCatalog.apply(cat);
-			} catch (Exception e) {
-				Util.warnMsg("Unable to read catalog " + p + " because " + e);
-				return null;
-			}
+			Catalog cat = getIfReadable(p);
+			return cat != null ? acceptCatalog.apply(cat) : null;
 		})));
 		if (catalog == null && includeImported) {
 			catalog = Util.findNearestWith(dir, acceptFile.andThen(Util.notNull(p -> {
-				try {
-					Catalog cat = get(p);
-					return findImportedCatalogsWith(cat, acceptCatalog);
-				} catch (Exception e) {
-					Util.warnMsg("Unable to read catalog " + p + " because " + e);
-					return null;
-				}
+				Catalog cat = getIfReadable(p);
+				return cat != null ? findImportedCatalogsWith(cat, acceptCatalog) : null;
 			})));
 		}
 		if (catalog == null && includeImplicits) {
 			Path file = Settings.getUserImplicitCatalogFile();
 			if (Files.isRegularFile(file) && Files.isReadable(file)) {
-				try {
-					Catalog cat = get(file);
-					catalog = acceptCatalog.apply(cat);
-				} catch (Exception e) {
-					Util.warnMsg("Unable to read catalog " + file + " because " + e);
+				Catalog cat = getIfReadable(file);
+				if (cat == null) {
 					return null;
 				}
+				catalog = acceptCatalog.apply(cat);
 			}
 		}
 		if (catalog == null) {
@@ -320,14 +324,14 @@ public class Catalog {
 
 	static Catalog findImportedCatalogsWith(Catalog catalog, Function<Catalog, Catalog> accept) {
 		for (CatalogRef cr : catalog.catalogs.values()) {
-			if (cr.importItems == Boolean.TRUE) {
+			if (cr.importItems() == Boolean.TRUE) {
 				try {
-					Catalog cat = Catalog.getByRef(cr.catalogRef);
+					Catalog cat = Catalog.getByRef(cr.catalogRef());
 					Catalog result = accept.apply(cat);
 					if (result != null)
 						return result;
 				} catch (Exception e) {
-					Util.verboseMsg("Unable to read catalog " + cr.catalogRef + " because " + e);
+					Util.verboseMsg("Unable to read catalog " + cr.catalogRef() + ": " + e.getMessage(), e);
 				}
 			}
 		}
@@ -342,16 +346,58 @@ public class Catalog {
 	}
 
 	private static Catalog get(ResourceRef ref) {
-		Catalog catalog;
-		Path catalogPath = ref.getFile();
-		if (Util.isFresh() || !catalogCache.containsKey(catalogPath.toString())) {
-			catalog = read(ref);
-			catalog.catalogRef = ref;
-			catalogCache.put(catalogPath.toString(), catalog);
-		} else {
-			catalog = catalogCache.get(catalogPath.toString());
+		String key = ref.getFile().toString();
+		CachedCatalog cached = catalogCache.get(key);
+		if (Util.isFresh() || cached == null) {
+			try {
+				Catalog catalog = read(ref);
+				catalog.catalogRef = ref;
+				cached = new CachedCatalog(catalog, null);
+			} catch (RuntimeException e) {
+				cached = new CachedCatalog(null, e);
+			}
+			catalogCache.put(key, cached);
 		}
-		return catalog;
+		return cached.get();
+	}
+
+	/**
+	 * Like {@link #get(Path)}, but returns null for a catalog that can't be read,
+	 * for the catalogs found while searching (a broken one shouldn't stop
+	 * everything). The reason is shown once, when the failure is first cached;
+	 * every later search finds the cached failure.
+	 */
+	static Catalog getIfReadable(Path catalogPath) {
+		if (Files.isDirectory(catalogPath)) {
+			catalogPath = catalogPath.resolve(Catalog.JBANG_CATALOG_JSON);
+		}
+		CachedCatalog cached = catalogCache.get(catalogPath.toString());
+		if (cached != null && cached.failure != null) {
+			return null;
+		}
+		try {
+			return get(catalogPath);
+		} catch (RuntimeException e) {
+			Util.warnMsg(unreadableCatalogMessage(catalogPath.toString(), e));
+			return null;
+		}
+	}
+
+	static final class CachedCatalog {
+		final Catalog catalog;
+		final RuntimeException failure;
+
+		CachedCatalog(Catalog catalog, RuntimeException failure) {
+			this.catalog = catalog;
+			this.failure = failure;
+		}
+
+		Catalog get() {
+			if (failure != null) {
+				throw failure;
+			}
+			return catalog;
+		}
 	}
 
 	// This returns the built-in Catalog that can be found in the resources
@@ -363,12 +409,25 @@ public class Catalog {
 			if (catRef != null) {
 				catalog = read(catRef);
 				catalog.catalogRef = catRef;
-				catalogCache.put(CACHE_BUILTIN, catalog);
+				catalogCache.put(CACHE_BUILTIN, new CachedCatalog(catalog, null));
 			}
 		} else {
-			catalog = catalogCache.get(CACHE_BUILTIN);
+			catalog = catalogCache.get(CACHE_BUILTIN).get();
 		}
 		return catalog;
+	}
+
+	/**
+	 * Explains why a catalog can't be used: the parser's own message for JSON
+	 * errors (it has the line and column), without exception class names.
+	 */
+	static String unreadableCatalogMessage(String catalogRef, Exception e) {
+		if (e instanceof JsonParseException) {
+			Throwable reason = e.getCause() != null ? e.getCause() : e;
+			return "Unable to parse catalog: " + catalogRef + ": " + reason.getMessage();
+		}
+		return "Unable to read catalog: " + catalogRef + ": "
+				+ (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
 	}
 
 	public static void clearCache() {
@@ -389,7 +448,7 @@ public class Catalog {
 	}
 
 	private static Catalog read(InputStream is) {
-		Gson parser = new Gson();
+		Gson parser = gsonBuilder().create();
 		Catalog catalog = parser.fromJson(new InputStreamReader(is), Catalog.class);
 		if (catalog != null) {
 			// Validate the result (Gson can't do this)
@@ -405,18 +464,18 @@ public class Catalog {
 			for (String catName : catalog.catalogs.keySet()) {
 				CatalogRef cat = catalog.catalogs.get(catName);
 				cat.catalog = catalog;
-				check(cat.catalogRef != null, "Missing required attribute 'catalogs.catalogRef'");
+				check(cat.catalogRef() != null, "Missing required attribute 'catalogs.catalogRef'");
 			}
 			for (String aliasName : catalog.aliases.keySet()) {
 				Alias alias = catalog.aliases.get(aliasName);
 				alias.catalog = catalog;
-				check(alias.scriptRef != null, "Missing required attribute 'aliases.script-ref'");
+				check(alias.scriptRef() != null, "Missing required attribute 'aliases.script-ref'");
 			}
 			for (String tplName : catalog.templates.keySet()) {
 				Template tpl = catalog.templates.get(tplName);
 				tpl.catalog = catalog;
-				check(tpl.fileRefs != null, "Missing required attribute 'templates.file-refs'");
-				check(!tpl.fileRefs.isEmpty(), "Attribute 'templates.file-refs' has no elements");
+				check(tpl.fileRefs() != null, "Missing required attribute 'templates.file-refs'");
+				check(!tpl.fileRefs().isEmpty(), "Attribute 'templates.file-refs' has no elements");
 			}
 		} else {
 			catalog = Catalog.empty();
@@ -426,7 +485,7 @@ public class Catalog {
 
 	static void write(Path catalogPath, Catalog catalog) throws IOException {
 		try (Writer out = Files.newBufferedWriter(catalogPath)) {
-			Gson parser = new GsonBuilder().setPrettyPrinting().create();
+			Gson parser = gsonBuilder().setPrettyPrinting().create();
 			parser.toJson(catalog, out);
 		}
 	}

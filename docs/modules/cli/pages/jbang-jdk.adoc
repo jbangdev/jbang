@@ -1,4 +1,4 @@
-= JBANG-JDK
+= JBANG JDK
 
 == NAME
 
@@ -8,12 +8,23 @@ jbang jdk -- Manage Java Development Kits installed by jbang.
 
 [source]
 ----
-jbang jdk [-hox] [--config=<config>] [--insecure] [--verbose] [--quiet] [--fresh] [COMMAND]
+jbang jdk [OPTIONS] [COMMAND]
 ----
 
-== DESCRIPTION
+Installs and manages the JDKs jbang uses. JDKs are normally fetched on demand
+when a script needs one; use these commands to pre-install versions, pick the
+default, or point other tools at a jbang-managed JDK.
 
-Manage Java Development Kits installed by jbang.
+Examples:
+
+[source,bash]
+----
+jbang jdk install 21
+jbang jdk list
+jbang jdk default 21
+jbang jdk home 21
+----
+
 
 == OPTIONS
 
@@ -26,20 +37,26 @@ Path to config file to be used instead of the default
 *--insecure*::
 Enable insecure trust of all SSL certificates.
 
-*--verbose*::
+*--[no-]verbose*::
 jbang will be verbose on what it does.
 
-*--quiet*::
+*--[no-]quiet*::
 jbang will be quiet, only print when error occurs.
 
-*-o*, *--offline*::
+*-o*, *--[no-]offline*::
 Work offline. Fail-fast if dependencies are missing.
 
-*--fresh*::
+*--[no-]fresh*::
 Make sure we use fresh (i.e. non-cached) resources.
 
-*-x*, *--stacktrace*::
+*-x*, *--[no-]stacktrace*::
 Print exceptions stacktraces to stderr (even when quiet).
+
+*--netrc*=<netrc>::
+Path to a .netrc file for HTTP authentication credentials.
+
+*--no-netrc*::
+Disable .netrc authentication lookup.
 
 == COMMANDS
 

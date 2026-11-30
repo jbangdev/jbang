@@ -14,7 +14,7 @@ import java.util.function.Function;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-import dev.jbang.cli.ExitException;
+import dev.jbang.ExitException;
 import dev.jbang.net.TrustedSources;
 import dev.jbang.resources.ResourceNotFoundException;
 import dev.jbang.resources.ResourceRef;
@@ -59,7 +59,7 @@ public class RemoteResourceResolver implements ResourceResolver {
 	}
 
 	public static Path fetchScriptFromUntrustedURL(String scriptURL) throws IOException, URISyntaxException {
-		java.net.URI uri = new java.net.URI(scriptURL);
+		URI uri = new URI(scriptURL);
 
 		String swizzledUrl = swizzleURL(scriptURL);
 
@@ -79,14 +79,7 @@ public class RemoteResourceResolver implements ResourceResolver {
 			}
 
 			int result = Util.askInput(question, Util.getAskInputTimeout(), 0, options.toArray(new String[] {}));
-			TrustedSources ts = TrustedSources.instance();
-			if (result == 1) {
-				ts.addTemporary(trustUrl);
-			} else if (result == 2) {
-				ts.add(trustUrl);
-			} else if (result == 3) {
-				ts.add(trustOrgUrl);
-			} else if (result <= 0) {
+			if (!applyTrustChoice(TrustedSources.instance(), result, scriptURL, trustUrl, trustOrgUrl)) {
 				String exmsg = scriptURL
 						+ " is not from a trusted source and user did not confirm trust thus aborting.\n" +
 						"If you trust the url to be safe to run are here a few suggestions:\n" +
@@ -103,6 +96,28 @@ public class RemoteResourceResolver implements ResourceResolver {
 		}
 
 		return Util.swizzleContent(swizzledUrl, NetUtil.downloadAndCacheFile(swizzledUrl));
+	}
+
+	/**
+	 * Applies the option picked in the trust prompt. Returns {@code false} if the
+	 * user didn't confirm trust.
+	 */
+	static boolean applyTrustChoice(TrustedSources ts, int choice, String scriptURL, String trustUrl,
+			@Nullable String trustOrgUrl) {
+		switch (choice) {
+		case 1:
+			// "Trust once" is about this URL only, not the broader suggestion
+			ts.addTemporary(scriptURL);
+			return true;
+		case 2:
+			ts.add(trustUrl);
+			return true;
+		case 3:
+			ts.add(trustOrgUrl);
+			return true;
+		default:
+			return false;
+		}
 	}
 
 	private static String orgURL(String trustUrl) {

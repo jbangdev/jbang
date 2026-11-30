@@ -1,4 +1,4 @@
-= JBANG-INFO
+= JBANG INFO
 
 == NAME
 
@@ -8,12 +8,22 @@ jbang info -- Provides info about the script for tools (and humans who are tools
 
 [source]
 ----
-jbang info [-hox] [--config=<config>] [--insecure] [--verbose] [--quiet] [--fresh] [COMMAND]
+jbang info [OPTIONS] [COMMAND]
 ----
 
-== DESCRIPTION
+Prints details about a script or application for use by IDEs and other tools:
+resolved dependencies, class path, jar location and documentation.
 
-Provides info about the script for tools (and humans who are tools).
+Examples:
+
+[source,bash]
+----
+jbang info tools hello.java
+jbang info classpath hello.java
+jbang info jar hello.java
+jbang info docs --open hello.java
+----
+
 
 == OPTIONS
 
@@ -26,20 +36,26 @@ Path to config file to be used instead of the default
 *--insecure*::
 Enable insecure trust of all SSL certificates.
 
-*--verbose*::
+*--[no-]verbose*::
 jbang will be verbose on what it does.
 
-*--quiet*::
+*--[no-]quiet*::
 jbang will be quiet, only print when error occurs.
 
-*-o*, *--offline*::
+*-o*, *--[no-]offline*::
 Work offline. Fail-fast if dependencies are missing.
 
-*--fresh*::
+*--[no-]fresh*::
 Make sure we use fresh (i.e. non-cached) resources.
 
-*-x*, *--stacktrace*::
+*-x*, *--[no-]stacktrace*::
 Print exceptions stacktraces to stderr (even when quiet).
+
+*--netrc*=<netrc>::
+Path to a .netrc file for HTTP authentication credentials.
+
+*--no-netrc*::
+Disable .netrc authentication lookup.
 
 == COMMANDS
 
