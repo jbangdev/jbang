@@ -386,7 +386,7 @@ public class ProjectBuilder {
 				prj.getManifestAttributes().put(kv.getKey(), kv.getValue() != null ? kv.getValue() : "true");
 			}
 		});
-		requireJavaVersion(prj, directives.javaVersion());
+		requireJavaVersions(prj, directives.javaVersions(), resourceRef);
 
 		ResourceResolver resolver = getAliasResourceResolver(null);
 		ResourceResolver sibRes2 = getSiblingResolver(resourceRef, resolver);
@@ -728,7 +728,7 @@ public class ProjectBuilder {
 					prj.getManifestAttributes().put(kv.getKey(), kv.getValue() != null ? kv.getValue() : "true");
 				}
 			});
-			requireJavaVersion(prj, src.getDirectives().javaVersion());
+			requireJavaVersions(prj, src.getDirectives().javaVersions(), srcRef);
 			for (String srcDep : src.collectSourceDependencies()) {
 				ResourceRef subRef = sibRes1.resolve(srcDep, true);
 				prj.addSubProject(new ProjectBuilder(buildRefs).build(subRef));
@@ -787,16 +787,23 @@ public class ProjectBuilder {
 	}
 
 	/**
-	 * Combines the //JAVA of a source with what the project already requires: the
-	 * most demanding one wins, e.g. 21 over 17+ and 25+ over 17+.
+	 * Combines the //JAVA lines of a source with what the project requires so far
+	 * (the main script comes first): "N" means exactly N, "N+" means N or higher,
+	 * so 17+ and 21 give 21, 17+ and 21+ give 21+. If they conflict, e.g. 17 and
+	 * 21, what's required so far is kept and we warn, unless --java overrides it
+	 * anyway.
 	 */
-	private static void requireJavaVersion(Project prj, String version) {
-		if (version == null || !JavaUtil.checkRequestedVersion(version)) {
-			return;
-		}
-		String current = prj.getJavaVersion();
-		if (current == null || new JavaUtil.RequestedVersionComparator().compare(current, version) < 0) {
-			prj.setJavaVersion(version);
+	private void requireJavaVersions(Project prj, List<String> versions, ResourceRef ref) {
+		for (String version : versions) {
+			String current = prj.getJavaVersion();
+			String combined = JavaUtil.combineRequestedVersions(current, version);
+			if (combined != null) {
+				prj.setJavaVersion(combined);
+			} else if (javaVersion == null) {
+				Util.warnMsg("//JAVA " + version + " in " + ref.getOriginalResource() + " conflicts with //JAVA "
+						+ current + ", using " + current
+						+ " (add a '+' to the //JAVA that also works with newer versions)");
+			}
 		}
 	}
 
