@@ -2,6 +2,9 @@ package dev.jbang.util;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.Arrays;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 public class TestRequestedVersionComparator {
@@ -31,9 +34,9 @@ public class TestRequestedVersionComparator {
 
 	@Test
 	void testExactVsOpen() {
-		// Same version: exact (no +) sorts before open (+)
-		assertTrue(cmp.compare("17", "17+") < 0, "17 should be less than 17+");
-		assertTrue(cmp.compare("17+", "17") > 0, "17+ should be greater than 17");
+		// Same version: exact (no +) is more demanding than open (+)
+		assertTrue(cmp.compare("17", "17+") > 0, "17 should be greater than 17+");
+		assertTrue(cmp.compare("17+", "17") < 0, "17+ should be less than 17");
 	}
 
 	@Test
@@ -44,7 +47,7 @@ public class TestRequestedVersionComparator {
 
 	@Test
 	void testMaxSelectsHighest() {
-		java.util.List<String> versions = java.util.Arrays.asList("11+", "17+", "25+", "21+");
+		List<String> versions = Arrays.asList("11+", "17+", "25+", "21+");
 		String max = versions.stream().max(cmp).orElse(null);
 		assertEquals("25+", max, "max() should select the highest version");
 	}

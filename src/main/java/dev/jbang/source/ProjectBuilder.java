@@ -386,12 +386,7 @@ public class ProjectBuilder {
 				prj.getManifestAttributes().put(kv.getKey(), kv.getValue() != null ? kv.getValue() : "true");
 			}
 		});
-		String version = directives.javaVersion();
-		if (version != null && JavaUtil.checkRequestedVersion(version)) {
-			if (new JavaUtil.RequestedVersionComparator().compare(prj.getJavaVersion(), version) > 0) {
-				prj.setJavaVersion(version);
-			}
-		}
+		requireJavaVersion(prj, directives.javaVersion());
 
 		ResourceResolver resolver = getAliasResourceResolver(null);
 		ResourceResolver sibRes2 = getSiblingResolver(resourceRef, resolver);
@@ -733,12 +728,7 @@ public class ProjectBuilder {
 					prj.getManifestAttributes().put(kv.getKey(), kv.getValue() != null ? kv.getValue() : "true");
 				}
 			});
-			String version = src.getDirectives().javaVersion();
-			if (version != null && JavaUtil.checkRequestedVersion(version)) {
-				if (new JavaUtil.RequestedVersionComparator().compare(prj.getJavaVersion(), version) > 0) {
-					prj.setJavaVersion(version);
-				}
-			}
+			requireJavaVersion(prj, src.getDirectives().javaVersion());
 			for (String srcDep : src.collectSourceDependencies()) {
 				ResourceRef subRef = sibRes1.resolve(srcDep, true);
 				prj.addSubProject(new ProjectBuilder(buildRefs).build(subRef));
@@ -794,6 +784,20 @@ public class ProjectBuilder {
 			}
 		}
 		return ref.getOriginalResource();
+	}
+
+	/**
+	 * Combines the //JAVA of a source with what the project already requires: the
+	 * most demanding one wins, e.g. 21 over 17+ and 25+ over 17+.
+	 */
+	private static void requireJavaVersion(Project prj, String version) {
+		if (version == null || !JavaUtil.checkRequestedVersion(version)) {
+			return;
+		}
+		String current = prj.getJavaVersion();
+		if (current == null || new JavaUtil.RequestedVersionComparator().compare(current, version) < 0) {
+			prj.setJavaVersion(version);
+		}
 	}
 
 	private ResourceResolver getResourceResolver() {

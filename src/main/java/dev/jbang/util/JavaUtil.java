@@ -345,6 +345,12 @@ public class JavaUtil {
 		return jdkHome;
 	}
 
+	/**
+	 * Orders requested Java versions (like "17" or "17+") from least to most
+	 * demanding: a higher version is more demanding, and for the same version an
+	 * exact one is more demanding than an open one. null or invalid versions sort
+	 * last.
+	 */
 	public static class RequestedVersionComparator implements Comparator<String> {
 		@Override
 		public int compare(String v1, String v2) {
@@ -364,12 +370,13 @@ public class JavaUtil {
 			} else if (n1 > n2) {
 				return 1;
 			} else {
+				// same version: an exact one (17) is more demanding than an open one (17+)
 				boolean v1ext = v1.endsWith("+");
 				boolean v2ext = v2.endsWith("+");
 				if (!v1ext && v2ext) {
-					return -1;
-				} else if (v1ext && !v2ext) {
 					return 1;
+				} else if (v1ext && !v2ext) {
+					return -1;
 				}
 			}
 			return 0;
