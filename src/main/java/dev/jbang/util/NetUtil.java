@@ -30,12 +30,14 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -92,10 +94,10 @@ public class NetUtil {
 		Path metaSaveDir = getCacheMetaDir(saveDir);
 		// taken before looking at the cache, so that a download that another process
 		// puts in place after this point is never replaced by this one
-		FileTime cachedTime = modifiedTime(saveDir);
+		Object cachedVersion = folderVersion(saveDir);
 		Path cachedFile = getCachedFile(saveDir);
 		if (cachedFile == null || isEvicted(cachedFile)) {
-			return downloadFileAndCache(fileURL, saveDir, metaSaveDir, cachedFile, cachedTime);
+			return downloadFileAndCache(fileURL, saveDir, metaSaveDir, cachedFile, cachedVersion);
 		} else {
 			verboseMsg(String.format("Using cached file %s for remote %s", cachedFile, fileURL));
 			return saveDir.resolve(cachedFile);
@@ -133,7 +135,7 @@ public class NetUtil {
 	}
 
 	private static Path downloadFileAndCache(String fileURL, Path saveDir, Path metaSaveDir, Path cachedFile,
-			FileTime cachedTime) throws IOException {
+			Object cachedVersion) throws IOException {
 		ConnectionConfigurator cfg = ConnectionConfigurator.all(
 				ConnectionConfigurator.userAgent(),
 				ConnectionConfigurator.authentication(),
@@ -143,7 +145,7 @@ public class NetUtil {
 		ResultHandler handler = ResultHandler.redirects(cfg,
 				ResultHandler.handleUnmodified(cachedFile,
 						ResultHandler.throwOnError(
-								ResultHandler.downloadToTempDir(saveDir, metaSaveDir, cachedTime,
+								ResultHandler.downloadToTempDir(saveDir, metaSaveDir, cachedVersion,
 										ResultHandler::downloadTo))));
 		return connect(fileURL, cfg, handler);
 	}
@@ -325,14 +327,14 @@ public class NetUtil {
 	 * when {@code dir} can't be moved, which on Windows is the case while one of
 	 * its files is open.
 	 *
-	 * @param replaces the modification time of {@code dir} when this download
+	 * @param replaces the {@code folderVersion} of {@code dir} when this download
 	 *                 started, or null if it didn't exist then
 	 * @return true if {@code tmpDir} was put in place, false if another download's
 	 *         directory was kept instead
 	 */
-	private static boolean replaceDir(Path dir, Path tmpDir, Path oldDir, FileTime replaces) throws IOException {
+	private static boolean replaceDir(Path dir, Path tmpDir, Path oldDir, Object replaces) throws IOException {
 		for (int attempt = 1;; attempt++) {
-			FileTime current = modifiedTime(dir);
+			Object current = folderVersion(dir);
 			if (current != null) {
 				if (!current.equals(replaces)) {
 					// another process put its download in place after this one started
@@ -344,6 +346,7 @@ public class NetUtil {
 				} catch (IOException e) {
 					if (Files.exists(dir)) {
 						// it's in use, so keep it
+						verboseMsg("Keeping " + dir + " as it is in use, discarding this download");
 						deletePath(tmpDir, true);
 						return false;
 					}
@@ -364,9 +367,13 @@ public class NetUtil {
 		}
 	}
 
-	private static FileTime modifiedTime(Path path) {
+	// Identifies a cache folder by its inode (Linux/macOS) and its modification
+	// time, since inode numbers get reused once a folder is deleted. On Windows
+	// fileKey() is null, so there it's the modification time only.
+	private static Object folderVersion(Path path) {
 		try {
-			return Files.getLastModifiedTime(path);
+			BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class);
+			return Arrays.asList(attrs.fileKey(), attrs.lastModifiedTime());
 		} catch (IOException e) {
 			return null;
 		}
@@ -506,10 +513,10 @@ public class NetUtil {
 		}
 
 		/**
-		 * @param cachedTime the modification time of {@code saveDir} before this
-		 *                   download looked at the cache, or null if it didn't exist
+		 * @param cachedVersion the {@code folderVersion} of {@code saveDir} before this
+		 *                      download looked at the cache, or null if it didn't exist
 		 */
-		static ResultHandler downloadToTempDir(Path saveDir, Path metaSaveDir, FileTime cachedTime,
+		static ResultHandler downloadToTempDir(Path saveDir, Path metaSaveDir, Object cachedVersion,
 				BiFunction<Path, Path, ResultHandler> downloader) {
 			return (conn) -> {
 				// Create temp directories for the downloaded content. Other jbang processes
@@ -530,8 +537,8 @@ public class NetUtil {
 					// until that is done. The metadata (ETag) must belong to the content
 					// that is cached, so it is only put in place with this download's
 					// content.
-					if (replaceDir(saveDir, saveTmpDir, saveOldDir, cachedTime)) {
-						replaceDir(metaSaveDir, metaTmpDir, metaOldDir, modifiedTime(metaSaveDir));
+					if (replaceDir(saveDir, saveTmpDir, saveOldDir, cachedVersion)) {
+						replaceDir(metaSaveDir, metaTmpDir, metaOldDir, folderVersion(metaSaveDir));
 					} else {
 						deletePath(metaTmpDir, true);
 					}
