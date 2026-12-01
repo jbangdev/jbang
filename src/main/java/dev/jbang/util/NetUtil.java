@@ -90,9 +90,12 @@ public class NetUtil {
 	public static Path downloadAndCacheFile(String fileURL) throws IOException {
 		Path saveDir = getUrlCacheDir(fileURL);
 		Path metaSaveDir = getCacheMetaDir(saveDir);
+		// taken before looking at the cache, so that a download that another process
+		// puts in place after this point is never replaced by this one
+		FileTime cachedTime = modifiedTime(saveDir);
 		Path cachedFile = getCachedFile(saveDir);
 		if (cachedFile == null || isEvicted(cachedFile)) {
-			return downloadFileAndCache(fileURL, saveDir, metaSaveDir, cachedFile);
+			return downloadFileAndCache(fileURL, saveDir, metaSaveDir, cachedFile, cachedTime);
 		} else {
 			verboseMsg(String.format("Using cached file %s for remote %s", cachedFile, fileURL));
 			return saveDir.resolve(cachedFile);
@@ -129,8 +132,8 @@ public class NetUtil {
 		}
 	}
 
-	private static Path downloadFileAndCache(String fileURL, Path saveDir, Path metaSaveDir, Path cachedFile)
-			throws IOException {
+	private static Path downloadFileAndCache(String fileURL, Path saveDir, Path metaSaveDir, Path cachedFile,
+			FileTime cachedTime) throws IOException {
 		ConnectionConfigurator cfg = ConnectionConfigurator.all(
 				ConnectionConfigurator.userAgent(),
 				ConnectionConfigurator.authentication(),
@@ -140,7 +143,7 @@ public class NetUtil {
 		ResultHandler handler = ResultHandler.redirects(cfg,
 				ResultHandler.handleUnmodified(cachedFile,
 						ResultHandler.throwOnError(
-								ResultHandler.downloadToTempDir(saveDir, metaSaveDir,
+								ResultHandler.downloadToTempDir(saveDir, metaSaveDir, cachedTime,
 										ResultHandler::downloadTo))));
 		return connect(fileURL, cfg, handler);
 	}
@@ -502,7 +505,11 @@ public class NetUtil {
 			}
 		}
 
-		static ResultHandler downloadToTempDir(Path saveDir, Path metaSaveDir,
+		/**
+		 * @param cachedTime the modification time of {@code saveDir} before this
+		 *                   download looked at the cache, or null if it didn't exist
+		 */
+		static ResultHandler downloadToTempDir(Path saveDir, Path metaSaveDir, FileTime cachedTime,
 				BiFunction<Path, Path, ResultHandler> downloader) {
 			return (conn) -> {
 				// Create temp directories for the downloaded content. Other jbang processes
@@ -516,8 +523,6 @@ public class NetUtil {
 				Path metaTmpDir = Files.createTempDirectory(metaSaveDir.getParent(),
 						metaSaveDir.getFileName() + ".tmp");
 				Path metaOldDir = metaTmpDir.resolveSibling(metaTmpDir.getFileName() + ".old");
-				// tells replaceDir whether another download replaced the content meanwhile
-				FileTime cachedTime = modifiedTime(saveDir);
 				try {
 					Path saveFilePath = downloader.apply(saveTmpDir, metaTmpDir).handle(conn);
 
