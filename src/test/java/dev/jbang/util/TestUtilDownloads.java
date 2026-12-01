@@ -70,16 +70,14 @@ public class TestUtilDownloads extends BaseTest {
 		String url = wmri.getHttpBaseUrl() + "/jdks.json";
 		ExecutorService pool = Executors.newFixedThreadPool(4);
 		try {
-			List<Future<Path>> downloads = new ArrayList<>();
+			// each file is read right after its own download returns, while the other
+			// downloads may still be replacing the folder
+			List<Future<String>> downloads = new ArrayList<>();
 			for (int i = 0; i < 4; i++) {
-				downloads.add(pool.submit(() -> NetUtil.downloadAndCacheFile(url)));
+				downloads.add(pool.submit(() -> Util.readString(NetUtil.downloadAndCacheFile(url))));
 			}
-			List<Path> files = new ArrayList<>();
-			for (Future<Path> download : downloads) {
-				files.add(download.get());
-			}
-			for (Path file : files) {
-				assertThat(Util.readString(file), is(body));
+			for (Future<String> download : downloads) {
+				assertThat(download.get(), is(body));
 			}
 			// no temporary folders are left behind
 			Path cacheDir = NetUtil.getUrlCacheDir(url).getParent();

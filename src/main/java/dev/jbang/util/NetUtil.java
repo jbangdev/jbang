@@ -290,7 +290,14 @@ public class NetUtil {
 		static ConnectionConfigurator cacheControl(Path cachedFile, Path metaSaveDir) throws IOException {
 			if (cachedFile != null && !isFresh()) {
 				String cachedETag = safeReadEtagFile(cachedFile, metaSaveDir);
-				Instant lmt = Files.getLastModifiedTime(cachedFile).toInstant();
+				Instant lmt;
+				try {
+					lmt = Files.getLastModifiedTime(cachedFile).toInstant();
+				} catch (NoSuchFileException e) {
+					// another download is replacing it right now, so download it again
+					return conn -> {
+					};
+				}
 				ZonedDateTime zlmt = ZonedDateTime.ofInstant(lmt, ZoneId.of("GMT"));
 				String cachedLastModified = DateTimeFormatter.RFC_1123_DATE_TIME.format(zlmt);
 				return conn -> {
@@ -309,33 +316,56 @@ public class NetUtil {
 	/**
 	 * Moves {@code tmpDir} to {@code dir}, first moving the current content of
 	 * {@code dir} to {@code oldDir}. Other processes may be doing the same with
-	 * their download of the same URL: when one of them puts its directory in place
-	 * first, that one is kept and {@code tmpDir} is deleted.
+	 * their download of the same URL, and may be reading the files in {@code dir}.
+	 * So when another download has put its directory in place since this one
+	 * started, that one is kept and {@code tmpDir} is deleted. The same happens
+	 * when {@code dir} can't be moved, which on Windows is the case while one of
+	 * its files is open.
+	 *
+	 * @param replaces the modification time of {@code dir} when this download
+	 *                 started, or null if it didn't exist then
+	 * @return true if {@code tmpDir} was put in place, false if another download's
+	 *         directory was kept instead
 	 */
-	private static void replaceDir(Path dir, Path tmpDir, Path oldDir) throws IOException {
-		try {
-			Files.move(dir, oldDir);
-		} catch (NoSuchFileException e) {
-			// nothing cached yet, or another process moved it away first
-		}
+	private static boolean replaceDir(Path dir, Path tmpDir, Path oldDir, FileTime replaces) throws IOException {
 		for (int attempt = 1;; attempt++) {
+			FileTime current = modifiedTime(dir);
+			if (current != null) {
+				if (!current.equals(replaces)) {
+					// another process put its download in place after this one started
+					deletePath(tmpDir, true);
+					return false;
+				}
+				try {
+					Files.move(dir, oldDir);
+				} catch (IOException e) {
+					if (Files.exists(dir)) {
+						// it's in use, so keep it
+						deletePath(tmpDir, true);
+						return false;
+					}
+					// another process moved it away first
+				}
+			}
 			try {
 				Files.move(tmpDir, dir);
-				return;
+				return true;
 			} catch (IOException e) {
 				// Depending on the platform a directory that is already there gives a
-				// FileAlreadyExistsException or a "Directory not empty" error, so check
-				// what is there instead
-				if (Files.exists(dir)) {
-					// another process put its download in place first
-					deletePath(tmpDir, true);
-					return;
-				}
+				// FileAlreadyExistsException or a "Directory not empty" error, so look
+				// at what is there again
 				if (attempt == 3) {
 					throw e;
 				}
-				// it was moved away again in between, so try again
 			}
+		}
+	}
+
+	private static FileTime modifiedTime(Path path) {
+		try {
+			return Files.getLastModifiedTime(path);
+		} catch (IOException e) {
+			return null;
 		}
 	}
 
@@ -486,13 +516,20 @@ public class NetUtil {
 				Path metaTmpDir = Files.createTempDirectory(metaSaveDir.getParent(),
 						metaSaveDir.getFileName() + ".tmp");
 				Path metaOldDir = metaTmpDir.resolveSibling(metaTmpDir.getFileName() + ".old");
+				// tells replaceDir whether another download replaced the content meanwhile
+				FileTime cachedTime = modifiedTime(saveDir);
 				try {
 					Path saveFilePath = downloader.apply(saveTmpDir, metaTmpDir).handle(conn);
 
 					// rename the folders to their final names, keeping the old content
-					// until that is done
-					replaceDir(saveDir, saveTmpDir, saveOldDir);
-					replaceDir(metaSaveDir, metaTmpDir, metaOldDir);
+					// until that is done. The metadata (ETag) must belong to the content
+					// that is cached, so it is only put in place with this download's
+					// content.
+					if (replaceDir(saveDir, saveTmpDir, saveOldDir, cachedTime)) {
+						replaceDir(metaSaveDir, metaTmpDir, metaOldDir, modifiedTime(metaSaveDir));
+					} else {
+						deletePath(metaTmpDir, true);
+					}
 					// remove any old content
 					deletePath(saveOldDir, true);
 					deletePath(metaOldDir, true);
@@ -502,15 +539,20 @@ public class NetUtil {
 					// remove the temp folder if anything went wrong
 					deletePath(saveTmpDir, true);
 					deletePath(metaTmpDir, true);
-					// and move the old content back if it exists
-					if (!Files.isDirectory(saveDir) && Files.isDirectory(saveOldDir)) {
+					// and move the old content back if nothing replaced it, otherwise
+					// remove it
+					if (Files.isDirectory(saveDir)) {
+						deletePath(saveOldDir, true);
+					} else if (Files.isDirectory(saveOldDir)) {
 						try {
 							Files.move(saveOldDir, saveDir);
 						} catch (IOException ex) {
 							// Ignore
 						}
 					}
-					if (!Files.isDirectory(metaSaveDir) && Files.isDirectory(metaOldDir)) {
+					if (Files.isDirectory(metaSaveDir)) {
+						deletePath(metaOldDir, true);
+					} else if (Files.isDirectory(metaOldDir)) {
 						try {
 							Files.move(metaOldDir, metaSaveDir);
 						} catch (IOException ex) {
@@ -1087,6 +1129,9 @@ public class NetUtil {
 		if (Files.isDirectory(dir)) {
 			try (Stream<Path> files = Files.list(dir)) {
 				return files.findFirst().orElse(null);
+			} catch (NoSuchFileException e) {
+				// another download is replacing it right now
+				return null;
 			}
 		} else {
 			return null;
