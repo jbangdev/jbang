@@ -538,7 +538,16 @@ public class NetUtil {
 					// that is cached, so it is only put in place with this download's
 					// content.
 					if (replaceDir(saveDir, saveTmpDir, saveOldDir, cachedVersion)) {
-						replaceDir(metaSaveDir, metaTmpDir, metaOldDir, folderVersion(metaSaveDir));
+						if (!replaceDir(metaSaveDir, metaTmpDir, metaOldDir, folderVersion(metaSaveDir))) {
+							// the old metadata was kept (e.g. in use on Windows), but its ETag
+							// belongs to the old content, so make sure it isn't sent for this one
+							Path etag = etagFile(saveFilePath, metaSaveDir);
+							try {
+								Files.deleteIfExists(etag);
+							} catch (IOException e) {
+								verboseMsg("Could not delete " + etag + ": " + e);
+							}
+						}
 					} else {
 						deletePath(metaTmpDir, true);
 					}
