@@ -27,6 +27,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.attribute.FileTime;
@@ -305,6 +306,39 @@ public class NetUtil {
 		}
 	}
 
+	/**
+	 * Moves {@code tmpDir} to {@code dir}, first moving the current content of
+	 * {@code dir} to {@code oldDir}. Other processes may be doing the same with
+	 * their download of the same URL: when one of them puts its directory in place
+	 * first, that one is kept and {@code tmpDir} is deleted.
+	 */
+	private static void replaceDir(Path dir, Path tmpDir, Path oldDir) throws IOException {
+		try {
+			Files.move(dir, oldDir);
+		} catch (NoSuchFileException e) {
+			// nothing cached yet, or another process moved it away first
+		}
+		for (int attempt = 1;; attempt++) {
+			try {
+				Files.move(tmpDir, dir);
+				return;
+			} catch (IOException e) {
+				// Depending on the platform a directory that is already there gives a
+				// FileAlreadyExistsException or a "Directory not empty" error, so check
+				// what is there instead
+				if (Files.exists(dir)) {
+					// another process put its download in place first
+					deletePath(tmpDir, true);
+					return;
+				}
+				if (attempt == 3) {
+					throw e;
+				}
+				// it was moved away again in between, so try again
+			}
+		}
+	}
+
 	private interface ResultHandler {
 
 		Path handle(URLConnection urlConnection) throws IOException;
@@ -441,29 +475,24 @@ public class NetUtil {
 		static ResultHandler downloadToTempDir(Path saveDir, Path metaSaveDir,
 				BiFunction<Path, Path, ResultHandler> downloader) {
 			return (conn) -> {
-				// create a temp directory for the downloaded content
-				Path saveTmpDir = saveDir.getParent().resolve(saveDir.getFileName() + ".tmp");
-				Path saveOldDir = saveDir.getParent().resolve(saveDir.getFileName() + ".old");
-				Path metaTmpDir = metaSaveDir.getParent().resolve(metaSaveDir.getFileName() + ".tmp");
-				Path metaOldDir = metaSaveDir.getParent().resolve(metaSaveDir.getFileName() + ".old");
+				// Create temp directories for the downloaded content. Other jbang processes
+				// can be downloading the same URL into the same cache at the same time, so
+				// each download gets its own directories instead of fixed ".tmp" and ".old"
+				// ones that the others would delete or write into.
+				Files.createDirectories(saveDir.getParent());
+				Files.createDirectories(metaSaveDir.getParent());
+				Path saveTmpDir = Files.createTempDirectory(saveDir.getParent(), saveDir.getFileName() + ".tmp");
+				Path saveOldDir = saveTmpDir.resolveSibling(saveTmpDir.getFileName() + ".old");
+				Path metaTmpDir = Files.createTempDirectory(metaSaveDir.getParent(),
+						metaSaveDir.getFileName() + ".tmp");
+				Path metaOldDir = metaTmpDir.resolveSibling(metaTmpDir.getFileName() + ".old");
 				try {
-					deletePath(saveTmpDir, true);
-					deletePath(saveOldDir, true);
-					deletePath(metaTmpDir, true);
-					deletePath(metaOldDir, true);
-
 					Path saveFilePath = downloader.apply(saveTmpDir, metaTmpDir).handle(conn);
 
-					// temporarily save the old content
-					if (Files.isDirectory(saveDir)) {
-						Files.move(saveDir, saveOldDir);
-					}
-					if (Files.isDirectory(metaSaveDir)) {
-						Files.move(metaSaveDir, metaOldDir);
-					}
-					// rename the folder to its final name
-					Files.move(saveTmpDir, saveDir);
-					Files.move(metaTmpDir, metaSaveDir);
+					// rename the folders to their final names, keeping the old content
+					// until that is done
+					replaceDir(saveDir, saveTmpDir, saveOldDir);
+					replaceDir(metaSaveDir, metaTmpDir, metaOldDir);
 					// remove any old content
 					deletePath(saveOldDir, true);
 					deletePath(metaOldDir, true);
