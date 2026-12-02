@@ -38,6 +38,7 @@ import dev.jbang.source.buildsteps.NativeBuildStep;
 import dev.jbang.source.generators.NativeCmdGenerator;
 import dev.jbang.source.sources.JavaSource;
 import dev.jbang.spi.IntegrationResult;
+import dev.jbang.util.CommandBuffer;
 import dev.jbang.util.Util;
 
 public class TestBuilder extends BaseTest {
@@ -438,9 +439,12 @@ public class TestBuilder extends BaseTest {
 		});
 
 		// the native image itself is the command, the flag only applies to the build
-		String cmd = new NativeCmdGenerator(ctx, null).arguments(Collections.singletonList("hello")).generate();
+		String cmd = new NativeCmdGenerator(ctx, null).shell(Util.Shell.bash)
+			.arguments(Collections.singletonList("hello"))
+			.generate();
 		assertThat(cmd, not(containsString("--enable-preview")));
-		assertThat(cmd, startsWith(ctx.getNativeImageFile().toString()));
+		assertThat(cmd,
+				startsWith(CommandBuffer.escapeShellArgument(ctx.getNativeImageFile().toString(), Util.Shell.bash)));
 	}
 
 	@Test
