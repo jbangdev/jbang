@@ -21,9 +21,15 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,6 +52,44 @@ public class TestUtilDownloads extends BaseTest {
 	@BeforeEach
 	void resetConfig() {
 		Configuration.instance(null);
+	}
+
+	@Test
+	@Timeout(60)
+	void testConcurrentDownloadsOfSameUrl(WireMockRuntimeInfo wmri) throws Exception {
+		// Several jbang processes may fetch the same URL into the same cache at once,
+		// e.g. the foojay JDK list (#2447). A slow response makes the downloads
+		// overlap.
+		String body = "{\"result\":[{\"java_version\":\"21.0.9\"},{\"java_version\":\"25.0.1\"}]}";
+		stubFor(get(urlEqualTo("/jdks.json"))
+			.willReturn(aResponse()
+				.withHeader("Content-Type", "application/json")
+				.withBody(body)
+				.withChunkedDribbleDelay(5, 1000)));
+
+		String url = wmri.getHttpBaseUrl() + "/jdks.json";
+		ExecutorService pool = Executors.newFixedThreadPool(4);
+		try {
+			// each file is read right after its own download returns, while the other
+			// downloads may still be replacing the folder
+			List<Future<String>> downloads = new ArrayList<>();
+			for (int i = 0; i < 4; i++) {
+				downloads.add(pool.submit(() -> Util.readString(NetUtil.downloadAndCacheFile(url))));
+			}
+			for (Future<String> download : downloads) {
+				assertThat(download.get(), is(body));
+			}
+			// no temporary folders are left behind
+			Path cacheDir = NetUtil.getUrlCacheDir(url).getParent();
+			try (Stream<Path> entries = Files.list(cacheDir)) {
+				assertThat(entries.map(e -> e.getFileName().toString())
+					.filter(n -> n.contains(".tmp")
+							|| n.contains(".old"))
+					.count(), is(0L));
+			}
+		} finally {
+			pool.shutdownNow();
+		}
 	}
 
 	@Test
