@@ -21,9 +21,11 @@ import org.aesh.command.option.OptionGroup;
 import org.aesh.command.option.OptionList;
 
 import dev.jbang.ExitException;
+import dev.jbang.Settings;
 import dev.jbang.ai.AIProvider;
 import dev.jbang.ai.AIProviderFactory;
 import dev.jbang.catalog.TemplateProperty;
+import dev.jbang.devkitman.Jdk;
 import dev.jbang.resources.ResourceRef;
 import dev.jbang.resources.ResourceResolver;
 import dev.jbang.source.RefTarget;
@@ -107,8 +109,14 @@ public class Init extends BaseCommand {
 		propsMap.put("baseName", baseName);
 		propsMap.put("dependencies", dependencies);
 
-		int reqVersion = javaVersion != null ? JavaUtil.minRequestedVersion(javaVersion)
-				: JavaUtil.getCurrentMajorJavaVersion();
+		int reqVersion;
+		if (javaVersion != null) {
+			reqVersion = JavaUtil.minRequestedVersion(javaVersion);
+		} else {
+			// Use the default JDK without installing one just to render a template.
+			Jdk jdk = JavaUtil.defaultJdkManager().getInstalledJdk(null);
+			reqVersion = jdk != null ? jdk.majorVersion() : Settings.getDefaultJavaVersion();
+		}
 
 		propsMap.put("requestedJavaVersion", javaVersion);
 		propsMap.put("javaVersion", reqVersion);
