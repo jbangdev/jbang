@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -34,6 +35,7 @@ import dev.jbang.catalog.CatalogUtil;
 import dev.jbang.source.buildsteps.IntegrationBuildStep;
 import dev.jbang.source.buildsteps.JarBuildStep;
 import dev.jbang.source.buildsteps.NativeBuildStep;
+import dev.jbang.source.generators.NativeCmdGenerator;
 import dev.jbang.source.sources.JavaSource;
 import dev.jbang.spi.IntegrationResult;
 import dev.jbang.util.Util;
@@ -417,6 +419,28 @@ public class TestBuilder extends BaseTest {
 		runBuild(ctx, (ctxx, optionList) -> {
 		}, null, null, (ctxx, optionList) -> callCount.incrementAndGet());
 		assertThat(callCount.get(), equalTo(2));
+	}
+
+	@Test
+	void testNativeEnablePreview() throws IOException {
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		ProjectBuilder pb = Project.builder().nativeImage(true).enablePreview(true);
+		Project prj = pb.build(foo.toString());
+		BuildContext ctx = BuildContext.forProject(prj);
+		runBuild(ctx, (ctxx, optionList) -> {
+		}, null, null, (ctxx, optionList) -> {
+			assertThat(optionList, hasItem("--enable-preview"));
+			try {
+				ctxx.getNativeImageFile().toFile().createNewFile();
+			} catch (IOException e) {
+				throw new RuntimeException(e);
+			}
+		});
+
+		// the native image itself is the command, the flag only applies to the build
+		String cmd = new NativeCmdGenerator(ctx, null).arguments(Collections.singletonList("hello")).generate();
+		assertThat(cmd, not(containsString("--enable-preview")));
+		assertThat(cmd, startsWith(ctx.getNativeImageFile().toString()));
 	}
 
 	@Test
