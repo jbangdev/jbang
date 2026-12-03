@@ -273,8 +273,15 @@ if (-not $binaryPath) {
         # Check if the JDK was installed properly
         $ok=$false; try { & $TDIR\jdks\$javaVersion.tmp\bin\javac -version >$null 2>&1; $ok=$true } catch {}
         if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); break }
-        # Activate the downloaded JDK giving it its proper name
-        Rename-Item -Path "$TDIR\jdks\$javaVersion.tmp" -NewName "$javaVersion" >$null 2>&1
+        # Activate the downloaded JDK giving it its proper name. Retried because
+        # Windows releases the just-run javac's file mappings asynchronously (and
+        # AV scanners may briefly hold handles), which makes an immediate rename
+        # fail with access denied
+        $ok=$false
+        for ($i=0; $i -lt 10; $i++) {
+          try { Rename-Item -Path "$TDIR\jdks\$javaVersion.tmp" -NewName "$javaVersion" -ErrorAction Stop; $ok=$true; break } catch { Start-Sleep -Milliseconds 500 }
+        }
+        if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); break }
         # Set the current JDK
         & "$JAVA_EXEC" -jar "$jarPath" jdk default $javaVersion
       }
