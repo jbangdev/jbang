@@ -1,0 +1,123 @@
+package dev.jbang.cli;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import org.junit.jupiter.api.Test;
+
+import dev.jbang.util.Util;
+
+/**
+ * Functional test for the bootstrap JDK install in jbang.ps1, specifically that
+ * renaming jdks\&lt;version&gt;.tmp to its final name survives a handle briefly
+ * held on a file inside it. That is what happens in the wild: the image
+ * mappings of the just-run javac validation are released asynchronously by
+ * Windows (and AV scanners open freshly written files), so an immediate rename
+ * can lose that race. The fake JDK's javac stub deterministically recreates the
+ * condition by leaving a background process holding an exclusively-opened file
+ * inside the .tmp dir for a few seconds.
+ *
+ * See https://github.com/jbangdev/jbang/issues/2374
+ */
+class TestScriptJdkBootstrap extends AbstractScriptTest {
+
+	/**
+	 * Creates a fake JDK zip as served by the Disco API: a top-level folder (which
+	 * the script flattens) with a bin\javac.bat that passes the script's validation
+	 * but leaves a background process holding an open file inside the extraction
+	 * dir for ~3 seconds after it returns.
+	 */
+	private byte[] createFakeJdkZip() throws Exception {
+		// The locker must be started fully detached (fresh stdio via
+		// Start-Process); if it inherits javac's output pipe, the calling
+		// PowerShell waits for the locker to exit before renaming and the
+		// lock is gone by then. The spin-wait makes javac only return once
+		// the lock is actually held.
+		String javacBat = "@echo off\r\n"
+				+ "del \"%~dp0lock.tmp\" >nul 2>&1\r\n"
+				+ "powershell -NoProfile -Command \"Start-Process -WindowStyle Hidden powershell"
+				+ " -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','%~dp0locker.ps1'\"\r\n"
+				+ ":waitlock\r\n"
+				+ "if not exist \"%~dp0lock.tmp\" goto waitlock\r\n"
+				+ "echo javac 17.0.1\r\n"
+				+ "exit /b 0\r\n";
+		String lockerPs1 = "$f=[IO.File]::Open(\"$PSScriptRoot\\lock.tmp\",'Create','ReadWrite','None')\n"
+				+ "Start-Sleep -Seconds 3\n"
+				+ "$f.Close()\n";
+		ByteArrayOutputStream baos = new ByteArrayOutputStream();
+		try (ZipOutputStream zip = new ZipOutputStream(baos)) {
+			zip.putNextEntry(new ZipEntry("jdk-17.0.1/bin/javac.bat"));
+			zip.write(javacBat.getBytes(StandardCharsets.UTF_8));
+			zip.closeEntry();
+			zip.putNextEntry(new ZipEntry("jdk-17.0.1/bin/locker.ps1"));
+			zip.write(lockerPs1.getBytes(StandardCharsets.UTF_8));
+			zip.closeEntry();
+			zip.putNextEntry(new ZipEntry("jdk-17.0.1/release"));
+			zip.write("JAVA_VERSION=\"17.0.1\"\n".getBytes(StandardCharsets.UTF_8));
+			zip.closeEntry();
+		}
+		return baos.toByteArray();
+	}
+
+	@Test
+	void testBootstrapJdkRenameSurvivesLingeringHandle() throws Exception {
+		assumeTrue(Util.isWindows(), "Windows-only: directory rename blocking requires Windows file locking");
+		requirePowerShell();
+
+		// Run a copy of the real script with a jbang.jar next to it so the
+		// script doesn't try to download JBang itself
+		Path bin = tempSubDir("bin-jdkboot");
+		Files.createDirectories(bin);
+		Files.copy(PS1_SCRIPT, bin.resolve("jbang.ps1"));
+		Files.createFile(bin.resolve("jbang.jar"));
+
+		wm.stubFor(get(urlPathEqualTo("/disco/v3.0/directuris"))
+			.willReturn(aResponse()
+				.withHeader("Content-Type", "application/zip")
+				.withBody(createFakeJdkZip())));
+
+		Map<String, String> env = basePsEnv("jdkboot");
+		env.put("JBANG_JDK_DOWNLOAD_BASEURL", wm.baseUrl());
+		env.put("JBANG_DOWNLOAD_RETRY", "0");
+		env.put("JBANG_DEFAULT_JAVA_VERSION", "17");
+		// Strip the PATH down so no JDK is found and the bootstrap install
+		// kicks in; keep system32 (cmd, start) and Windows PowerShell for the
+		// javac stub's background locker
+		List<String> pathKeys = env.keySet()
+			.stream()
+			.filter(k -> k.equalsIgnoreCase("Path"))
+			.collect(Collectors.toList());
+		pathKeys.forEach(env::remove);
+		String winDir = System.getenv().getOrDefault("SystemRoot", "C:\\Windows");
+		env.put("Path", winDir + "\\system32;" + winDir + ";"
+				+ winDir + "\\System32\\WindowsPowerShell\\v1.0");
+		env.put("PATHEXT", ".COM;.EXE;.BAT;.CMD;.PS1");
+
+		// The run itself fails after the install (the fake JDK has no
+		// java.exe), so assert on the resulting directory state instead
+		runProcess(Arrays.asList(psCommand, "-NoProfile", "-ExecutionPolicy", "Bypass",
+				"-File", bin.resolve("jbang.ps1").toString(), "version"), env);
+
+		Path jdks = Paths.get(env.get("JBANG_CACHE_DIR"), "jdks");
+		assertTrue(Files.isRegularFile(jdks.resolve("17").resolve("bin").resolve("javac.bat")),
+				"bootstrap JDK should have been renamed to its final name despite the lingering handle");
+		assertFalse(Files.exists(jdks.resolve("17.tmp")),
+				"no .tmp leftover should remain after a successful install");
+	}
+}

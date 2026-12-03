@@ -14,6 +14,11 @@ javaVersion=${JBANG_DEFAULT_JAVA_VERSION:-17}
 # Example: JBANG_DOWNLOAD_BASEURL=http://localhost:18080
 jbangDownloadBaseUrl=${JBANG_DOWNLOAD_BASEURL:-https://github.com/jbangdev/jbang/releases}
 
+# Base URL for downloading the bootstrap JDK (foojay Disco API).
+# Override for testing or corporate mirrors.
+# Example: JBANG_JDK_DOWNLOAD_BASEURL=http://localhost:18080
+jdkDownloadBaseUrl=${JBANG_JDK_DOWNLOAD_BASEURL:-https://api.foojay.io}
+
 # Number of retry attempts for downloads (curl/wget)
 downloadRetry=${JBANG_DOWNLOAD_RETRY:-5}
 downloadRetryDelay=${JBANG_DOWNLOAD_RETRY_DELAY:-0}
@@ -117,7 +122,7 @@ setup_java_exec() {
         fi
         mkdir -p "$TDIR/jdks"
         echo "Downloading JDK $javaVersion. Be patient, this can take several minutes..." 1>&2
-        jdkurl="https://api.foojay.io/disco/v3.0/directuris?distro=$distro&javafx_bundled=false&libc_type=$libc_type&archive_type=$file_type&operating_system=$os&package_type=jdk&version=$javaVersion&architecture=$arch&latest=available"
+        jdkurl="$jdkDownloadBaseUrl/disco/v3.0/directuris?distro=$distro&javafx_bundled=false&libc_type=$libc_type&archive_type=$file_type&operating_system=$os&package_type=jdk&version=$javaVersion&architecture=$arch&latest=available"
         download "$jdkurl" "$TDIR/bootstrap-jdk.$file_type"
         if [ $retval -ne 0 ]; then echo "Error downloading JDK" 1>&2; exit $retval; fi
         echo "Installing JDK $javaVersion..." 1>&2
