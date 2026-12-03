@@ -227,11 +227,12 @@ public class TestInit extends BaseTest {
 			@TempDir Path outputDir) throws IOException {
 		Path jdk = outputDir.resolve("jdk");
 		TestJdk.initMockJdkDir(jdk, jdkVersion);
-		environmentVariables.set("JAVA_HOME", jdk.toString());
 
+		String javaHomeEnv = System.getenv("JAVA_HOME");
 		String javaHome = System.getProperty("java.home");
 		String javaVersion = System.getProperty("java.version");
 		try {
+			environmentVariables.set("JAVA_HOME", jdk.toString());
 			// Native JBang reports its build-time Java version and has no current JDK.
 			System.clearProperty("java.home");
 			System.setProperty("java.version", runtimeVersion);
@@ -239,6 +240,7 @@ public class TestInit extends BaseTest {
 			assertThat(JBang.execute("init", out.toString()), is(0));
 			assertThat(Util.readString(out), Matchers.containsString("\n" + expectedContent));
 		} finally {
+			environmentVariables.set("JAVA_HOME", javaHomeEnv);
 			System.setProperty("java.home", javaHome);
 			System.setProperty("java.version", javaVersion);
 		}
