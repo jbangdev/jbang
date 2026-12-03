@@ -8,10 +8,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
+import org.aesh.command.Command;
 import org.aesh.command.completer.CompleterInvocation;
+import org.aesh.console.AeshContext;
+import org.aesh.terminal.formatting.TerminalString;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -228,30 +232,30 @@ public class TestConfigKeyCompleter extends BaseTest {
 		}
 
 		@Override
-		public org.aesh.command.Command getCommand() {
+		public Command getCommand() {
 			return null;
 		}
 
 		@Override
-		public java.util.List<org.aesh.terminal.formatting.TerminalString> getCompleterValues() {
-			java.util.List<org.aesh.terminal.formatting.TerminalString> result = new ArrayList<>();
+		public List<TerminalString> getCompleterValues() {
+			List<TerminalString> result = new ArrayList<>();
 			for (String c : candidates) {
-				result.add(new org.aesh.terminal.formatting.TerminalString(c));
+				result.add(new TerminalString(c));
 			}
 			return result;
 		}
 
 		@Override
-		public void setCompleterValues(java.util.Collection<String> values) {
+		public void setCompleterValues(Collection<String> values) {
 			candidates.clear();
 			candidates.addAll(values);
 		}
 
 		@Override
 		public void setCompleterValuesTerminalString(
-				java.util.List<org.aesh.terminal.formatting.TerminalString> values) {
+				List<TerminalString> values) {
 			candidates.clear();
-			for (org.aesh.terminal.formatting.TerminalString ts : values) {
+			for (TerminalString ts : values) {
 				candidates.add(ts.toString());
 			}
 		}
@@ -262,7 +266,7 @@ public class TestConfigKeyCompleter extends BaseTest {
 		}
 
 		@Override
-		public void addAllCompleterValues(java.util.Collection<String> values) {
+		public void addAllCompleterValues(Collection<String> values) {
 			candidates.addAll(values);
 		}
 
@@ -272,7 +276,7 @@ public class TestConfigKeyCompleter extends BaseTest {
 		}
 
 		@Override
-		public void addCompleterValueTerminalString(org.aesh.terminal.formatting.TerminalString value) {
+		public void addCompleterValueTerminalString(TerminalString value) {
 			candidates.add(value.toString());
 		}
 
@@ -317,7 +321,7 @@ public class TestConfigKeyCompleter extends BaseTest {
 		}
 
 		@Override
-		public org.aesh.console.AeshContext getAeshContext() {
+		public AeshContext getAeshContext() {
 			return null;
 		}
 	}
