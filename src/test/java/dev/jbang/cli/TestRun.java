@@ -360,6 +360,35 @@ public class TestRun extends BaseTest {
 	}
 
 	@Test
+	void testIgnoreManifestAttributes() throws IOException {
+		environmentVariables.clear("JAVA_HOME");
+		Path jarPath = Util.getCwd().resolve("openy.jar");
+		Manifest mf = new Manifest();
+		mf.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+		mf.getMainAttributes().put(Attributes.Name.MAIN_CLASS, "dummy.Main");
+		mf.getMainAttributes().putValue(Project.ATTR_ADD_OPENS, "java.base/java.lang");
+		try (JarOutputStream jos = new JarOutputStream(
+				Files.newOutputStream(jarPath), mf)) {
+			// empty jar, manifest only
+		}
+
+		Run run = JBang.parseCommand("run", jarPath.toString());
+		Project code = run.createProjectBuilderForRun().build(jarPath.toString());
+		String cmd = run.updateGeneratorForRun(CmdGenerator.builder(code)).build().generate();
+		assertThat(cmd, containsString("--add-opens=java.base/java.lang=ALL-UNNAMED"));
+
+		Run run2 = JBang.parseCommand("run", "--ignore-manifest", "Add-Opens", jarPath.toString());
+		Project code2 = run2.createProjectBuilderForRun().build(jarPath.toString());
+		String cmd2 = run2.updateGeneratorForRun(CmdGenerator.builder(code2)).build().generate();
+		assertThat(cmd2, not(containsString("--add-opens")));
+
+		Run run3 = JBang.parseCommand("run", "--ignore-manifest", "*", jarPath.toString());
+		Project code3 = run3.createProjectBuilderForRun().build(jarPath.toString());
+		String cmd3 = run3.updateGeneratorForRun(CmdGenerator.builder(code3)).build().generate();
+		assertThat(cmd3, not(containsString("--add-opens")));
+	}
+
+	@Test
 	void testHelloWorldJar() throws IOException {
 
 		environmentVariables.clear("JAVA_HOME");

@@ -37,6 +37,9 @@ public class RunMixin {
 	@Option(shortName = 'i', name = "interactive", hasValue = false, helpGroup = "Runtime options", description = "Activate interactive mode")
 	public Boolean interactive;
 
+	@OptionList(name = "ignore-manifest", valueSeparator = ',', helpGroup = "Runtime options", description = "Ignore the given JAR manifest attributes (e.g. Enable-Native-Access), use '*' to ignore all of them")
+	public List<String> ignoreManifestAttributes;
+
 	public Map<String, String> getJavaAgentSlots() {
 		return javaAgentSlots;
 	}
@@ -55,6 +58,10 @@ public class RunMixin {
 		}
 		if (flightRecorderString != null) {
 			opts.add(flightRecorderString.isEmpty() ? "--jfr" : "--jfr=" + flightRecorderString);
+		}
+		if (ignoreManifestAttributes != null && !ignoreManifestAttributes.isEmpty()) {
+			opts.add("--ignore-manifest");
+			opts.add(String.join(",", ignoreManifestAttributes));
 		}
 		if (debugString != null) {
 			StringBuilder sb = new StringBuilder();
