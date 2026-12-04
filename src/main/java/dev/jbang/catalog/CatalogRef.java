@@ -19,6 +19,11 @@ public class CatalogRef extends CatalogItem {
 	@SerializedName(value = "import")
 	private Boolean importItems;
 
+	private CatalogRef() {
+		// Used by Gson when deserializing, see Catalog()
+		super(null);
+	}
+
 	CatalogRef(String catalogRef, String description, Boolean importItems, Catalog catalog) {
 		super(catalog);
 		this.catalogRef = catalogRef;
