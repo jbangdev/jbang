@@ -22,6 +22,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.io.StringReader;
 import java.io.StringWriter;
@@ -357,6 +358,26 @@ public class TestRun extends BaseTest {
 		assertThat(result, containsString("--startup=DEFAULT"));
 		assertThat(result, matchesPattern(".*--startup=[^ ]*hellojsh.*"));
 		assertThat(result, containsString("jbang_exit_"));
+	}
+
+	@Test
+	void testDebugWithNativeWarns() throws IOException {
+		environmentVariables.clear("JAVA_HOME");
+		String arg = examplesTestFolder.resolve("helloworld.java").toAbsolutePath().toString();
+		Run run = JBang.parseCommand("run", "--native", "--debug", arg);
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project code = pb.build(arg);
+		ByteArrayOutputStream errBuf = new ByteArrayOutputStream();
+		PrintStream oldErr = System.err;
+		System.setErr(new PrintStream(errBuf));
+		try {
+			// only building the command generator, the warning fires there
+			run.updateGeneratorForRun(CmdGenerator.builder(code)).build();
+		} finally {
+			System.setErr(oldErr);
+		}
+		assertThat(errBuf.toString(),
+				containsString("[WARN] --debug is not supported for native images and will be ignored"));
 	}
 
 	@Test

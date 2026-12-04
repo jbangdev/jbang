@@ -106,6 +106,10 @@ public class CmdGeneratorBuilder {
 			gen = createJshCmdGenerator();
 		} else {
 			if (Boolean.TRUE.equals(project.isNativeImage())) {
+				if (debugString != null) {
+					Util.warnMsg(
+							"--debug is not supported for native images and will be ignored");
+				}
 				gen = createNativeCmdGenerator();
 			} else {
 				gen = createJarCmdGenerator();
