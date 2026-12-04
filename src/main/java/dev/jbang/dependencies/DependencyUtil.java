@@ -210,21 +210,27 @@ public class DependencyUtil {
 	}
 
 	public static MavenRepo toMavenRepo(String repoReference) {
-		String[] split = repoReference.split("=");
-		String reporef = null;
-		String repoid = null;
-
-		if (split.length == 1) {
-			reporef = split[0];
-			repoid = reporef.toLowerCase();
-		} else if (split.length == 2) {
-			repoid = split[0];
-			reporef = split[1];
+		// Only treat a `=` as the id/ref separator when what's before it looks
+		// like an id; URLs can legitimately contain `=` (e.g. query parameters)
+		int eq = repoReference.indexOf('=');
+		String reporef;
+		String repoid;
+		if (eq > 0 && looksLikeARepoId(repoReference.substring(0, eq))) {
+			repoid = repoReference.substring(0, eq);
+			reporef = repoReference.substring(eq + 1);
 		} else {
-			throw new IllegalStateException("Invalid Maven repository reference: " + repoReference);
+			reporef = repoReference;
+			repoid = reporef.toLowerCase();
 		}
-
 		return new MavenRepo(repoid, toRepoUrl(reporef));
+	}
+
+	/**
+	 * Returns true if the given string can be a repository id, i.e. it doesn't
+	 * contain any characters that would indicate it's a URL or a path.
+	 */
+	private static boolean looksLikeARepoId(String id) {
+		return !id.isEmpty() && id.chars().noneMatch(c -> c == ':' || c == '/' || c == '\\' || c == '?' || c == '&');
 	}
 
 	/**

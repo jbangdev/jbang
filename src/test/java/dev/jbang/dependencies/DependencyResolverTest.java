@@ -203,6 +203,22 @@ class DependencyResolverTest extends BaseTest {
 	}
 
 	@Test
+	void testReposWithEqualsInUrl() {
+		// a bare URL containing '=' must not be split on it
+		MavenRepo r1 = toMavenRepo("https://repo.example/maven?token=x");
+		assertEquals("https://repo.example/maven?token=x", r1.getUrl());
+		assertEquals("https://repo.example/maven?token=x", r1.getId());
+		// an id=url ref splits on the first '=' only
+		MavenRepo r2 = toMavenRepo("acme=https://repo.example/maven?token=x");
+		assertEquals("acme", r2.getId());
+		assertEquals("https://repo.example/maven?token=x", r2.getUrl());
+		// plain id=alias still works
+		MavenRepo r3 = toMavenRepo("foo=central");
+		assertEquals("foo", r3.getId());
+		assertEquals("https://repo.maven.apache.org/maven2/", r3.getUrl());
+	}
+
+	@Test
 	void testRelativePathsRepos() {
 		assertThat(toMavenRepo("local=./build/repo").getUrl().toString())
 			.startsWith("file:///")
