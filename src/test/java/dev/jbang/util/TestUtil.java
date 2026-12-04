@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.IOException;
@@ -24,6 +25,18 @@ import dev.jbang.BaseTest;
 import dev.jbang.catalog.Catalog;
 
 public class TestUtil extends BaseTest {
+
+	@Test
+	void testGetDistroVendorEnvFallback() {
+		environmentVariables.set(Util.JBANG_JAVA_VENDOR, null);
+		environmentVariables.set(Util.JBANG_JDK_VENDOR, null);
+		assertThat(Util.getDistro(), nullValue());
+		environmentVariables.set(Util.JBANG_JDK_VENDOR, "zulu");
+		assertThat(Util.getDistro(), equalTo("zulu"));
+		environmentVariables.set(Util.JBANG_JAVA_VENDOR, "temurin");
+		assertThat(Util.getDistro(), equalTo("temurin"));
+	}
+
 	public static void clearSettingsCaches() {
 		Catalog.clearCache();
 	}

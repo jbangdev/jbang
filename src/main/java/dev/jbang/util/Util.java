@@ -83,6 +83,7 @@ import dev.jbang.source.Source;
 
 public class Util {
 
+	public static final String JBANG_JAVA_VENDOR = "JBANG_JAVA_VENDOR";
 	public static final String JBANG_JDK_VENDOR = "JBANG_JDK_VENDOR";
 	public static final String JBANG_RUNTIME_SHELL = "JBANG_RUNTIME_SHELL";
 	public static final String JBANG_LAUNCH_CMD = "JBANG_LAUNCH_CMD";
@@ -643,7 +644,12 @@ public class Util {
 	}
 
 	public static String getDistro() {
-		return System.getenv(JBANG_JDK_VENDOR);
+		String distro = System.getenv(JBANG_JAVA_VENDOR);
+		if (distro == null) {
+			// Deprecated older name, kept as fallback
+			distro = System.getenv(JBANG_JDK_VENDOR);
+		}
+		return distro;
 	}
 
 	/**
