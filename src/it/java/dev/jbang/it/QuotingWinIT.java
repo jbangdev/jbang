@@ -94,6 +94,13 @@ public class QuotingWinIT extends BaseIT {
 	@Test
 	public void shouldHandleParenthesesInInstallPathWithoutNativeBinary() throws IOException {
 		Path bin = copyInstall(scratch().resolve("jbang native (x86)"));
+		// a native build puts the native binary in the install folder
+		try (Stream<Path> files = Files.list(bin)) {
+			for (Path file : (Iterable<Path>) files
+				.filter(f -> f.getFileName().toString().startsWith("jbang.bin"))::iterator) {
+				Files.delete(file);
+			}
+		}
 		Map<String, String> env = new HashMap<>();
 		env.put("JBANG_USE_NATIVE", "true");
 		assertThat(shell(env, "call \"" + bin.resolve("jbang.cmd") + "\" echo.java \"foo *\""))
