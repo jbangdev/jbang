@@ -108,6 +108,11 @@ public class JarCmdGenerator extends BaseCmdGenerator<JarCmdGenerator> {
 					"--enable-native-access=");
 		}
 
+		// Expose the JBang version to the running script (part of the reserved
+		// jbang.* property namespace); an explicit -Djbang.version wins
+		if (!project.getProperties().containsKey("jbang.version")) {
+			optionalArgs.add("-Djbang.version=" + Util.getJBangVersion());
+		}
 		addPropertyFlags(project.getProperties(), "-D", optionalArgs);
 
 		if (debugString != null) {
