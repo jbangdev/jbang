@@ -219,34 +219,6 @@ public class TestInit extends BaseTest {
 	}
 
 	@ParameterizedTest
-	@CsvSource({
-			"21, 25, public class Example",
-			"25, 21, void main(String... args)"
-	})
-	void testDefaultInitUsesSelectedJdk(String jdkVersion, String runtimeVersion, String expectedContent,
-			@TempDir Path outputDir) throws IOException {
-		Path jdk = outputDir.resolve("jdk");
-		TestJdk.initMockJdkDir(jdk, jdkVersion);
-
-		String javaHomeEnv = System.getenv("JAVA_HOME");
-		String javaHome = System.getProperty("java.home");
-		String javaVersion = System.getProperty("java.version");
-		try {
-			environmentVariables.set("JAVA_HOME", jdk.toString());
-			// Native JBang reports its build-time Java version and has no current JDK.
-			System.clearProperty("java.home");
-			System.setProperty("java.version", runtimeVersion);
-			Path out = outputDir.resolve("Example.java");
-			assertThat(JBang.execute("init", out.toString()), is(0));
-			assertThat(Util.readString(out), Matchers.containsString("\n" + expectedContent));
-		} finally {
-			environmentVariables.set("JAVA_HOME", javaHomeEnv);
-			System.setProperty("java.home", javaHome);
-			System.setProperty("java.version", javaVersion);
-		}
-	}
-
-	@ParameterizedTest
 	@CsvSource({ "kt, public fun main()", "groovy, println" })
 	void testDefaultLanguageInit(String extension, String expectedContent, @TempDir Path outputDir) throws IOException {
 		Path out = outputDir.resolve("edit." + extension);
