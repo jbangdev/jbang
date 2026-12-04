@@ -18,12 +18,35 @@ import java.nio.file.Paths;
 import java.util.List;
 import java.util.Locale;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import dev.jbang.BaseTest;
 import dev.jbang.catalog.Catalog;
 
 public class TestUtil extends BaseTest {
+
+	@Test
+	void testDetermineCwd() throws IOException {
+		Path real = Files.createDirectory(cwdDir.resolve("detreal")).toRealPath();
+		Path link = cwdDir.resolve("detlink");
+		try {
+			Files.createSymbolicLink(link, real);
+		} catch (IOException | UnsupportedOperationException e) {
+			Assumptions.assumeTrue(false, "symlinks not supported here");
+		}
+		// no $PWD -> physical path
+		assertThat(Util.determineCwd(null, real), equalTo(real));
+		// $PWD is a symlinked path to the same directory -> logical path wins
+		assertThat(Util.determineCwd(link.toString(), real), equalTo(link));
+		// $PWD points at a different directory (stale) -> physical wins
+		Path other = Files.createDirectory(cwdDir.resolve("detother"));
+		assertThat(Util.determineCwd(other.toString(), real), equalTo(real));
+		// garbage $PWD -> physical wins
+		assertThat(Util.determineCwd("not\u0000a path", real), equalTo(real));
+		assertThat(Util.determineCwd("relative/path", real), equalTo(real));
+	}
+
 	public static void clearSettingsCaches() {
 		Catalog.clearCache();
 	}

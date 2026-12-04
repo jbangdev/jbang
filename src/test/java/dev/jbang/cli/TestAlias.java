@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -124,6 +125,58 @@ public class TestAlias extends BaseTest {
 	void testReadFromFile() throws IOException {
 		clearSettingsCaches();
 		assertThat(Alias.get("one"), notNullValue());
+	}
+
+	@Test
+	void testAddWithSymlinkedCatalogDir() throws IOException {
+		// Mimics macOS /tmp: the catalog lives under a symlinked path while
+		// the script resolves to its real path; the stored relative script-ref
+		// must still resolve (#2796)
+		Path realCatDir = Files.createDirectory(Util.getCwd().resolve("realcat")).toRealPath();
+		Path linkCatDir = Util.getCwd().resolve("linkcat");
+		try {
+			Files.createSymbolicLink(linkCatDir, realCatDir);
+		} catch (IOException | UnsupportedOperationException e) {
+			Assumptions.assumeTrue(false, "symlinks not supported here");
+		}
+		Path scriptDir = Files.createDirectory(Util.getCwd().resolve("scripts")).toRealPath();
+		Path testFile = scriptDir.resolve("test.java");
+		Files.write(testFile, "// Test file".getBytes());
+		Util.setCwd(scriptDir);
+		JBang.execute("alias", "add", "-f", linkCatDir.toString(), "--name=symname", "./test.java");
+		clearSettingsCaches();
+		Catalog catalog = Catalog.get(linkCatDir.resolve(Catalog.JBANG_CATALOG_JSON));
+		Alias alias = catalog.aliases.get("symname");
+		assertThat(alias, notNullValue());
+		String resolved = alias.resolve();
+		assertThat(resolved, notNullValue());
+		assertThat("resolved ref should point at an existing file: " + resolved,
+				Files.isRegularFile(Paths.get(resolved)), is(true));
+	}
+
+	@Test
+	void testAddPreservesIntentionalSymlink() throws IOException {
+		// A symlink between the catalog and the script (e.g. current -> v2)
+		// is intentional indirection and must survive in the stored ref
+		Path work = Files.createDirectory(Util.getCwd().resolve("work"));
+		Path v2 = Files.createDirectory(Util.getCwd().resolve("v2"));
+		Path current = work.resolve("current");
+		try {
+			Files.createSymbolicLink(current, v2);
+		} catch (IOException | UnsupportedOperationException e) {
+			Assumptions.assumeTrue(false, "symlinks not supported here");
+		}
+		Path testFile = v2.resolve("test.java");
+		Files.write(testFile, "// Test file".getBytes());
+		Path catDir = Files.createDirectory(work.resolve("cat"));
+		JBang.execute("alias", "add", "-f", catDir.toString(), "--name=symkeep",
+				current.resolve("test.java").toString());
+		clearSettingsCaches();
+		Catalog catalog = Catalog.get(catDir.resolve(Catalog.JBANG_CATALOG_JSON));
+		Alias alias = catalog.aliases.get("symkeep");
+		assertThat(alias, notNullValue());
+		assertThat(alias.scriptRef(), containsString("current"));
+		assertThat(Files.isRegularFile(Paths.get(alias.resolve())), is(true));
 	}
 
 	@Test
