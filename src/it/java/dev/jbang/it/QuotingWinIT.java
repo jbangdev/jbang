@@ -3,7 +3,14 @@ package dev.jbang.it;
 import static dev.jbang.it.CommandResultAssert.assertThat;
 import static java.lang.System.lineSeparator;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -47,5 +54,62 @@ public class QuotingWinIT extends BaseIT {
 				Collections.singletonMap("JBANG_DIR", scratch().resolve("jbang dir test").toString()),
 				"jbang echo.java \"foo *\""))
 			.outIsExactly("0:foo *" + lineSeparator());
+	}
+
+	// Scenario: check a ')' in JBANG_DIR paths works (Issue #2761)
+	@Test
+	public void shouldHandleParenthesesInJBANG_DIRPath() {
+		assertThat(shell(
+				Collections.singletonMap("JBANG_DIR", scratch().resolve("jbang (dir) test").toString()),
+				"jbang echo.java \"foo *\""))
+			.outIsExactly("0:foo *" + lineSeparator());
+	}
+
+	// without a space, the paths in the java command jbang generates aren't quoted
+	@Test
+	public void shouldHandleParenthesesWithoutSpacesInJBANG_DIRPath() {
+		assertThat(shell(
+				Collections.singletonMap("JBANG_DIR", scratch().resolve("jbang(dir)").toString()),
+				"jbang echo.java \"foo *\""))
+			.outIsExactly("0:foo *" + lineSeparator());
+	}
+
+	@Test
+	public void shouldHandleParenthesesInJBANG_CACHE_DIRPath() {
+		assertThat(shell(
+				Collections.singletonMap("JBANG_CACHE_DIR", scratch().resolve("jbang (cache) test").toString()),
+				"jbang echo.java \"foo *\""))
+			.outIsExactly("0:foo *" + lineSeparator());
+	}
+
+	// Scenario: check a ')' in the folder jbang is installed in works (Issue #2761)
+	@Test
+	public void shouldHandleParenthesesInInstallPath() throws IOException {
+		Path bin = copyInstall(scratch().resolve("jbang (x86)"));
+		assertThat(shell("call \"" + bin.resolve("jbang.cmd") + "\" echo.java \"foo *\""))
+			.outIsExactly("0:foo *" + lineSeparator());
+	}
+
+	// the warning about a missing native binary names the install folder
+	@Test
+	public void shouldHandleParenthesesInInstallPathWithoutNativeBinary() throws IOException {
+		Path bin = copyInstall(scratch().resolve("jbang native (x86)"));
+		Map<String, String> env = new HashMap<>();
+		env.put("JBANG_USE_NATIVE", "true");
+		assertThat(shell(env, "call \"" + bin.resolve("jbang.cmd") + "\" echo.java \"foo *\""))
+			.errContains("not found in " + bin)
+			.outIsExactly("0:foo *" + lineSeparator());
+	}
+
+	private static Path copyInstall(Path dir) throws IOException {
+		Path from = Paths.get("build/install/jbang/bin").toAbsolutePath();
+		Path to = dir.resolve("bin");
+		Files.createDirectories(to);
+		try (Stream<Path> files = Files.list(from)) {
+			for (Path file : (Iterable<Path>) files::iterator) {
+				Files.copy(file, to.resolve(file.getFileName()));
+			}
+		}
+		return to;
 	}
 }
