@@ -207,6 +207,8 @@ public class JarCmdGenerator extends BaseCmdGenerator<JarCmdGenerator> {
 					optionalArgs.add("-XX:SharedArchiveFile=" + cdsJsa);
 				} else {
 					Util.verboseMsg("CDS: Archiving Classes At Exit at " + cdsJsa);
+					// nothing is built for a jar, and the JVM won't create the archive's folder
+					Files.createDirectories(cdsJsa.getParent());
 					optionalArgs.add("-XX:ArchiveClassesAtExit=" + cdsJsa);
 				}
 			} else {
