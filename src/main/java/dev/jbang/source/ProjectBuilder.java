@@ -68,6 +68,7 @@ import eu.maveniverse.domtrip.maven.PomEditor;
  */
 public class ProjectBuilder {
 	private List<String> additionalSources = new ArrayList<>();
+	private List<String> ignoreManifestAttributes = Collections.emptyList();
 	private List<String> additionalResources = new ArrayList<>();
 	private List<String> additionalDeps = new ArrayList<>();
 	private List<String> additionalRepos = new ArrayList<>();
@@ -110,6 +111,15 @@ public class ProjectBuilder {
 			this.properties = properties;
 		} else {
 			this.properties = Collections.emptyMap();
+		}
+		return this;
+	}
+
+	public ProjectBuilder ignoreManifestAttributes(List<String> attributes) {
+		if (attributes != null) {
+			this.ignoreManifestAttributes = new ArrayList<>(attributes);
+		} else {
+			this.ignoreManifestAttributes = Collections.emptyList();
 		}
 		return this;
 	}
@@ -445,6 +455,11 @@ public class ProjectBuilder {
 	/*
 	 * Imports settings from jar MANIFEST.MF, pom.xml and more
 	 */
+	private boolean isIgnoredManifestAttribute(String name) {
+		return ignoreManifestAttributes.contains("*")
+				|| ignoreManifestAttributes.stream().anyMatch(a -> a.equalsIgnoreCase(name));
+	}
+
 	private Project importJarMetadata(Project prj, boolean importModuleName) {
 		Path jar = prj.getResourceRef().getFile();
 		if (jar != null && Files.exists(jar)) {
@@ -472,9 +487,15 @@ public class ProjectBuilder {
 					// TODO: this does mean we can't separate from user specified options and jar
 					// originated ones, but not sure if needed?
 					// https://openjdk.org/jeps/261#Breaking-encapsulation
-					copyManifestAttribute(attrs, prj, Project.ATTR_ADD_EXPORTS);
-					copyManifestAttribute(attrs, prj, Project.ATTR_ADD_OPENS);
-					copyManifestAttribute(attrs, prj, Project.ATTR_ENABLE_NATIVE_ACCESS);
+					if (!isIgnoredManifestAttribute(Project.ATTR_ADD_EXPORTS)) {
+						copyManifestAttribute(attrs, prj, Project.ATTR_ADD_EXPORTS);
+					}
+					if (!isIgnoredManifestAttribute(Project.ATTR_ADD_OPENS)) {
+						copyManifestAttribute(attrs, prj, Project.ATTR_ADD_OPENS);
+					}
+					if (!isIgnoredManifestAttribute(Project.ATTR_ENABLE_NATIVE_ACCESS)) {
+						copyManifestAttribute(attrs, prj, Project.ATTR_ENABLE_NATIVE_ACCESS);
+					}
 
 				}
 
