@@ -163,6 +163,14 @@ Control the Kotlin version used:
 //KOTLIN 2.0.21
 ----
 
+The Kotlin compiler runs on the same JDK as the script, the one chosen with `--java` or `//JAVA`. An older Kotlin version may not run on the newest Java, so pin both when needed:
+
+[source,kotlin]
+----
+//KOTLIN 2.1.0
+//JAVA 21
+----
+
 == Groovy Scripts (.groovy) [EXPERIMENTAL]
 
 JBang supports Groovy scripts using the Groovy compiler.

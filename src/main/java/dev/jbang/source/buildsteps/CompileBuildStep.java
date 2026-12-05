@@ -101,10 +101,15 @@ public abstract class CompileBuildStep implements Builder<Project> {
 	protected abstract List<String> getCompileCommandOptions() throws IOException;
 
 	protected void runCompiler(List<String> optionList) throws IOException {
-		runCompiler(CommandBuffer.of(optionList)
+		ProcessBuilder processBuilder = CommandBuffer.of(optionList)
 			.applyWindowsMaxProcessLimit()
 			.asProcessBuilder()
-			.inheritIO());
+			.inheritIO();
+		// Compilers that are started through a launcher script (kotlinc, groovyc) take
+		// their Java from JAVA_HOME, so point it at the JDK selected for the project
+		// (--java, //JAVA) instead of whatever the environment has.
+		processBuilder.environment().put("JAVA_HOME", ctx.getProject().projectJdk().home().toString());
+		runCompiler(processBuilder);
 	}
 
 	protected void runCompiler(ProcessBuilder processBuilder) throws IOException {

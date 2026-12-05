@@ -108,18 +108,10 @@ public class GroovySource extends Source {
 
 			@Override
 			protected void runCompiler(ProcessBuilder processBuilder) throws IOException {
-				Project project = ctx.getProject();
-				if (project.getMainSource() instanceof GroovySource) {
-					processBuilder.environment()
-						.put("JAVA_HOME",
-								project.projectJdk()
-									.home()
-									.toString());
-					processBuilder.environment().remove("GROOVY_HOME");
-					String path = ctx.resolveClassPath().getClassPath();
-					if (!Util.isBlankString(path)) {
-						processBuilder.environment().put("CLASSPATH", path);
-					}
+				processBuilder.environment().remove("GROOVY_HOME");
+				String path = ctx.resolveClassPath().getClassPath();
+				if (!Util.isBlankString(path)) {
+					processBuilder.environment().put("CLASSPATH", path);
 				}
 				super.runCompiler(processBuilder);
 			}
