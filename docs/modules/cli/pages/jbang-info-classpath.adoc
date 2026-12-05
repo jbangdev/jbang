@@ -23,7 +23,7 @@ Add additional sources.
 Add additional files.
 
 *-T*, *--source-type*=<source-type>::
-Force input to be interpreted as the given type. One of: java, jshell, kotlin, groovy, markdown.
+Force input to be interpreted as the given type. One of: java, jshell, kotlin, kotlinscript, groovy, markdown.
 
 *--jsh*::
 Force input to be interpreted with jsh/jshell. Deprecated: use '--source-type jshell'

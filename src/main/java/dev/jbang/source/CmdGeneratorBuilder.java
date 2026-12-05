@@ -7,6 +7,7 @@ import dev.jbang.catalog.Alias;
 import dev.jbang.resources.resolvers.AliasResourceResolver;
 import dev.jbang.source.generators.JarCmdGenerator;
 import dev.jbang.source.generators.JshCmdGenerator;
+import dev.jbang.source.generators.KotlinScriptCmdGenerator;
 import dev.jbang.source.generators.NativeCmdGenerator;
 import dev.jbang.util.Util;
 
@@ -102,7 +103,13 @@ public class CmdGeneratorBuilder {
 		}
 
 		CmdGenerator gen;
-		if (project.isJShell() || interactive == Boolean.TRUE) {
+		if (project.isKotlinScript() && interactive != Boolean.TRUE) {
+			gen = new KotlinScriptCmdGenerator(ctx)
+				.arguments(arguments)
+				.runtimeOptions(runtimeOptions)
+				.debugString(debugString)
+				.flightRecorderString(flightRecorderString);
+		} else if (project.isJShell() || interactive == Boolean.TRUE) {
 			gen = createJshCmdGenerator();
 		} else {
 			if (Boolean.TRUE.equals(project.isNativeImage())) {

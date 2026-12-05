@@ -32,7 +32,10 @@ public class KotlinSource extends Source {
 	@Override
 	protected List<String> collectBinaryDependencies() {
 		final List<String> allDependencies = super.collectBinaryDependencies();
-		allDependencies.add("org.jetbrains.kotlin:kotlin-stdlib:" + getKotlinVersion());
+		if (getType() == Type.kotlin) {
+			// a Kotlin script gets the standard library from the script runner
+			allDependencies.add("org.jetbrains.kotlin:kotlin-stdlib:" + getKotlinVersion());
+		}
 		return allDependencies;
 	}
 
