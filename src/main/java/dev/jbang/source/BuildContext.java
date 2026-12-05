@@ -56,7 +56,7 @@ public class BuildContext {
 	}
 
 	public Path getJarFile() {
-		if (project.isJShell()) {
+		if (project.runsFromSource()) {
 			return null;
 		} else if (project.isExecutableArchive()) {
 			return project.getResourceRef().getFile();
@@ -66,14 +66,14 @@ public class BuildContext {
 	}
 
 	public Path getJsaFile() {
-		if (project.isJShell()) {
+		if (project.runsFromSource()) {
 			return null;
 		}
 		return getBasePath(".jsa");
 	}
 
 	public Path getNativeImageFile() {
-		if (project.isJShell()) {
+		if (project.runsFromSource()) {
 			return null;
 		}
 		if (Util.isWindows()) {

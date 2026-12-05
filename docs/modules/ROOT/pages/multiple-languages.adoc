@@ -178,6 +178,56 @@ To choose yourself, pin both:
 //JAVA 21
 ----
 
+== Kotlin Script Files (.kts) [EXPERIMENTAL]
+
+A Kotlin script is a file of top-level statements without a `main` function. JBang does not compile `.kts` files itself: it hands them to Kotlin's own script runner, and provides the JDK and the dependencies.
+
+Create a file called `hello.kts`:
+
+[source,kotlin]
+----
+///usr/bin/env jbang "$0" "$@" ; exit $?
+//DEPS com.google.code.gson:gson:2.11.0
+
+import com.google.gson.Gson
+
+println(Gson().toJson(args.toList()))
+----
+
+Run it:
+
+[source,bash]
+----
+jbang hello.kts a b
+----
+
+What JBang does for a `.kts` file:
+
+* downloads the Kotlin version asked for with `//KOTLIN` (or the default one) and runs the script with its `kotlinr` runner, or `kotlin` for Kotlin versions that do not have `kotlinr`
+* runs it on the JDK chosen with `--java` or `//JAVA`, with the same defaults as for `.kt` files
+* puts the `//DEPS` dependencies on the script's classpath
+* passes `-D` properties and `//RUNTIME_OPTIONS` to the JVM, and all arguments to the script, also those starting with a dash
+
+=== .main.kts
+
+Files ending in `.main.kts` are Kotlin's https://github.com/Kotlin/kotlin-script-examples/blob/master/jvm/main-kts/MainKts.md[main-kts] scripts. They work with JBang too, and keep their own features: `@file:DependsOn`, `@file:Repository` and `@file:Import`, and Kotlin's cache of compiled scripts. `//DEPS` and `@file:DependsOn` can be used together.
+
+[source,kotlin]
+----
+@file:DependsOn("com.google.code.gson:gson:2.11.0")
+
+import com.google.gson.Gson
+
+println(Gson().toJson(args.toList()))
+----
+
+=== Limitations
+
+* Nothing is built, so `--native`, `jbang export` and `--debug` do not work with `.kts` files.
+* `//SOURCES` is not used; in a `.main.kts` use `@file:Import`.
+* Plain `.kts` files are compiled by Kotlin on every run. Only `.main.kts` files are cached, by Kotlin.
+* JetBrains considers Kotlin scripting experimental.
+
 == Groovy Scripts (.groovy) [EXPERIMENTAL]
 
 JBang supports Groovy scripts using the Groovy compiler.
@@ -317,6 +367,11 @@ jbang readme.md YOLO
 - Null safety
 - Coroutines support
 - Interop with Java libraries
+
+=== Kotlin Script (.kts)
+- Top-level statements, no `main` function
+- Run by Kotlin's script runner
+- `.main.kts` scripts with their own dependency annotations
 
 === Groovy (.groovy)
 - Dynamic scripting

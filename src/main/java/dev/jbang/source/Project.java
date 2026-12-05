@@ -378,6 +378,19 @@ public class Project {
 		return Project.isJShell(getResourceRef().getFile());
 	}
 
+	public boolean isKotlinScript() {
+		Path backingFile = getResourceRef().getFile();
+		return backingFile != null && backingFile.toString().endsWith(".kts");
+	}
+
+	/**
+	 * Whether this project is handed to a tool as source (jshell, the Kotlin script
+	 * runner) instead of being built into a jar by JBang.
+	 */
+	public boolean runsFromSource() {
+		return isJShell() || isKotlinScript();
+	}
+
 	static boolean isJShell(Path backingFile) {
 		return backingFile != null && backingFile.toString().endsWith(".jsh");
 	}

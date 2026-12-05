@@ -98,8 +98,8 @@ public class Run extends BaseBuildCommand {
 		}
 
 		if (Boolean.TRUE.equals(nativeMixin.nativeImage)
-				&& (scriptMixin.getForceType() == Source.Type.jshell || prj.isJShell())) {
-			warn(".jsh cannot be used with --native thus ignoring --native.");
+				&& (scriptMixin.getForceType() == Source.Type.jshell || prj.runsFromSource())) {
+			warn((prj.isKotlinScript() ? ".kts" : ".jsh") + " cannot be used with --native thus ignoring --native.");
 			prj.setNativeImage(false);
 		}
 
