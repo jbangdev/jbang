@@ -371,4 +371,32 @@ public class JavaUtil {
 			return c == n ? current : null;
 		}
 	}
+
+	/**
+	 * Wraps a command line so it runs with the given JDK on the <code>PATH</code>
+	 * and as <code>JAVA_HOME</code>, for commands that take their Java from the
+	 * environment.
+	 *
+	 * @param jdkHome home folder of the JDK
+	 * @param command the command line, already quoted for the shell
+	 * @param shell   the shell that will execute the result
+	 * @return the command line to execute instead
+	 */
+	public static String withJdkEnvironment(Path jdkHome, String command, Util.Shell shell) {
+		String homeStr = Util.pathToString(jdkHome);
+		String homeOsStr = Util.pathToOsString(jdkHome);
+		switch (shell) {
+		case cmd:
+			// 'call' makes cmd expand %PATH% when the startup script runs this line,
+			// without it the literal text "%PATH%" would end up in the PATH
+			return "call set \"PATH=" + homeStr + "\\bin;%PATH%\" && set \"JAVA_HOME=" + homeOsStr + "\" && "
+					+ command;
+		case powershell:
+			return "{ $oldPath, $env:PATH, $oldHome, $env:JAVA_HOME=$env:PATH, \"" + homeStr
+					+ "\\bin;$env:PATH\", $env:JAVA_HOME, '" + homeOsStr + "' ; & " + command
+					+ " ; $env:PATH, $env:JAVA_HOME=$oldPath, $oldHome }";
+		default:
+			return "env PATH=\"" + homeStr + "/bin:$PATH\" JAVA_HOME='" + homeOsStr + "' " + command;
+		}
+	}
 }
