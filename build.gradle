@@ -163,7 +163,7 @@ dependencies {
 	implementation("org.aesh:aesh:${aeshVersion}") {
 		exclude group: 'org.aesh', module: 'readline'
 	}
-	implementation 'org.aesh:readline-api:3.19'
+	implementation 'org.aesh:readline-api:3.19.2'
 	annotationProcessor "org.aesh:aesh-processor:${aeshVersion}"
 	implementation 'io.quarkus.qute:qute-core:1.13.7.Final'
 	implementation 'org.codehaus.plexus:plexus-java:1.5.2'
