@@ -61,24 +61,30 @@ A CLI app with a dependency pulled from Maven Central:
 [source, java]
 ----
 ///usr/bin/env jbang "$0" "$@" ; exit $?
-//DEPS info.picocli:picocli:4.6.3
+//DEPS org.aesh:aesh:3.18.1
 //JAVA 25+
 
-import picocli.CommandLine;
-import picocli.CommandLine.Command;
-import picocli.CommandLine.Parameters;
+import org.aesh.AeshRuntimeRunner;
+import org.aesh.command.Command;
+import org.aesh.command.CommandDefinition;
+import org.aesh.command.CommandResult;
+import org.aesh.command.invocation.CommandInvocation;
+import org.aesh.command.option.Argument;
 
-@Command(name = "hello", mixinStandardHelpOptions = true)
-class hello implements Runnable {
-    @Parameters(index = "0", description = "The greeting to print")
+@CommandDefinition(name = "hello", description = "Say hello")
+public class hello implements Command {
+
+    @Argument(description = "The greeting to print", required = true)
     private String greeting;
 
-    void main(String[] args) {
-        new CommandLine(new hello()).execute(args);
+    public static void main(String[] args) {
+        AeshRuntimeRunner.builder().command(hello.class).args(args).execute();
     }
 
-    public void run() {
-        System.out.println("Hello " + greeting);
+    @Override
+    public CommandResult execute(CommandInvocation invocation) {
+        invocation.println("Hello " + greeting);
+        return CommandResult.SUCCESS;
     }
 }
 ----
