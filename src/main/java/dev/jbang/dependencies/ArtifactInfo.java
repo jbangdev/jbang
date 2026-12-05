@@ -11,9 +11,17 @@ import dev.jbang.util.ModuleUtil;
  */
 public class ArtifactInfo {
 
-	private final MavenCoordinate coordinate;
-	private final Path file;
-	private final long timestamp;
+	// Non-final because Gson sets them reflectively when reading the
+	// dependency cache (and Java 26+ blocks setting final fields that way)
+	private MavenCoordinate coordinate;
+	private Path file;
+	private long timestamp;
+
+	private ArtifactInfo() {
+		// Used by Gson when deserializing; a no-args constructor means Gson
+		// doesn't need sun.misc.Unsafe (absent on jlink'ed runtimes without
+		// the jdk.unsupported module)
+	}
 
 	ArtifactInfo(MavenCoordinate coordinate, Path file) {
 		this.coordinate = coordinate;
