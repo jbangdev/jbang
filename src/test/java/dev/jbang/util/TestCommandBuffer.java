@@ -65,6 +65,15 @@ public class TestCommandBuffer extends BaseTest {
 	}
 
 	@Test
+	void testCommandLineForBatchFileKeepsQuotesTheArgumentBrings() {
+		String ps = CommandBuffer.of("C:\\tools\\run.bat", "\"a,b\"").shell(Util.Shell.powershell).asCommandLine();
+		assertThat(ps, equalTo("'C:\\tools\\run.bat' '\"a,b\"'"));
+
+		String cmd = CommandBuffer.of("C:\\tools\\run.bat", "\"a,b\"").shell(Util.Shell.cmd).asCommandLine();
+		assertThat(cmd, equalTo("C:\\tools\\run.bat " + CommandBuffer.escapeShellArgument("\"a,b\"", Util.Shell.cmd)));
+	}
+
+	@Test
 	void testCommandLineForExecutableIsUnchanged() {
 		String cmd = CommandBuffer.of("C:\\jdk\\bin\\java.exe", "-classpath", "C:\\a.jar;C:\\b.jar", "-Dfoo=bar")
 			.shell(Util.Shell.cmd)

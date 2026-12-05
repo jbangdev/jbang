@@ -89,7 +89,9 @@ public class CommandBuffer {
 	 * double quotes that reach the batch file.
 	 */
 	private static String escapeBatchFileArgument(String arg, Util.Shell shell) {
-		if (!cmdNeedQuotesChars.matcher(arg).find()) {
+		if (!cmdNeedQuotesChars.matcher(arg).find() || arg.contains("\"")) {
+			// an argument that brings its own double quotes is passed on as it is, more
+			// quotes around it would end the quoting instead of extending it
 			return escapeShellArgument(arg, shell);
 		}
 		if (shell == Util.Shell.powershell) {
