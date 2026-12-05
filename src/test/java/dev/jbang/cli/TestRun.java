@@ -360,6 +360,15 @@ public class TestRun extends BaseTest {
 	}
 
 	@Test
+	void testSourcesIgnoredForJarWarns() throws Exception {
+		String jar = examplesTestFolder.resolve("hellojar.jar").toAbsolutePath().toString();
+		String src = examplesTestFolder.resolve("quote.java").toAbsolutePath().toString();
+		CaptureResult<Integer> result = checkedRun("run", "--sources", src, jar);
+		assertThat(result.err,
+				containsString("Ignoring --sources, it is not supported when running a jar or Maven artifact"));
+	}
+
+	@Test
 	void testHelloWorldJar() throws IOException {
 
 		environmentVariables.clear("JAVA_HOME");

@@ -349,6 +349,9 @@ public class ProjectBuilder {
 	}
 
 	private Project createJarProject(ResourceRef resourceRef) {
+		if (!additionalSources.isEmpty()) {
+			Util.warnMsg("Ignoring --sources, it is not supported when running a jar or Maven artifact");
+		}
 		Project prj = new Project(resourceRef);
 		if (resourceRef.getOriginalResource() != null
 				&& DependencyUtil.looksLikeAGav(resourceRef.getOriginalResource())) {
