@@ -483,6 +483,19 @@ public class TestBuilder extends BaseTest {
 	}
 
 	@Test
+	void testRebuildDeletesStaleJsa() throws IOException {
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder().build(foo.toString());
+		BuildContext ctx = BuildContext.forProject(prj);
+		Path jsa = ctx.getJsaFile();
+		jsa.getParent().toFile().mkdirs();
+		jsa.toFile().createNewFile();
+		runBuild(ctx, (ctxx, optionList) -> {
+		}, null, null, null);
+		assertThat(Files.exists(jsa), is(false));
+	}
+
+	@Test
 	void testNativeFromExecutableArchive() throws IOException {
 		// A native build from a pre-built jar skips the jar step that creates the
 		// output dir.
