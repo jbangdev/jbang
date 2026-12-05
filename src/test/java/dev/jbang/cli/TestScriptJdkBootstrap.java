@@ -52,7 +52,7 @@ class TestScriptJdkBootstrap extends AbstractScriptTest {
 		String javacBat = "@echo off\r\n"
 				+ "del \"%~dp0lock.tmp\" >nul 2>&1\r\n"
 				+ "powershell -NoProfile -Command \"Start-Process -WindowStyle Hidden powershell"
-				+ " -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','%~dp0locker.ps1'\"\r\n"
+				+ " -WorkingDirectory '%~dp0' -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','locker.ps1'\"\r\n"
 				+ ":waitlock\r\n"
 				+ "if not exist \"%~dp0lock.tmp\" goto waitlock\r\n"
 				+ "echo javac 17.0.1\r\n"

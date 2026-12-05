@@ -286,7 +286,7 @@ if (-not $binaryPath) {
         for ($i=0; $i -lt 10; $i++) {
           try { Rename-Item -Path "$TDIR\jdks\$javaVersion.tmp" -NewName "$javaVersion" -ErrorAction Stop; $ok=$true; break } catch { Start-Sleep -Milliseconds 500 }
         }
-        if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); break }
+        if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); exit 1 }
         # Set the current JDK
         & "$JAVA_EXEC" -jar "$jarPath" jdk default $javaVersion
       }
