@@ -584,10 +584,10 @@ These are read by the scripts themselves before Java or JBang's Java code is inv
 | `17`
 | Java version to install when no JDK is found on the system.
 
-| `JBANG_JDK_VENDOR`
+| `JBANG_JAVA_VENDOR`
 | `temurin` (for 8, 11, 17+) +
   `aoj` (others)
-| JDK distribution to download. Passed as the `distro` parameter to the https://foojay.io[Foojay Disco API].
+| JDK distribution to download. Passed as the `distro` parameter to the https://foojay.io[Foojay Disco API]. The older name `JBANG_JDK_VENDOR` is still honored as a fallback.
 
 | `JBANG_DOWNLOAD_RETRY`
 | `5`
