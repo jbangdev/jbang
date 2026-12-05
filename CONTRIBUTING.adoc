@@ -69,7 +69,7 @@ See the configuration guidelines in the link:readme.adoc#usage-on-windows[Usage 
 
 == Conventional Commits + squash and merge
 
-To make releasing as automated and fast as possible we (since 2020-09-13) use https://www.conventionalcommits.org. On Pull-request we have https://github.com/zeke/semantic-pull-requests running to sanitize that at least PR title or one commit uses the conventional commit format.
+To make releasing as automated and fast as possible we (since 2020-09-13) use https://www.conventionalcommits.org. Make sure your PR title follows the conventional commit format (e.g. `fix:`, `feat:`, `docs:`, `build:`), as it becomes the squashed commit message and thus the changelog entry.
 
 Intent is that on merge we squash to get as clean as changelog as possible.
 
