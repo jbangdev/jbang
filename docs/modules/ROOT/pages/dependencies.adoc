@@ -19,7 +19,7 @@ To specify dependencies you use gradle-style locators or links to Git sources. B
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 // <.>
 //DEPS ch.qos.reload4j:reload4j:1.2.19
 
@@ -280,7 +280,7 @@ There is also support for using Groovy lang style `@Grab` syntax.
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 
 import static java.lang.System.out;
 

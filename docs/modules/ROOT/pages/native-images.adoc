@@ -95,7 +95,7 @@ Control native image compilation with `//NATIVE_OPTIONS`:
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //NATIVE_OPTIONS -O2 --no-fallback --enable-preview
 
 class FastApp {
@@ -117,7 +117,7 @@ jbang --native --native-option="-O2" --native-option="--no-fallback" app.java
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //DEPS info.picocli:picocli:4.6.3
 //DEPS info.picocli:picocli-codegen:4.6.3
 //NATIVE_OPTIONS --no-fallback -H:+ReportExceptionStackTraces
@@ -154,7 +154,7 @@ class GreetApp implements Runnable {
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //NATIVE_OPTIONS --no-fallback -H:+ReportExceptionStackTraces
 //NATIVE_OPTIONS -H:ReflectionConfigurationFiles=reflection-config.json
 
@@ -165,7 +165,7 @@ class GreetApp implements Runnable {
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //DEPS com.fasterxml.jackson.core:jackson-databind:2.15.2
 //NATIVE_OPTIONS --no-fallback
 //NATIVE_OPTIONS -H:+ReportExceptionStackTraces
@@ -257,7 +257,7 @@ ENTRYPOINT ["myapp"]
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //NATIVE_OPTIONS -O3 --gc=G1
 //NATIVE_OPTIONS -H:+UnlockExperimentalVMOptions
 //NATIVE_OPTIONS --enable-preview
@@ -323,7 +323,7 @@ jbang --native --native-option="-H:ConfigurationFileDirectories=config" myapp.ja
 Enable debug information:
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //NATIVE_OPTIONS -H:+IncludeDebugInfo -H:+ReportExceptionStackTraces
 
 // Your application
@@ -343,7 +343,7 @@ jbang --native --native-option="-H:+PrintAnalysisCallTree" myapp.java
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //DEPS org.springframework.boot:spring-boot-starter-web:3.1.0
 //DEPS org.springframework.experimental:spring-native:0.12.1
 //NATIVE_OPTIONS --no-fallback --enable-all-security-services
@@ -355,7 +355,7 @@ jbang --native --native-option="-H:+PrintAnalysisCallTree" myapp.java
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //DEPS io.micronaut:micronaut-core:4.0.0
 //NATIVE_OPTIONS --no-fallback -H:+ReportExceptionStackTraces
 
@@ -366,7 +366,7 @@ jbang --native --native-option="-H:+PrintAnalysisCallTree" myapp.java
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //DEPS io.quarkus:quarkus-core:3.2.0
 //NATIVE_OPTIONS --no-fallback
 

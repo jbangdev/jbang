@@ -2,6 +2,8 @@ package dev.jbang.it;
 
 import static dev.jbang.it.CommandResultAssert.assertThat;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,36 @@ public class RunNixIT extends BaseIT {
 					"[jbang] Building jar for helloworld.java...\n")
 			.outIsExactly(
 					"Hello jbangtest\n");
+	}
+
+	private static final String PID_SCRIPT = "class pidcheck {\n"
+			+ "    public static void main(String... args) {\n"
+			+ "        System.out.println(\"java=\" + ProcessHandle.current().pid());\n"
+			+ "        System.exit(3);\n"
+			+ "    }\n"
+			+ "}\n";
+
+	private void writeExecutableScript(String name, String header) throws IOException {
+		Files.write(baseDir().resolve(name), (header + "\n" + PID_SCRIPT).getBytes());
+		assertThat(shell("chmod +x " + name)).succeeded();
+	}
+
+	// The process started for the script becomes java itself, so signals sent to
+	// it (timeout, kill, CI cancellation) reach java instead of a waiting shell
+	@Test
+	public void shouldExecJavaWithExecHeader() throws IOException {
+		writeExecutableScript("execheader.java", "///usr/bin/env true; exec jbang \"$0\" \"$@\"");
+		assertThat(shell("./execheader.java & bg=$!; wait $bg; rc=$?; echo \"script=$bg\"; exit $rc"))
+			.exitedWith(3)
+			.outMatches(Pattern.compile("(?s)java=(\\d+)\\s+script=\\1\\s*"));
+	}
+
+	@Test
+	public void shouldStillRunWithOlderHeader() throws IOException {
+		writeExecutableScript("oldheader.java", "///usr/bin/env jbang \"$0\" \"$@\" ; exit $?");
+		assertThat(shell("./oldheader.java"))
+			.exitedWith(3)
+			.outMatches(Pattern.compile("java=\\d+\\s*"));
 	}
 
 	@Test

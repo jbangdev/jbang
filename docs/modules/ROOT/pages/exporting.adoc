@@ -57,7 +57,7 @@ Let's say you want to export the following `hello.java` to a project:
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 
 //SOURCES model/Message.java
 //FILES application.properties

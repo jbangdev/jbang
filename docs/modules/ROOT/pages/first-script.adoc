@@ -22,7 +22,7 @@ Create a file called `hello.java`:
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $? // <1>
+///usr/bin/env true; exec jbang "$0" "$@" // <1>
 
 class hello { // <2>
     public static void main(String[] args) {
@@ -75,15 +75,42 @@ chmod +x hello.java
 # Output: Hello JBang
 ----
 
+[#shebang]
 == Understanding the Shebang
 
-The first line `///usr/bin/env jbang "$0" "$@" ; exit $?` is a special construct that:
+The first line `///usr/bin/env true; exec jbang "$0" "$@"` is a special construct that:
 
-- Uses `//` instead of `#!` to remain valid Java code
+- Uses `//` instead of `#!` to remain valid Java code (and Kotlin, Groovy and JShell)
 - Tricks bash/zsh into running the file as a script
 - Passes all arguments to your Java program
 - Works in most shells while being valid Java
 - Tested with bash/zsh/fish
+
+How it works: the file has no `#!` line, so when you run `./hello.java` the operating system can't execute it directly
+and your shell (or `/bin/sh`) falls back to running it as a shell script. To the shell `///usr/bin/env` is just the path `/usr/bin/env`,
+to Java the whole line is a `//` comment.
+
+- `/usr/bin/env true` does nothing. It is only there so the line starts with `//` and stays a comment.
+- `exec jbang "$0" "$@"` replaces the shell with `jbang`, passing the script path (`$0`) and your arguments.
+  Because `exec` never returns, the shell never reads the Java code on the following lines.
+
+=== Older header: `///usr/bin/env jbang "$0" "$@" ; exit $?`
+
+Older scripts, and many examples online, use this line instead. It still works and JBang treats both the same.
+
+The difference: there `env jbang ...` runs as a *child* of the shell, and the shell stays around waiting for it to finish
+before `exit $?` passes on its exit code. With `exec` the shell is *replaced* by jbang (and jbang in turn by `java`),
+so the process you started is your Java program. That matters when something stops the script by its process ID:
+
+- `timeout 10 ./hello.java`, `kill <pid>`, systemd, supervisors, CI job cancellation or `docker stop` send the signal to the
+  process they started. With the older header that is the waiting shell: it exits, but `java` keeps running in the background
+  as an orphaned process. With `exec` the signal reaches `java` itself.
+- There is one process less for the lifetime of the script, and closing `System.out` really closes the script's output,
+  since no shell keeps it open.
+
+The exit code is passed on the same way with both headers.
+
+TIP: To update an existing script, replace its first line with `///usr/bin/env true; exec jbang "$0" "$@"`.
 
 [NOTE]
 ====
@@ -110,7 +137,7 @@ This will add or update the shebang header to something like:
 
 [source,bash]
 ----
-///usr/bin/env bash -c 'command -v jbang >/dev/null 2>&1 || { echo "Bootstrapping JBang..." >&2; curl -Ls https://sh.jbang.dev | bash -s - app setup --quiet ; export PATH="$HOME/.jbang/bin:$PATH"; }; exec jbang "$0" "$@"' "$0" "$@"; exit $?
+///usr/bin/env true; command -v jbang >/dev/null 2>&1 || { echo "Bootstrapping JBang..." >&2; curl -Ls https://sh.jbang.dev | bash -s - app setup --quiet; export PATH="$HOME/.jbang/bin:$PATH"; }; exec jbang "$0" "$@"
 ----
 
 Which is a mouthful, but basically translate to:
@@ -118,6 +145,9 @@ Which is a mouthful, but basically translate to:
 1. Check if jbang is in PATH
 2. If not, install JBang using the default install script and set PATH temporarily to include the newly installed jbang
 3. Execute freshly installed jbang with the same arguments as the script
+
+Like the regular header it uses `exec`, so the script's process becomes your Java program (see <<shebang>>).
+Scripts bootstrapped earlier have a header starting with `///usr/bin/env bash -c '...'`, which works too but keeps a shell waiting around.
 
 == Java Version Management
 
@@ -168,7 +198,7 @@ You can add dependencies directly in your script:
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //DEPS info.picocli:picocli:4.6.3
 
 import picocli.CommandLine;
@@ -225,7 +255,7 @@ Now that you've created your first script, you can:
 
 **Script won't run directly?**
 - Check file permissions: `chmod +x yourscript.java`
-- Verify the shebang line is exactly: `///usr/bin/env jbang "$0" "$@" ; exit $?`
+- Verify the first line is exactly `///usr/bin/env true; exec jbang "$0" "$@"` (or the older `///usr/bin/env jbang "$0" "$@" ; exit $?`)
 
 **Java version issues?**
 - Check what Java JBang is using: `jbang jdk list`

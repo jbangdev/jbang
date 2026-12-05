@@ -235,7 +235,7 @@ You can add a description to your script that will be shown when relevant, i.e. 
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //DESCRIPTION Database migration utility for MyApp
 //DESCRIPTION Supports PostgreSQL and MySQL databases
 

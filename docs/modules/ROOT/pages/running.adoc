@@ -83,7 +83,7 @@ As an example, if you want to enable preview features you can set up the necessa
 
 [source, java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //COMPILE_OPTIONS --enable-preview -source 14
 //RUNTIME_OPTIONS --enable-preview
 
@@ -110,7 +110,7 @@ The example above can alternatively also be written with `PREVIEW` instead of `-
 
 [source, java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //JAVA 14+
 //PREVIEW
 
