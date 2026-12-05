@@ -30,22 +30,8 @@ public class VersionChecker {
 	 */
 	public static void checkNowAndInform() {
 		try {
-			String latest = retrieveLatestVersionAsync().get();
-			if (latest == null) {
-				if (!Util.runningManagedJBang()) {
-					showManualInstallMessage();
-					informed = true;
-					return;
-				}
-				throw new ExitException(ExitException.EXIT_GENERIC_ERROR, "Couldn't retrieve latest jbang version");
-			}
-			inform(latest, false);
+			inform(retrieveLatestVersionAsync().get(), false);
 		} catch (ExecutionException e) {
-			if (!Util.runningManagedJBang()) {
-				showManualInstallMessage();
-				informed = true;
-				return;
-			}
 			throw new ExitException(ExitException.EXIT_GENERIC_ERROR, "Couldn't retrieve latest jbang version");
 		} catch (InterruptedException e) {
 			// Ignore
@@ -53,57 +39,32 @@ public class VersionChecker {
 	}
 
 	/**
-	 * Very specialized function used to check if jbang can be updated. It returns
-	 * `true` when we're running a managed jbang and there is a newer version. In
-	 * all other cases it will return `false` and inform the user that jbang is
-	 * already up-to-date or tell them how to update jbang themselves (if not
-	 * running a managed jbang).
+	 * Decides if `jbang version --update` should install jbang. Returns `true` when
+	 * running a managed jbang and there is a newer version, or when `force` is set.
+	 * Otherwise tells the user they are up-to-date, or how to update a jbang that
+	 * we do not manage (package manager installs).
 	 * 
+	 * @param force install even when already on the latest version
 	 * @return do we update jbang or not?
 	 */
-	public static boolean updateOrInform() {
-		return updateOrInform(false);
-	}
-
 	public static boolean updateOrInform(boolean force) {
-		if (force && Util.runningManagedJBang()) {
-			informed = true;
-			return true;
-		}
 		try {
-			String latestVersion = retrieveLatestVersionAsync().get();
-			if (latestVersion == null) {
-				if (!Util.runningManagedJBang()) {
-					System.out.println(Util.getJBangVersion());
-					showManualInstallMessage();
-					informed = true;
-					return false;
-				}
-				throw new ExitException(ExitException.EXIT_GENERIC_ERROR, "Couldn't retrieve latest jbang version");
-			}
-			if (Util.runningManagedJBang()) {
-				if (isNewer(latestVersion)) {
-					informed = true;
-					return true;
-				} else {
-					System.out.println(Util.getJBangVersion());
-					inform(latestVersion, false);
-				}
+			if (!Util.runningManagedJBang()) {
+				showManualInstallMessage();
+			} else if (force || isNewer(retrieveLatestVersionAsync().get())) {
+				// We are updating now, so don't suggest an update afterwards
+				informed = true;
+				return true;
 			} else {
-				System.out.println(Util.getJBangVersion());
-				inform(latestVersion, false);
+				Util.infoMsg("jbang " + Util.getJBangVersion() + " is up-to-date."
+						+ " Run 'jbang version --update --force' to re-install it.");
 			}
 		} catch (ExecutionException e) {
-			if (!Util.runningManagedJBang()) {
-				System.out.println(Util.getJBangVersion());
-				showManualInstallMessage();
-				informed = true;
-				return false;
-			}
 			throw new ExitException(ExitException.EXIT_GENERIC_ERROR, "Couldn't retrieve latest jbang version");
 		} catch (InterruptedException e) {
 			// Ignore
 		}
+		informed = true;
 		return false;
 	}
 
@@ -152,12 +113,7 @@ public class VersionChecker {
 				if (quiet) {
 					Util.verboseMsg("jbang is up-to-date.");
 				} else {
-					if (Util.runningManagedJBang()) {
-						Util.infoMsg(
-								"jbang is up-to-date. Run 'jbang version --update --force' to force re-installation.");
-					} else {
-						Util.infoMsg("jbang is up-to-date.");
-					}
+					Util.infoMsg("jbang is up-to-date.");
 				}
 			}
 			informed = true;
@@ -259,32 +215,9 @@ public class VersionChecker {
 		return 0;
 	}
 
-	public static String getLatestVersion() {
-		try {
-			if (versionCheckResult != null) {
-				return versionCheckResult.get();
-			}
-		} catch (ExecutionException | InterruptedException e) {
-			// ignore
-		}
-		return null;
-	}
-
-	public static boolean isInformed() {
-		return informed;
-	}
-
-	static void setInformed(boolean informed) {
-		VersionChecker.informed = informed;
-	}
-
+	// For tests: supply the result of the version check instead of downloading it
 	public static void setVersionCheckResult(Future<String> result) {
 		versionCheckResult = result;
-	}
-
-	public static void reset() {
-		versionCheckResult = null;
 		informed = false;
 	}
-
 }

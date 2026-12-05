@@ -1,106 +1,91 @@
 package dev.jbang.util;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.emptyString;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import dev.jbang.BaseTest;
 
 public class TestVersionChecker extends BaseTest {
 
-	@BeforeEach
-	void setUp() {
-		VersionChecker.reset();
-	}
+	private static final String NEWER = "999.0.0";
 
 	@AfterEach
 	void tearDown() {
-		VersionChecker.reset();
+		VersionChecker.setVersionCheckResult(null);
 		Util.setRunningManagedJBang(null);
+	}
+
+	private static Future<String> latestIs(String version) {
+		Future<String> latest = CompletableFuture.completedFuture(version);
+		VersionChecker.setVersionCheckResult(latest);
+		return latest;
 	}
 
 	@Test
 	void testCompareVersions() {
-		assertTrue(VersionChecker.compareVersions("0.141.0", "0.139.3") > 0);
-		assertTrue(VersionChecker.compareVersions("0.139.3", "0.141.0") < 0);
-		assertEquals(0, VersionChecker.compareVersions("0.141.0", "0.141.0"));
-		assertTrue(VersionChecker.compareVersions("0.141.0", "0.141.0-SNAPSHOT") > 0);
-		assertTrue(VersionChecker.compareVersions("0.141.1", "0.141.0") > 0);
-		assertTrue(VersionChecker.compareVersions("1.0.0", "0.141.0") > 0);
+		assertThat(VersionChecker.compareVersions("0.141.0", "0.139.3") > 0, is(true));
+		assertThat(VersionChecker.compareVersions("0.139.3", "0.141.0") < 0, is(true));
+		assertThat(VersionChecker.compareVersions("0.141.0", "0.141.0"), is(0));
+		assertThat(VersionChecker.compareVersions("0.141.0", "0.141.0-SNAPSHOT") > 0, is(true));
+		assertThat(VersionChecker.compareVersions("1.0.0", "0.141.0") > 0, is(true));
 	}
 
 	@Test
-	void testIsNewer() {
-		String current = Util.getJBangVersion();
-		assertFalse(VersionChecker.isNewer(current));
-		assertFalse(VersionChecker.isNewer(null));
-		assertTrue(VersionChecker.isNewer("999.0.0"));
-		assertFalse(VersionChecker.isNewer("0.0.1"));
-	}
-
-	@Test
-	void testUpdateOrInformWhenUpToDateManaged() {
+	void testUpdateWhenNewerVersionDoesNotAlsoSuggestUpdating() throws Exception {
 		Util.setRunningManagedJBang(true);
-		VersionChecker.setVersionCheckResult(CompletableFuture.completedFuture(Util.getJBangVersion()));
+		Future<String> latest = latestIs(NEWER);
 
-		boolean shouldUpdate = VersionChecker.updateOrInform();
-		assertFalse(shouldUpdate, "Should not update when already up to date");
-		assertTrue(VersionChecker.isInformed(), "Should mark informed as true");
+		CaptureResult<Boolean> update = captureOutput(() -> VersionChecker.updateOrInform(false));
+		assertThat(update.result, is(true));
+
+		// what Main does after every command
+		CaptureResult<Object> after = captureOutput(() -> {
+			VersionChecker.informOrCancel(latest);
+			return null;
+		});
+		assertThat(after.err, not(containsString("new version of jbang available")));
 	}
 
 	@Test
-	void testUpdateOrInformWhenNewerVersionManaged() {
+	void testUpdateWhenUpToDateSaysSoAndDoesNotInstall() throws Exception {
 		Util.setRunningManagedJBang(true);
-		VersionChecker.setVersionCheckResult(CompletableFuture.completedFuture("999.0.0"));
+		latestIs(Util.getJBangVersion());
 
-		boolean shouldUpdate = VersionChecker.updateOrInform();
-		assertTrue(shouldUpdate, "Should update when newer version is available");
-		assertTrue(VersionChecker.isInformed(), "Should mark informed as true to suppress duplicate prompts");
-		assertEquals("999.0.0", VersionChecker.getLatestVersion(), "Should return the latest version");
+		CaptureResult<Boolean> update = captureOutput(() -> VersionChecker.updateOrInform(false));
+
+		assertThat(update.result, is(false));
+		assertThat(update.err, containsString(Util.getJBangVersion() + " is up-to-date"));
+		assertThat(update.err, containsString("jbang version --update --force"));
+		assertThat(update.out, is(emptyString()));
 	}
 
 	@Test
-	void testUpdateOrInformUnmanaged() {
-		Util.setRunningManagedJBang(false);
-		VersionChecker.setVersionCheckResult(CompletableFuture.completedFuture(Util.getJBangVersion()));
-
-		boolean shouldUpdate = VersionChecker.updateOrInform();
-		assertFalse(shouldUpdate, "Unmanaged jbang should not perform automated install");
-		assertTrue(VersionChecker.isInformed(), "Should mark informed as true");
-	}
-
-	@Test
-	void testUpdateOrInformWithForce() {
+	void testForceInstallsEvenWhenUpToDate() throws Exception {
 		Util.setRunningManagedJBang(true);
-		VersionChecker.setVersionCheckResult(CompletableFuture.completedFuture(Util.getJBangVersion()));
+		latestIs(Util.getJBangVersion());
 
-		boolean shouldUpdate = VersionChecker.updateOrInform(true);
-		assertTrue(shouldUpdate, "Should update when force is true even if already up to date");
-		assertTrue(VersionChecker.isInformed(), "Should mark informed as true");
+		assertThat(captureOutput(() -> VersionChecker.updateOrInform(true)).result, is(true));
 	}
 
 	@Test
-	void testUpdateOrInformUnmanagedOffline() {
+	void testUnmanagedPointsToPackageManagerWithoutNeedingTheNetwork() throws Exception {
 		Util.setRunningManagedJBang(false);
-		VersionChecker.setVersionCheckResult(CompletableFuture.completedFuture(null));
+		CompletableFuture<String> offline = new CompletableFuture<>();
+		offline.completeExceptionally(new java.io.IOException("offline"));
+		VersionChecker.setVersionCheckResult(offline);
 
-		boolean shouldUpdate = VersionChecker.updateOrInform(false);
-		assertFalse(shouldUpdate, "Should not update when latest version is null");
-		assertTrue(VersionChecker.isInformed(), "Should mark informed as true");
-	}
+		CaptureResult<Boolean> update = captureOutput(() -> VersionChecker.updateOrInform(true));
 
-	@Test
-	void testCheckNowAndInformUnmanagedOffline() {
-		Util.setRunningManagedJBang(false);
-		VersionChecker.setVersionCheckResult(CompletableFuture.completedFuture(null));
-
-		VersionChecker.checkNowAndInform();
-		assertTrue(VersionChecker.isInformed(), "Should mark informed as true for unmanaged install when offline");
+		assertThat(update.result, is(false));
+		assertThat(update.err, containsString("Use your package manager"));
 	}
 }

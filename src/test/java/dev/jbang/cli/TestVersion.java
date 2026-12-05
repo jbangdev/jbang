@@ -3,7 +3,6 @@ package dev.jbang.cli;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,7 +10,6 @@ import java.util.Collections;
 import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import dev.jbang.BaseTest;
@@ -22,14 +20,9 @@ import dev.jbang.util.VersionChecker;
 
 public class TestVersion extends BaseTest {
 
-	@BeforeEach
-	void setUp() {
-		VersionChecker.reset();
-	}
-
 	@AfterEach
 	void tearDown() {
-		VersionChecker.reset();
+		VersionChecker.setVersionCheckResult(null);
 	}
 
 	@Test
@@ -49,7 +42,6 @@ public class TestVersion extends BaseTest {
 		versionCmd.checkForUpdate = true;
 		Integer result = CommandInvoker.validateAndCall(versionCmd);
 		assertThat(result, equalTo(ExitException.EXIT_OK));
-		assertTrue(VersionChecker.isInformed());
 	}
 
 	@Test
@@ -59,7 +51,6 @@ public class TestVersion extends BaseTest {
 		versionCmd.update = true;
 		Integer result = CommandInvoker.validateAndCall(versionCmd);
 		assertThat(result, equalTo(ExitException.EXIT_OK));
-		assertTrue(VersionChecker.isInformed());
 	}
 
 	@Test
