@@ -66,7 +66,39 @@ public class CommandBuffer {
 	}
 
 	public String asCommandLine() {
+		if (shell != Util.Shell.bash && !arguments.isEmpty() && isBatchFile(arguments.get(0))) {
+			List<String> escaped = new ArrayList<>();
+			escaped.add(escapeShellArgument(arguments.get(0), shell));
+			for (String arg : arguments.subList(1, arguments.size())) {
+				escaped.add(escapeBatchFileArgument(arg, shell));
+			}
+			return String.join(" ", escaped);
+		}
 		return String.join(" ", escapeShellArguments(arguments, shell));
+	}
+
+	private static boolean isBatchFile(String command) {
+		String cmd = command.toLowerCase();
+		return cmd.endsWith(".bat") || cmd.endsWith(".cmd");
+	}
+
+	/**
+	 * A batch file splits its arguments on characters like <code>;</code>,
+	 * <code>=</code> and <code>,</code> unless they are inside double quotes, also
+	 * when the shell itself passes the argument on as one. So those arguments get
+	 * double quotes that reach the batch file.
+	 */
+	private static String escapeBatchFileArgument(String arg, Util.Shell shell) {
+		if (!cmdNeedQuotesChars.matcher(arg).find()) {
+			return escapeShellArgument(arg, shell);
+		}
+		if (shell == Util.Shell.powershell) {
+			return "'\"" + arg.replaceAll("(['])", "''") + "\"'";
+		}
+		if (cmdSafeChars.matcher(arg).matches()) {
+			return "^\"" + arg + "^\"";
+		}
+		return escapeCmdArgument(arg);
 	}
 
 	public CommandBuffer usingArgsFile() throws IOException {

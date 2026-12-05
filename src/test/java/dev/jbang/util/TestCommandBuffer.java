@@ -46,6 +46,32 @@ public class TestCommandBuffer extends BaseTest {
 				equalTo("abc,def"));
 	}
 
+	// A batch file splits its arguments on ; = and , so they need quotes that java
+	// (testCmdDoesNotEscapeDotAndComma) does not need
+	@Test
+	void testCommandLineForBatchFileQuotesItsSeparators() {
+		String cmd = CommandBuffer.of("C:\\kotlin\\bin\\kotlin.bat", "-classpath", "C:\\a.jar;C:\\b.jar", "-Dfoo=bar",
+				"x.kts", "a,b", "plain")
+			.shell(Util.Shell.cmd)
+			.asCommandLine();
+		assertThat(cmd, equalTo(
+				"C:\\kotlin\\bin\\kotlin.bat -classpath ^\"C:\\a.jar;C:\\b.jar^\" ^\"-Dfoo=bar^\" x.kts ^\"a,b^\" plain"));
+
+		String ps = CommandBuffer.of("C:\\kotlin\\bin\\kotlin.bat", "-classpath", "C:\\a.jar;C:\\b.jar", "-Dfoo=bar",
+				"x.kts", "plain")
+			.shell(Util.Shell.powershell)
+			.asCommandLine();
+		assertThat(ps, containsString(" -classpath '\"C:\\a.jar;C:\\b.jar\"' '\"-Dfoo=bar\"' 'x.kts' plain"));
+	}
+
+	@Test
+	void testCommandLineForExecutableIsUnchanged() {
+		String cmd = CommandBuffer.of("C:\\jdk\\bin\\java.exe", "-classpath", "C:\\a.jar;C:\\b.jar", "-Dfoo=bar")
+			.shell(Util.Shell.cmd)
+			.asCommandLine();
+		assertThat(cmd, equalTo("C:\\jdk\\bin\\java.exe -classpath C:\\a.jar;C:\\b.jar -Dfoo=bar"));
+	}
+
 	@Test
 	void testPowershellEscapesUnsafeChars() {
 		assertThat(CommandBuffer.escapeShellArgument("-Djavafx.preview=true", Util.Shell.powershell),
