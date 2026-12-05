@@ -52,17 +52,29 @@ public class GroovySource extends Source {
 	protected List<String> collectBinaryDependencies() {
 		final List<String> allDependencies = super.collectBinaryDependencies();
 		final String groovyVersion = getGroovyVersion();
-		int majorVersion = 0;
-		Matcher matcher = Pattern.compile("^(\\d+)").matcher(groovyVersion);
-		if (matcher.find()) {
-			majorVersion = Integer.parseInt(matcher.group(1));
-		}
-		if (majorVersion >= 4) {
+		if (getGroovyMajorVersion() >= 4) {
 			allDependencies.add("org.apache.groovy:groovy:" + groovyVersion);
 		} else {
 			allDependencies.add("org.codehaus.groovy:groovy:" + groovyVersion);
 		}
 		return allDependencies;
+	}
+
+	private int getGroovyMajorVersion() {
+		Matcher matcher = Pattern.compile("^(\\d+)").matcher(getGroovyVersion());
+		return matcher.find() ? Integer.parseInt(matcher.group(1)) : 0;
+	}
+
+	// Minimum JVM per Groovy version, from
+	// https://groovy.apache.org/download.html#requirements
+	@Override
+	public String preferredJavaVersion(int javaVersion) {
+		int groovy = getGroovyMajorVersion();
+		int minJava = groovy >= 6 ? 17 : groovy == 5 ? 11 : 0;
+		if (javaVersion < minJava) {
+			return useJavaInstead("Groovy " + getGroovyVersion(), javaVersion, minJava + "+");
+		}
+		return null;
 	}
 
 	public String getGroovyVersion() {

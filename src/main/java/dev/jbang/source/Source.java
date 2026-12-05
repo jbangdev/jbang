@@ -8,6 +8,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import dev.jbang.resources.ResourceRef;
 import dev.jbang.resources.ResourceResolver;
@@ -98,6 +99,25 @@ public abstract class Source {
 	protected abstract List<String> getRuntimeOptions();
 
 	public abstract Builder<CmdGeneratorBuilder> getBuilder(BuildContext ctx);
+
+	/**
+	 * Lets a source choose another JDK when no Java version was requested and its
+	 * compiler cannot run on the one that would be used.
+	 *
+	 * @param javaVersion major version of the JDK that would be used
+	 * @return the Java version to request instead, or <code>null</code> to keep it
+	 */
+	public @Nullable String preferredJavaVersion(int javaVersion) {
+		return null;
+	}
+
+	protected String useJavaInstead(String compiler, int javaVersion, String preferred) {
+		String java = preferred.endsWith("+") ? preferred.substring(0, preferred.length() - 1) + " or newer"
+				: preferred;
+		Util.infoMsg(compiler + " does not run on Java " + javaVersion + ", using Java " + java
+				+ " instead. Use --java or //JAVA to choose another version.");
+		return preferred;
+	}
 
 	public ResourceRef getResourceRef() {
 		return resourceRef;

@@ -62,6 +62,41 @@ public class KotlinSource extends Source {
 			.orElse(KotlinManager.DEFAULT_KOTLIN_VERSION);
 	}
 
+	// Java versions the Kotlin compiler itself runs on, see #2820 for how these
+	// were found
+	@Override
+	public String preferredJavaVersion(int javaVersion) {
+		String kotlin = getKotlinVersion();
+		if (javaVersion >= 25 && compareKotlinVersion(kotlin, 2, 1, 10) < 0) {
+			// kotlinc before 2.1.10 cannot parse the version of Java 25 and newer
+			// (KT-83610)
+			return useJavaInstead("Kotlin " + kotlin, javaVersion, "21");
+		}
+		if (javaVersion < 17 && compareKotlinVersion(kotlin, 2, 5, 0) >= 0) {
+			return useJavaInstead("Kotlin " + kotlin, javaVersion, "17+");
+		}
+		return null;
+	}
+
+	private static int compareKotlinVersion(String version, int... other) {
+		String[] parts = version.split("[.-]");
+		for (int i = 0; i < other.length; i++) {
+			int part = 0;
+			if (i < parts.length) {
+				try {
+					part = Integer.parseInt(parts[i]);
+				} catch (NumberFormatException e) {
+					// not a release number we know about, assume it is a recent one
+					return 1;
+				}
+			}
+			if (part != other[i]) {
+				return Integer.compare(part, other[i]);
+			}
+		}
+		return 0;
+	}
+
 	public static class KotlinAppBuilder extends AppBuilder {
 		public KotlinAppBuilder(BuildContext ctx) {
 			super(ctx);
