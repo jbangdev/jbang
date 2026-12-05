@@ -52,17 +52,29 @@ public class GroovySource extends Source {
 	protected List<String> collectBinaryDependencies() {
 		final List<String> allDependencies = super.collectBinaryDependencies();
 		final String groovyVersion = getGroovyVersion();
-		int majorVersion = 0;
-		Matcher matcher = Pattern.compile("^(\\d+)").matcher(groovyVersion);
-		if (matcher.find()) {
-			majorVersion = Integer.parseInt(matcher.group(1));
-		}
-		if (majorVersion >= 4) {
+		if (getGroovyMajorVersion() >= 4) {
 			allDependencies.add("org.apache.groovy:groovy:" + groovyVersion);
 		} else {
 			allDependencies.add("org.codehaus.groovy:groovy:" + groovyVersion);
 		}
 		return allDependencies;
+	}
+
+	private int getGroovyMajorVersion() {
+		Matcher matcher = Pattern.compile("^(\\d+)").matcher(getGroovyVersion());
+		return matcher.find() ? Integer.parseInt(matcher.group(1)) : 0;
+	}
+
+	// Minimum JVM per Groovy version, from
+	// https://groovy.apache.org/download.html#requirements
+	@Override
+	public String preferredJavaVersion(int javaVersion) {
+		int groovy = getGroovyMajorVersion();
+		int minJava = groovy >= 6 ? 17 : groovy == 5 ? 11 : 0;
+		if (javaVersion < minJava) {
+			return useJavaInstead("Groovy " + getGroovyVersion(), javaVersion, minJava + "+");
+		}
+		return null;
 	}
 
 	public String getGroovyVersion() {
@@ -93,6 +105,11 @@ public class GroovySource extends Source {
 			}
 
 			@Override
+			protected boolean compilerUsesJavaHome() {
+				return true;
+			}
+
+			@Override
 			protected String getCompilerBinary() {
 				return resolveInGroovyHome("groovyc",
 						((GroovySource) ctx.getProject().getMainSource()).getGroovyVersion());
@@ -108,18 +125,10 @@ public class GroovySource extends Source {
 
 			@Override
 			protected void runCompiler(ProcessBuilder processBuilder) throws IOException {
-				Project project = ctx.getProject();
-				if (project.getMainSource() instanceof GroovySource) {
-					processBuilder.environment()
-						.put("JAVA_HOME",
-								project.projectJdk()
-									.home()
-									.toString());
-					processBuilder.environment().remove("GROOVY_HOME");
-					String path = ctx.resolveClassPath().getClassPath();
-					if (!Util.isBlankString(path)) {
-						processBuilder.environment().put("CLASSPATH", path);
-					}
+				processBuilder.environment().remove("GROOVY_HOME");
+				String path = ctx.resolveClassPath().getClassPath();
+				if (!Util.isBlankString(path)) {
+					processBuilder.environment().put("CLASSPATH", path);
 				}
 				super.runCompiler(processBuilder);
 			}
