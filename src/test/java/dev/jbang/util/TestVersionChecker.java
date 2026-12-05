@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.emptyString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 
+import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 
@@ -80,7 +81,7 @@ public class TestVersionChecker extends BaseTest {
 	void testUnmanagedPointsToPackageManagerWithoutNeedingTheNetwork() throws Exception {
 		Util.setRunningManagedJBang(false);
 		CompletableFuture<String> offline = new CompletableFuture<>();
-		offline.completeExceptionally(new java.io.IOException("offline"));
+		offline.completeExceptionally(new IOException("offline"));
 		VersionChecker.setVersionCheckResult(offline);
 
 		CaptureResult<Boolean> update = captureOutput(() -> VersionChecker.updateOrInform(true));
