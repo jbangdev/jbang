@@ -29,6 +29,9 @@ public class Settings {
 	public static final String ENV_DEFAULT_JAVA_VERSION = "JBANG_DEFAULT_JAVA_VERSION";
 	public static final String ENV_NO_VERSION_CHECK = "JBANG_NO_VERSION_CHECK";
 	public static final String ENV_USE_NATIVE = "JBANG_USE_NATIVE";
+	public static final String ENV_DOWNLOAD_BASEURL = "JBANG_DOWNLOAD_BASEURL";
+
+	public static final String DEFAULT_DOWNLOAD_BASEURL = "https://www.jbang.dev/releases";
 
 	public static final int DEFAULT_JAVA_VERSION = 17;
 	public static final int DEFAULT_ALPINE_JAVA_VERSION = 16;
@@ -43,6 +46,19 @@ public class Settings {
 
 	final public static String CONFIG_CACHE_EVICT = "cache-evict";
 	final public static String DEFAULT_CACHE_EVICT = "PT12H";
+
+	/**
+	 * The base URL JBang releases are downloaded from, without a trailing slash.
+	 * Can be overridden with {@value #ENV_DOWNLOAD_BASEURL}, like in the startup
+	 * scripts.
+	 */
+	public static String getDownloadBaseUrl() {
+		String baseUrl = System.getenv(ENV_DOWNLOAD_BASEURL);
+		if (baseUrl == null || baseUrl.trim().isEmpty()) {
+			baseUrl = DEFAULT_DOWNLOAD_BASEURL;
+		}
+		return baseUrl.trim().replaceAll("/+$", "");
+	}
 
 	public static Path getMavenSettingsXmlOverride() {
 		String settingsXml = System.getenv().get(JBANG_MAVEN_SETTINGS);

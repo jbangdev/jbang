@@ -1,5 +1,10 @@
 package dev.jbang.cli;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.hamcrest.io.FileMatchers.anExistingFile;
@@ -19,6 +24,8 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+
+import com.github.tomakehurst.wiremock.WireMockServer;
 
 import dev.jbang.BaseTest;
 import dev.jbang.ExitException;
@@ -66,6 +73,32 @@ public class TestApp extends BaseTest {
 		assertThat(App.AppInstall.getJBangUrl(true),
 				equalTo("https://www.jbang.dev/releases/latest/download/jbang-"
 						+ App.AppInstall.getNativeBinaryName().replace("jbang.bin-", "").replace(".exe", "") + ".zip"));
+	}
+
+	@Test
+	void testJBangUpdateUrlHonorsDownloadBaseUrl() {
+		environmentVariables.set(Settings.ENV_DOWNLOAD_BASEURL, "http://mirror.example/jbang//");
+		assertThat(App.AppInstall.getJBangUrl(false),
+				equalTo("http://mirror.example/jbang/latest/download/jbang.zip"));
+	}
+
+	@Test
+	void testDownloadJBangFallsBackWhenNoNativeBundle() throws IOException {
+		WireMockServer wms = new WireMockServer(options().dynamicPort());
+		wms.start();
+		try {
+			// only the jar-only bundle exists, the native one is a 404
+			wms.stubFor(get(urlEqualTo("/latest/download/jbang.zip")).willReturn(aResponse().withBody("jar-only")));
+			environmentVariables.set(Settings.ENV_DOWNLOAD_BASEURL, wms.baseUrl());
+
+			Path bundle = App.AppInstall.downloadJBang(true);
+
+			assertThat(new String(Files.readAllBytes(bundle)), equalTo("jar-only"));
+			String nativeBundle = App.AppInstall.getJBangUrl(true).substring(wms.baseUrl().length());
+			wms.verify(getRequestedFor(urlEqualTo(nativeBundle)));
+		} finally {
+			wms.stop();
+		}
 	}
 
 	@Test
