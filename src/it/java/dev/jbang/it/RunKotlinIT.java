@@ -17,4 +17,11 @@ public class RunKotlinIT extends BaseIT {
 		assertThat(shell("jbang runkotlin.kt")).outContains("SUCCESS!").exitedWith(0);
 	}
 
+	// kotlinc emits the JVM entry point of a `suspend fun main` as a synthetic
+	// method (#1672)
+	@Test
+	public void shouldRunKotlinSuspendMain() {
+		assertThat(shell("jbang suspendmain.kt")).outContains("SUSPEND SUCCESS!").exitedWith(0);
+	}
+
 }
