@@ -348,6 +348,28 @@ public class ProjectBuilder {
 		return prj;
 	}
 
+	/**
+	 * Resolves a non-GAV entry from a <code>//DEPS</code> directive (or
+	 * <code>--deps</code> option) to the source or jar it references, failing with
+	 * a proper error message when the entry can't be resolved instead of returning
+	 * <code>null</code>.
+	 */
+	private static ResourceRef resolveSourceDependency(ResourceResolver resolver, String srcDep, ResourceRef fromRef) {
+		ResourceRef subRef = resolver.resolve(srcDep, true);
+		if (subRef == null) {
+			String msg = "Could not resolve dependency '" + srcDep + "' referenced from "
+					+ fromRef.getOriginalResource()
+					+ ", it is neither a valid Maven coordinate nor a known source reference.";
+			if (!srcDep.contains(":") && !srcDep.contains(".") && !srcDep.contains("/") && !srcDep.contains("\\")) {
+				msg += " Note that spaces, commas and semicolons all separate dependencies, so something like"
+						+ " 'group:artifact:version:mac,linux,win' is read as three separate entries;"
+						+ " use one dependency per classifier instead.";
+			}
+			throw new ExitException(ExitException.EXIT_INVALID_INPUT, msg);
+		}
+		return subRef;
+	}
+
 	private Project createJarProject(ResourceRef resourceRef) {
 		Project prj = new Project(resourceRef);
 		if (resourceRef.getOriginalResource() != null
@@ -391,7 +413,7 @@ public class ProjectBuilder {
 		ResourceResolver resolver = getAliasResourceResolver(null);
 		ResourceResolver sibRes2 = getSiblingResolver(resourceRef, resolver);
 		for (String srcDep : directives.sourceDependencies()) {
-			ResourceRef subRef = resolver.resolve(srcDep, true);
+			ResourceRef subRef = resolveSourceDependency(resolver, srcDep, resourceRef);
 			prj.addSubProject(new ProjectBuilder(buildRefs).build(subRef));
 		}
 
@@ -730,7 +752,7 @@ public class ProjectBuilder {
 			});
 			requireJavaVersions(prj, src.getDirectives().javaVersions(), srcRef);
 			for (String srcDep : src.collectSourceDependencies()) {
-				ResourceRef subRef = sibRes1.resolve(srcDep, true);
+				ResourceRef subRef = resolveSourceDependency(sibRes1, srcDep, srcRef);
 				prj.addSubProject(new ProjectBuilder(buildRefs).build(subRef));
 			}
 			ResourceResolver sibRes2 = getSiblingResolver(srcRef, resolver);

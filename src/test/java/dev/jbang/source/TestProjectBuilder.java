@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.aMapWithSize;
 import static org.hamcrest.Matchers.anEmptyMap;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasEntry;
@@ -40,6 +41,30 @@ import dev.jbang.util.Util;
 import dev.jbang.util.WarTestFixtures;
 
 public class TestProjectBuilder extends BaseTest {
+
+	@Test
+	void testDepsWithCommaSeparatedClassifiers() throws IOException {
+		Path src = cwdDir.resolve("classifiers.java");
+		Files.write(src, ("//DEPS org.openjfx:javafx-controls:21.0.5:mac,linux,win\n"
+				+ "public class classifiers { public static void main(String... a) {} }\n")
+			.getBytes());
+		ProjectBuilder pb = Project.builder();
+		ExitException e = assertThrows(ExitException.class, () -> pb.build(src));
+		assertThat(e.getMessage(), containsString("Could not resolve dependency 'linux'"));
+		assertThat(e.getMessage(), containsString("one dependency per classifier"));
+	}
+
+	@Test
+	void testDepsWithUnresolvableSourceRef() throws IOException {
+		Path src = cwdDir.resolve("missingdep.java");
+		Files.write(src, ("//DEPS nosuchfile.java\n"
+				+ "public class missingdep { public static void main(String... a) {} }\n")
+			.getBytes());
+		ProjectBuilder pb = Project.builder();
+		ExitException e = assertThrows(ExitException.class, () -> pb.build(src));
+		assertThat(e.getMessage(), containsString("Could not resolve dependency 'nosuchfile.java'"));
+		assertThat(e.getMessage(), not(containsString("classifier")));
+	}
 
 	@Test
 	void testDuplicateAnonRepos() {
