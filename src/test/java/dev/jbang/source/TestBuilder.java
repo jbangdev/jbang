@@ -157,6 +157,35 @@ public class TestBuilder extends BaseTest {
 		assertThat(compilerEnv.get("JAVA_HOME"), is(prj.projectJdk().home().toString()));
 	}
 
+	// javac is started from the project's JDK directly, so its environment is left
+	// alone
+	@Test
+	void testJavaCompilerKeepsJavaHomeFromEnvironment() throws IOException {
+		TestJdk.createMockJdk(12);
+		environmentVariables.set("JAVA_HOME", "/some/other/jdk");
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder().javaVersion("12").build(foo.toString());
+		BuildContext ctx = BuildContext.forProject(prj);
+		Map<String, String> compilerEnv = new HashMap<>();
+
+		new JavaSource.JavaAppBuilder(ctx) {
+			void compile() throws IOException {
+				new JavaCompileBuildStep() {
+					@Override
+					protected void runCompiler(ProcessBuilder processBuilder) {
+						compilerEnv.putAll(processBuilder.environment());
+					}
+
+					void run() throws IOException {
+						runCompiler(Collections.singletonList("javac"));
+					}
+				}.run();
+			}
+		}.compile();
+
+		assertThat(compilerEnv.get("JAVA_HOME"), is("/some/other/jdk"));
+	}
+
 	@Test
 	void testBuildAdditionalSources() throws IOException {
 		Path foo = examplesTestFolder.resolve("foo.java").toAbsolutePath();

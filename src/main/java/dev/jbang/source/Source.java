@@ -111,6 +111,17 @@ public abstract class Source {
 		return null;
 	}
 
+	/**
+	 * Tells the user that another JDK is used than the one they would get by
+	 * default, and why. For use by {@link #preferredJavaVersion(int)}
+	 * implementations.
+	 *
+	 * @param compiler    name and version of the compiler, e.g. "Kotlin 2.1.0"
+	 * @param javaVersion major version of the JDK the compiler cannot run on
+	 * @param preferred   the Java version that is requested instead, e.g. "21" or
+	 *                    "17+"
+	 * @return <code>preferred</code>, so it can be returned directly
+	 */
 	protected String useJavaInstead(String compiler, int javaVersion, String preferred) {
 		String java = preferred.endsWith("+") ? preferred.substring(0, preferred.length() - 1) + " or newer"
 				: preferred;

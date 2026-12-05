@@ -105,6 +105,11 @@ public class GroovySource extends Source {
 			}
 
 			@Override
+			protected boolean compilerUsesJavaHome() {
+				return true;
+			}
+
+			@Override
 			protected String getCompilerBinary() {
 				return resolveInGroovyHome("groovyc",
 						((GroovySource) ctx.getProject().getMainSource()).getGroovyVersion());

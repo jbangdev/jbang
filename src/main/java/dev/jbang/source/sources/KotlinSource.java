@@ -114,6 +114,11 @@ public class KotlinSource extends Source {
 			}
 
 			@Override
+			protected boolean compilerUsesJavaHome() {
+				return true;
+			}
+
+			@Override
 			protected String getCompilerBinary() {
 				return resolveInKotlinHome("kotlinc",
 						((KotlinSource) ctx.getProject().getMainSource()).getKotlinVersion());
