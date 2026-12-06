@@ -116,6 +116,7 @@ dependencies {
 The `run` task is also configured with `-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8`.
 `gradle run` pipes the program's output through Gradle. On Java 19 and later the program then can't see the console's encoding and uses the platform default instead, for example `Cp1252` on Windows, so characters such as emoji show up as `?`.
 The flags only apply to `gradle run`. The start scripts created by `installDist` and `distZip` don't get them, so the installed application still picks up the console's encoding.
+Gradle decodes the program's output with its own default charset, so run Gradle itself on Java 18 or later, where that default is UTF-8. A Gradle running on Java 17 on Windows decodes the output as `Cp1252` and garbles non-ASCII characters.
 
 === To a Maven project
 
