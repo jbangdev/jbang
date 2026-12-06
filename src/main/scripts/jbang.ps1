@@ -136,8 +136,9 @@ function Invoke-JBang {
     $env:JAVA_HOME, $env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD=$oldJavaHome, $oldShell, $oldNotty, $oldCmd
 }
 
-# detect architecture for platform-specific binary lookup
-$jbang_arch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [System.Runtime.InteropServices.Architecture]::Arm64) { "aarch64" } else { "x64" }
+# the native binary is always x64: GraalVM can't build for Windows ARM64,
+# and ARM64 Windows runs the x64 binary under emulation
+$jbang_arch = "x64"
 
 $nativeUpdatePath = "$PSScriptRoot\jbang.bin-windows-${jbang_arch}.exe.new"
 if (Test-Path $nativeUpdatePath) {

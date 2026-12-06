@@ -238,6 +238,55 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 			assertEquals(newExe, new String(Files.readAllBytes(exe), StandardCharsets.UTF_8));
 		}
 
+		/**
+		 * Windows only has an x64 native build, so Git Bash on ARM64 Windows must use
+		 * it, like jbang itself does (#2829).
+		 */
+		@Test
+		void windowsArm64BashUsesX64NativeBinary() throws Exception {
+			Path binDir = Files.createDirectories(tempSubDir("winarmbin"));
+			Path script = binDir.resolve("jbang");
+			Files.copy(BASH_SCRIPT, script, StandardCopyOption.REPLACE_EXISTING);
+			writeExecutable(binDir.resolve("jbang.bin-windows-x64.exe"), "#!/bin/sh\necho native-x64 1>&2\n");
+
+			Path shimDir = Files.createDirectories(tempSubDir("unameshim-winarm"));
+			writeExecutable(shimDir.resolve("uname"),
+					"#!/bin/sh\ncase \"$1\" in -m) echo aarch64;; *) echo MINGW64_NT-10.0-ARM64;; esac\n");
+
+			Map<String, String> env = bashEnv(true);
+			env.put("PATH", shimDir + File.pathSeparator + System.getenv("PATH"));
+
+			RunResult result = runProcess(Arrays.asList("bash", script.toString(), "version"), env);
+
+			assertTrue(result.stderr.contains("native-x64"),
+					"x64 native binary should be used, stderr: " + result.stderr);
+		}
+
+		/**
+		 * A Rosetta (x86_64) shell on Apple Silicon must find the arm64 binary that
+		 * jbang installs there (#2829).
+		 */
+		@Test
+		void rosettaBashUsesArm64NativeBinary() throws Exception {
+			Path binDir = Files.createDirectories(tempSubDir("rosettabin"));
+			Path script = binDir.resolve("jbang");
+			Files.copy(BASH_SCRIPT, script, StandardCopyOption.REPLACE_EXISTING);
+			writeExecutable(binDir.resolve("jbang.bin-mac-aarch64"), "#!/bin/sh\necho native-aarch64 1>&2\n");
+
+			Path shimDir = Files.createDirectories(tempSubDir("unameshim-rosetta"));
+			writeExecutable(shimDir.resolve("uname"),
+					"#!/bin/sh\ncase \"$1\" in -m) echo x86_64;; *) echo Darwin;; esac\n");
+			writeExecutable(shimDir.resolve("sysctl"), "#!/bin/sh\necho 1\n");
+
+			Map<String, String> env = bashEnv(true);
+			env.put("PATH", shimDir + File.pathSeparator + System.getenv("PATH"));
+
+			RunResult result = runProcess(Arrays.asList("bash", script.toString(), "version"), env);
+
+			assertTrue(result.stderr.contains("native-aarch64"),
+					"arm64 native binary should be used, stderr: " + result.stderr);
+		}
+
 		private void writeExecutable(Path file, String content) throws Exception {
 			Files.write(file, content.getBytes(StandardCharsets.UTF_8));
 			assertTrue(file.toFile().setExecutable(true), "could not make executable: " + file);
@@ -260,11 +309,8 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 		 * Returns the arch identifier used by the jbang.ps1 script. The PS1 script uses
 		 * RuntimeInformation to detect Arm64 vs x64.
 		 */
+		// Windows only has an x64 native build, also used on ARM64 (#2829)
 		private String psArch() {
-			String arch = System.getProperty("os.arch", "").toLowerCase();
-			if (arch.equals("aarch64") || arch.equals("arm64")) {
-				return "aarch64";
-			}
 			return "x64";
 		}
 

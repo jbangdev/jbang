@@ -11,6 +11,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 
 import org.junit.Assert;
@@ -24,6 +25,7 @@ import dev.jbang.BaseTest;
 import dev.jbang.ExitException;
 import dev.jbang.Settings;
 import dev.jbang.dependencies.MavenRepo;
+import dev.jbang.devkitman.util.OsUtils;
 import dev.jbang.source.Project;
 import dev.jbang.source.ProjectBuilder;
 import dev.jbang.util.Util;
@@ -49,6 +51,31 @@ public class TestApp extends BaseTest {
 			"jbang run com.h2database:h2:1.4.200 %*");
 	private static final List<String> h2ps1Contents = Collections.singletonList(
 			"jbang run 'com.h2database:h2:1.4.200' @args");
+
+	@Test
+	void testNativePlatformFollowsLaunchers() {
+		BooleanSupplier armHw = () -> true;
+		BooleanSupplier intelHw = () -> false;
+		BooleanSupplier unused = () -> {
+			throw new AssertionError("hardware check not expected");
+		};
+
+		// Windows only has an x64 native build, also for an x64 or arm64 JVM on ARM64
+		assertThat(App.AppInstall.getNativePlatform(OsUtils.OS.windows, OsUtils.Arch.x64, unused),
+				equalTo("windows-x64"));
+		assertThat(App.AppInstall.getNativePlatform(OsUtils.OS.windows, OsUtils.Arch.aarch64, unused),
+				equalTo("windows-x64"));
+
+		// an Intel JDK on Apple Silicon gets the arm64 binary
+		assertThat(App.AppInstall.getNativePlatform(OsUtils.OS.mac, OsUtils.Arch.x64, armHw), equalTo("mac-aarch64"));
+		assertThat(App.AppInstall.getNativePlatform(OsUtils.OS.mac, OsUtils.Arch.x64, intelHw), equalTo("mac-x64"));
+		assertThat(App.AppInstall.getNativePlatform(OsUtils.OS.mac, OsUtils.Arch.aarch64, unused),
+				equalTo("mac-aarch64"));
+
+		assertThat(App.AppInstall.getNativePlatform(OsUtils.OS.linux, OsUtils.Arch.x64, unused), equalTo("linux-x64"));
+		assertThat(App.AppInstall.getNativePlatform(OsUtils.OS.alpine_linux, OsUtils.Arch.arm64, unused),
+				equalTo("linux-aarch64"));
+	}
 
 	@Test
 	void testNativeUpdateSelection() {

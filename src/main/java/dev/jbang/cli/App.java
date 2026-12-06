@@ -14,6 +14,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -34,6 +35,8 @@ import dev.jbang.Settings;
 import dev.jbang.catalog.CatalogUtil;
 import dev.jbang.dependencies.DependencyUtil;
 import dev.jbang.devkitman.Jdk;
+import dev.jbang.devkitman.util.OsUtils.Arch;
+import dev.jbang.devkitman.util.OsUtils.OS;
 import dev.jbang.source.Project;
 import dev.jbang.source.ProjectBuilder;
 import dev.jbang.util.CommandBuffer;
@@ -286,16 +289,40 @@ public class App extends BaseCommand {
 			return Util.isWindows() ? name + ".exe" : name;
 		}
 
+		private static String nativePlatform;
+
 		private static String getNativePlatform() {
-			String os = Util.getOS().name();
-			if (os.equals("alpine_linux")) {
-				os = "linux";
+			if (nativePlatform == null) {
+				nativePlatform = getNativePlatform(Util.getOS(), Util.getArch(), AppInstall::isMacArm64Hardware);
 			}
-			String arch = Util.getArch().name();
-			if (arch.equals("arm64")) {
+			return nativePlatform;
+		}
+
+		/**
+		 * The platform of the native binary to install. It must match what the startup
+		 * scripts look for, which go by the OS rather than the JVM (often an x64 JDK
+		 * runs emulated on ARM64):
+		 * <ul>
+		 * <li>Windows only has an x64 native build (GraalVM can't build for Windows
+		 * ARM64), and ARM64 Windows runs it under emulation.</li>
+		 * <li>macOS uses the hardware arch, so an Intel JDK on Apple Silicon still gets
+		 * the arm64 binary.</li>
+		 * </ul>
+		 */
+		static String getNativePlatform(OS os, Arch jvmArch, BooleanSupplier macArm64Hardware) {
+			String osName = os == OS.alpine_linux ? "linux" : os.name();
+			String arch = jvmArch == Arch.arm64 ? "aarch64" : jvmArch.name();
+			if (os == OS.windows) {
+				arch = "x64";
+			} else if (os == OS.mac && jvmArch == Arch.x64 && macArm64Hardware.getAsBoolean()) {
 				arch = "aarch64";
 			}
-			return os + "-" + arch;
+			return osName + "-" + arch;
+		}
+
+		private static boolean isMacArm64Hardware() {
+			String out = Util.runCommandQuietly(null, null, 5, "sysctl", "-n", "hw.optional.arm64");
+			return out != null && out.trim().equals("1");
 		}
 
 		// A local jbang distribution might not include the native binary, in which
