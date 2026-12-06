@@ -516,6 +516,9 @@ test {
 tasks.register('benchmark', Test) {
 	description = 'Run startup benchmark tests'
 	group = 'verification'
+	// Gradle 9 no longer wires custom Test tasks to the test source set
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
 	useJUnitPlatform() {
 		includeTags 'benchmark'
 	}
