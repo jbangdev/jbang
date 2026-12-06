@@ -108,6 +108,18 @@ class TestScriptRetry extends AbstractScriptTest {
 			assertTrue(result.stderr.contains("Error downloading JBang"),
 					"stderr should mention download error, was: " + result.stderr);
 		}
+
+		@Test
+		void invalidArchiveFailsWithInstallError() throws Exception {
+			wm.stubFor(WireMock.get(WireMock.urlEqualTo("/jbang.tar"))
+				.willReturn(WireMock.aResponse().withStatus(200).withBody("not a tar archive")));
+
+			RunResult result = runProcess(bashCmd("version"), bashEnv(0));
+
+			assertNotEquals(0, result.exitCode, "invalid archive should fail");
+			assertTrue(result.stderr.contains("Error installing JBang"),
+					"stderr should mention archive installation error, was: " + result.stderr);
+		}
 	}
 
 	// -------------------------------------------------------------------------
@@ -156,6 +168,18 @@ class TestScriptRetry extends AbstractScriptTest {
 			assertNotEquals(0, result.exitCode, "script should have failed");
 			assertTrue(result.stderr.contains("Error downloading JBang"),
 					"stderr should mention download error, was: " + result.stderr);
+		}
+
+		@Test
+		void invalidArchiveFailsWithUnzipError() throws Exception {
+			wm.stubFor(WireMock.get(WireMock.urlEqualTo("/jbang.zip"))
+				.willReturn(WireMock.aResponse().withStatus(200).withBody("not a zip archive")));
+
+			RunResult result = runProcess(psCmd("version"), psEnv(0));
+
+			assertNotEquals(0, result.exitCode, "invalid archive should fail");
+			assertTrue(result.stderr.contains("Error unzipping JBang"),
+					"stderr should mention unzip error, was: " + result.stderr);
 		}
 	}
 }
