@@ -2,6 +2,9 @@ import groovy.json.JsonOutput
 import org.ajoberstar.grgit.Grgit
 import org.apache.tools.ant.filters.ReplaceTokens
 import org.gradle.crypto.checksum.Checksum
+import org.gradle.process.ExecOperations
+
+import javax.inject.Inject
 
 plugins {
 	id "distribution"
@@ -687,26 +690,33 @@ tasks.register('copyITests', Copy) {
 	into layout.buildDirectory.dir("itests")
 }
 
+interface ExecOps {
+	@Inject
+	ExecOperations getExecOperations()
+}
+
 tasks.register('tagVersion') {
 	group = "versioning"
 	description = "Tag and push the current version in git"
+	// Project.exec was removed in Gradle 9; use the ExecOperations service
+	def execOps = objects.newInstance(ExecOps).execOperations
+	def tagName = 'v' + project.version
 	doLast {
-		def tagName = 'v' + project.version
 		println 'Tagging with ' + tagName
 		def existingTag = new ByteArrayOutputStream()
-		exec {
+		execOps.exec {
 			commandLine 'git', 'tag', '-l', tagName
 			standardOutput = existingTag
 		}
 		if (existingTag.toString().trim()) {
 			// Tag exists — verify it points to HEAD
 			def tagSha = new ByteArrayOutputStream()
-			exec {
+			execOps.exec {
 				commandLine 'git', 'rev-list', '-n', '1', tagName
 				standardOutput = tagSha
 			}
 			def headSha = new ByteArrayOutputStream()
-			exec {
+			execOps.exec {
 				commandLine 'git', 'rev-parse', 'HEAD'
 				standardOutput = headSha
 			}
@@ -717,10 +727,10 @@ tasks.register('tagVersion') {
 				throw new GradleException("Tag '${tagName}' already exists but points to ${tagSha.toString().trim()}, not HEAD (${headSha.toString().trim()})")
 			}
 		}
-		exec {
+		execOps.exec {
 			commandLine 'git', 'tag', '-a', tagName, '-m', tagName
 		}
-		exec {
+		execOps.exec {
 			commandLine 'git', 'push', 'origin', tagName
 		}
 	}
