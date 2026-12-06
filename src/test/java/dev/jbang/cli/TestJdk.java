@@ -723,11 +723,11 @@ public class TestJdk extends BaseTest {
 		case bash:
 			return "env PATH=\"" + homeStr + "/bin:$PATH\" JAVA_HOME='" + homeOsStr + "' " + fullCmd;
 		case cmd:
-			return "set \"PATH=" + homeStr + "\\bin;%PATH%\" && set \"JAVA_HOME=" + homeOsStr + "\" && "
+			return "call set \"PATH=" + homeStr + "\\bin;%PATH%\" && set \"JAVA_HOME=" + homeOsStr + "\" && "
 					+ fullCmd;
 		case powershell:
 			return "{ $oldPath, $env:PATH, $oldHome, $env:JAVA_HOME=$env:PATH, \"" + homeStr
-					+ "\\bin;$env:PATH\", $env:JAVA_HOME, '" + homeOsStr + "' ; " + fullCmd
+					+ "\\bin;$env:PATH\", $env:JAVA_HOME, '" + homeOsStr + "' ; & " + fullCmd
 					+ " ; $env:PATH, $env:JAVA_HOME=$oldPath, $oldHome }";
 		}
 		throw new IllegalStateException("Unsupported shell: " + shell);
