@@ -17,6 +17,15 @@ import org.junit.jupiter.api.io.TempDir;
 
 import dev.jbang.source.MainClassScanner.MainScan;
 
+import net.bytebuddy.ByteBuddy;
+import net.bytebuddy.ClassFileVersion;
+import net.bytebuddy.description.modifier.Ownership;
+import net.bytebuddy.description.modifier.SyntheticState;
+import net.bytebuddy.description.modifier.Visibility;
+import net.bytebuddy.dynamic.DynamicType;
+import net.bytebuddy.implementation.FixedValue;
+import net.bytebuddy.implementation.StubMethod;
+
 public class TestMainClassScanner {
 
 	/**
@@ -77,6 +86,28 @@ public class TestMainClassScanner {
 		MainScan scan = MainClassScanner.scan(dirSource(classes));
 
 		assertThat(scan.getMainClasses(), containsInAnyOrder("a.Good"));
+	}
+
+	// kotlinc compiles `suspend fun main()` to a main(Continuation) plus a
+	// synthetic
+	// main(String[]), which is the only JVM entry point (#1672)
+	@Test
+	void findsMainThatOnlyExistsAsSyntheticMethod(@TempDir Path dir) throws Exception {
+		DynamicType.Builder<Object> suspendMain = new ByteBuddy(ClassFileVersion.JAVA_V8).subclass(Object.class)
+			.defineMethod("main", Object.class, Visibility.PUBLIC, Ownership.STATIC)
+			.withParameters(Object.class)
+			.intercept(FixedValue.nullValue());
+		suspendMain.name("a.NoMain").make().saveIn(dir.toFile());
+		suspendMain.name("a.SuspendKt")
+			.defineMethod("main", void.class, Visibility.PUBLIC, Ownership.STATIC, SyntheticState.SYNTHETIC)
+			.withParameters(String[].class)
+			.intercept(StubMethod.INSTANCE)
+			.make()
+			.saveIn(dir.toFile());
+
+		MainScan scan = MainClassScanner.scan(dirSource(dir));
+
+		assertThat(scan.getMainClasses(), containsInAnyOrder("a.SuspendKt"));
 	}
 
 	private static void javac(Path outDir, Path... sources) throws Exception {

@@ -1,8 +1,36 @@
 name: install-tests
 on:
    workflow_dispatch:
+   # Releases are drafted by JReleaser and published by hand; that is the moment
+   # https://sh.jbang.dev and https://ps.jbang.dev start serving the new scripts.
+   release:
+     types: [published]
 
 jobs:
+  served-scripts:
+    # Checks that the install URLs serve the startup scripts of the latest release.
+    # The Cloudflare redirects need to point at the release assets for this to pass.
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+    - name: compare served scripts with release assets
+      run: |
+        status=0
+        check() {
+          served=$(curl -fsSL "https://$1" | sha256sum | cut -d' ' -f1)
+          released=$(curl -fsSL "https://github.com/jbangdev/jbang/releases/download/$TAG/$2" | sha256sum | cut -d' ' -f1)
+          echo "$1: served=$served release($TAG/$2)=$released"
+          if [ "$served" != "$released" ]; then
+            echo "::error::https://$1 does not serve $2 from release $TAG"
+            status=1
+          fi
+        }
+        check sh.jbang.dev jbang
+        check ps.jbang.dev jbang.ps1
+        exit $status
+
   macos:
     runs-on: macos-latest
     steps:
@@ -34,3 +62,21 @@ jobs:
       run: |
         jbang init -t cli testcli.java
         jbang --java 17 testcli.java
+
+  windows:
+    runs-on: windows-latest
+    steps:
+    - name: install jbang
+      # Windows PowerShell 5.1, the shell the documented command targets
+      shell: powershell
+      run: |
+        iex "& { $(iwr -useb https://ps.jbang.dev) } app setup"
+        if (-not (Test-Path "$env:USERPROFILE\.jbang\bin\jbang.cmd")) {
+          Write-Error "jbang.cmd not found after install!"
+          exit 1
+        }
+    - name: run jbang
+      shell: cmd
+      run: |
+        call "%USERPROFILE%\.jbang\bin\jbang.cmd" init -t cli testcli.java || exit /b 1
+        call "%USERPROFILE%\.jbang\bin\jbang.cmd" testcli.java || exit /b 1
