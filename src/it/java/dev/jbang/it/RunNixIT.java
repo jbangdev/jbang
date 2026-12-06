@@ -46,7 +46,9 @@ public class RunNixIT extends BaseIT {
 
 	private static final String PID_SCRIPT = "class pidcheck {\n"
 			+ "    public static void main(String... args) {\n"
-			+ "        System.out.println(\"java=\" + ProcessHandle.current().pid());\n"
+			// RuntimeMXBean name is "<pid>@<host>"; ProcessHandle needs Java 9+ and the IT
+			// matrix runs Java 8
+			+ "        System.out.println(\"java=\" + java.lang.management.ManagementFactory.getRuntimeMXBean().getName().split(\"@\")[0]);\n"
 			+ "        System.exit(3);\n"
 			+ "    }\n"
 			+ "}\n";
