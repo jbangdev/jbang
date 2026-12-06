@@ -21,6 +21,14 @@
       allowedVersions: '<2.0.0',
     },
     {
+      description: 'Skip the byte-buddy -jdk5 builds; use the regular releases',
+      matchPackageNames: [
+        'net.bytebuddy:byte-buddy',
+        'net.bytebuddy:byte-buddy-agent',
+      ],
+      allowedVersions: '!/-jdk5$/',
+    },
+    {
       description: 'Wiremock >3 requires Java 11',
       matchPackageNames: [
         'com.github.tomakehurst:wiremock',
