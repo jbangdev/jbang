@@ -3,6 +3,8 @@ on:
   pull_request:
     branches:
       - main
+  # Lets the merge queue run CI on main + the queued PR(s).
+  merge_group:
   workflow_dispatch:
     inputs: &inputs
       debug_enabled:
