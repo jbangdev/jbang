@@ -49,12 +49,11 @@ application {
 {/if}
 }
 
-// Encode output in the charset Gradle decodes it with (sun.* covers Java 18). Needed when the app runs on Java 18+
-// and Gradle's charset differs from the platform's (e.g. Windows); otherwise a no-op. Assigned: jvmArgs(...) drops app defaults.
+// Encode output in the charset Gradle decodes it with. Needed when the app runs on Java 19+ and Gradle's
+// charset differs from the platform's (e.g. Windows); otherwise a no-op. Assigned: jvmArgs(...) drops app defaults.
 tasks.named('run') {
 	def enc = java.nio.charset.Charset.defaultCharset().name()
-	jvmArgs = application.applicationDefaultJvmArgs + ['-Dstdout.encoding=' + enc, '-Dstderr.encoding=' + enc,
-		'-Dsun.stdout.encoding=' + enc, '-Dsun.stderr.encoding=' + enc]
+	jvmArgs = application.applicationDefaultJvmArgs + ['-Dstdout.encoding=' + enc, '-Dstderr.encoding=' + enc]
 }
 
 {#if language eq 'java'}
