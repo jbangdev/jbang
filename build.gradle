@@ -20,8 +20,8 @@ plugins {
 	id 'jacoco'
 	id 'maven-publish'
 	id 'eu.maveniverse.gradle.plugins.nisse-gradle-plugin' version '0.9.2'
-	id 'io.qameta.allure-report' version '4.1.0'
-	id "io.qameta.allure-adapter-base" version "4.1.0"
+	id 'io.qameta.allure-report' version '4.3.1'
+	id "io.qameta.allure-adapter-base" version "4.3.1"
 }
 
 def allureVersion = '2.29.1'
