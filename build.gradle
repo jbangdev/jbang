@@ -199,7 +199,7 @@ dependencies {
 	testImplementation "org.assertj:assertj-core:${assertjVersion}"
 	testImplementation "org.hamcrest:hamcrest:3.0"
 	// generates class files for tests (e.g. synthetic methods javac cannot emit)
-	testImplementation "net.bytebuddy:byte-buddy:1.18.3"
+	testImplementation "net.bytebuddy:byte-buddy:1.18.17"
 	testImplementation "org.wiremock:wiremock:${wiremockVersion}"
 	testImplementation platform("io.qameta.allure:allure-bom:$allureVersion")
 	testImplementation "io.qameta.allure:allure-junit5"
