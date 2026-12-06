@@ -1,12 +1,9 @@
 package dev.jbang.source.update;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-
-import dev.jbang.util.Util;
 
 class JavaFileUpdateStrategy implements FileUpdateStrategy {
 
@@ -19,14 +16,15 @@ class JavaFileUpdateStrategy implements FileUpdateStrategy {
 	@Override
 	public void updateFile(Path file, List<String> newDeps)
 			throws IOException {
-		String content = Util.readFileContent(file);
+		String content = FileUpdateStrategy.read(file);
 		List<String> lines = new ArrayList<>();
 		boolean depsAdded = false;
 		int lastDepsIndex = -1;
 
 		// Find the last existing DEPS line
-		for (int i = 0; i < content.split("\n").length; i++) {
-			String line = content.split("\n")[i];
+		String[] contentLines = content.split("\n", -1);
+		for (int i = 0; i < contentLines.length; i++) {
+			String line = contentLines[i];
 			lines.add(line);
 
 			if (line.trim().startsWith("//DEPS ")) {
@@ -62,7 +60,7 @@ class JavaFileUpdateStrategy implements FileUpdateStrategy {
 
 		if (depsAdded) {
 			String newContent = String.join("\n", lines);
-			Files.write(file, newContent.getBytes());
+			FileUpdateStrategy.write(file, newContent);
 		}
 	}
 }
