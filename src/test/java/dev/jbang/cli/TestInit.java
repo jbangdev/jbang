@@ -78,7 +78,34 @@ public class TestInit extends BaseTest {
 		int result = JBang.execute("init", "--verbose", "--template=cli", s);
 		assertThat(result, is(0));
 		assertThat(new File(s).exists(), is(true));
-		MatcherAssert.assertThat(Util.readString(x), Matchers.containsString("picocli"));
+		String content = Util.readString(x);
+		MatcherAssert.assertThat(content, Matchers.containsString("//DEPS org.aesh:aesh:"));
+		MatcherAssert.assertThat(content, Matchers.not(Matchers.containsString("picocli")));
+	}
+
+	@Test
+	void testCliCompactSourceFile(@TempDir Path outputDir) throws IOException {
+		Path x = outputDir.resolve("edit.java");
+		int result = JBang.execute("init", "--java", "25", "--template=cli", x.toString());
+		assertThat(result, is(0));
+		String content = Util.readString(x);
+		MatcherAssert.assertThat(content, Matchers.containsString("//JAVA 25"));
+		MatcherAssert.assertThat(content, Matchers.containsString("class edit implements Command"));
+		MatcherAssert.assertThat(content, Matchers.not(Matchers.containsString("public class")));
+		MatcherAssert.assertThat(content, Matchers.containsString("    void main(String... args)"));
+		MatcherAssert.assertThat(content, Matchers.containsString(".command(this)"));
+	}
+
+	@Test
+	void testCliClassicSourceFile(@TempDir Path outputDir) throws IOException {
+		Path x = outputDir.resolve("edit.java");
+		int result = JBang.execute("init", "--java", "17", "--template=cli", x.toString());
+		assertThat(result, is(0));
+		String content = Util.readString(x);
+		MatcherAssert.assertThat(content, Matchers.containsString("//JAVA 17"));
+		MatcherAssert.assertThat(content, Matchers.containsString("public class edit implements Command"));
+		MatcherAssert.assertThat(content, Matchers.containsString("public static void main(String... args)"));
+		MatcherAssert.assertThat(content, Matchers.containsString(".command(edit.class)"));
 	}
 
 	@Test
