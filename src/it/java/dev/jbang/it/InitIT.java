@@ -65,8 +65,8 @@ public class InitIT extends BaseIT {
 		String contents = new String(Files.readAllBytes(testFile));
 
 		assertThat(contents).satisfiesAnyOf(
-				item -> item.contains("class test"), // using java < 25
-				item -> item.contains("IO.println(") // using java >= 25 especially nativeimage
+				item -> assertThat(item).contains("class test"), // using java < 25
+				item -> assertThat(item).contains("IO.println(") // using java >= 25 especially nativeimage
 		);
 
 		// TODO: this is to avoid the file being cached.
