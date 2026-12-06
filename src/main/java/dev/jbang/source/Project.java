@@ -307,6 +307,13 @@ public class Project {
 	public Jdk.InstalledJdk projectJdk() {
 		if (projectJdk == null) {
 			projectJdk = projectJdkManager().getOrInstallJdk(getJavaVersion());
+			if (getJavaVersion() == null && mainSource != null) {
+				// Nothing was requested, so the source may pick a JDK its compiler runs on
+				String preferred = mainSource.preferredJavaVersion(projectJdk.majorVersion());
+				if (preferred != null) {
+					projectJdk = projectJdkManager().getOrInstallJdk(preferred);
+				}
+			}
 		}
 		return projectJdk;
 	}

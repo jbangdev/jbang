@@ -624,4 +624,20 @@ jobs:
           *Note: Visit the artifact.ci link first, then the direct link will work*
           EOF
 
-
+  # Single check to mark as required in branch protection / merge queue,
+  # so the required check doesn't depend on matrix job names.
+  # Fails if any job it depends on failed or was cancelled; skipped jobs
+  # (e.g. skip_tests) and experimental jobs (continue-on-error) don't fail it.
+  ci-ok:
+    if: always()
+    needs: [format-check, build-shared, build-test-native-image, unit-test-jvm, integration-test-jvm, smoke-test, jreleaser-dry-run]
+    runs-on: ubuntu-latest
+    steps:
+      - name: check required jobs
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "One or more required jobs failed or were cancelled:"
+          echo "$NEEDS" | jq -r 'to_entries[] | "  \(.key): \(.value.result)"'
+          exit 1
