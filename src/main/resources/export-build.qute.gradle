@@ -49,6 +49,13 @@ application {
 {/if}
 }
 
+// `gradle run` pipes the program's output through Gradle, so on Java 19+ the JVM can't
+// detect the console encoding and falls back to the platform default (e.g. Cp1252 on Windows).
+// Only applied to the run task so the distribution start scripts keep console detection.
+tasks.named('run') {
+	jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
+}
+
 {#if language eq 'java'}
 compileJava {
 {#if enablePreview eq 'true'}
