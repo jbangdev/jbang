@@ -16,6 +16,7 @@ class JavaFileUpdateStrategy implements FileUpdateStrategy {
 	@Override
 	public void updateFile(Path file, List<String> newDeps)
 			throws IOException {
+		FileUpdateStrategy.requireAscii(newDeps);
 		String content = FileUpdateStrategy.read(file);
 		List<String> lines = new ArrayList<>();
 		boolean depsAdded = false;
