@@ -358,8 +358,13 @@ def commonSpec = project.copySpec {
 	from(layout.buildDirectory.dir('tmp')) {
 		include 'version.txt'
 	}
+	// Gradle 9 archives default to 0644 for files, so set the exec bit explicitly
 	from('src/main/scripts') {
 		include 'jbang'
+		into 'bin'
+		filePermissions { unix('rwxr-xr-x') }
+	}
+	from('src/main/scripts') {
 		include 'jbang.cmd'
 		include 'jbang.ps1'
 		into 'bin'
@@ -372,6 +377,7 @@ def commonSpec = project.copySpec {
 		include nativeExecName
 		rename nativeExecName, platformNativeExecName
 		into 'bin'
+		filePermissions { unix('rwxr-xr-x') }
 	}
 }
 
