@@ -231,10 +231,13 @@ tasks.withType(Test).configureEach {
 	maxParallelForks = Runtime.runtime.availableProcessors().intdiv(2) ?: 1
 }
 
-// to enable reproducible builds
+// Reproducible archives are the default in Gradle 9; stamp entries with the commit time instead of 1980-02-01.
+// (The shadow jar ignores this and keeps 1980-02-01.)
+def commitTimeMillis = providers.exec {
+	commandLine 'git', 'log', '-1', '--format=%ct'
+}.standardOutput.asText.map { it.trim().toLong() * 1000 }
 tasks.withType(AbstractArchiveTask).configureEach {
-	preserveFileTimestamps = false
-	reproducibleFileOrder = true
+	reproducibleFileTimestamp = commitTimeMillis
 }
 
 sonarqube {
