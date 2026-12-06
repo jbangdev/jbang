@@ -1,34 +1,47 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
-{#if requestedJavaVersionr}
+{#if requestedJavaVersion}
 //JAVA {requestedJavaVersion}
+{#else if compactSourceFiles}
+//JAVA 25+
 {/if}
-//DEPS info.picocli:picocli:4.6.3
+//DEPS org.aesh:aesh:3.19
 {#for dep in dependencies.orEmpty}
 //DEPS {dep}
 {/for}
 {#if dependencies.isEmpty()}// //DEPS <dependency1> <dependency2>{/if}
 
-import picocli.CommandLine;
-import picocli.CommandLine.Command;
-import picocli.CommandLine.Parameters;
+import org.aesh.AeshRuntimeRunner;
+import org.aesh.command.Command;
+import org.aesh.command.CommandDefinition;
+import org.aesh.command.CommandResult;
+import org.aesh.command.invocation.CommandInvocation;
+import org.aesh.command.option.Argument;
 
-import java.util.concurrent.Callable;
-
-@Command(name = "{baseName}", mixinStandardHelpOptions = true, version = "{baseName} 0.1",
+@CommandDefinition(name = "{baseName}", version = "{baseName} 0.1", generateHelp = true,
         description = "{baseName} made with jbang")
-class {baseName} implements Callable<Integer> {
+{#if compactSourceFiles}
+class {baseName} implements Command {
 
-    @Parameters(index = "0", description = "The greeting to print", defaultValue = "World!")
+    @Argument(description = "The greeting to print", defaultValue = "World!")
+    private String greeting;
+
+    void main(String... args) {
+        AeshRuntimeRunner.builder().command(this).args(args).execute();
+    }
+{#else}
+public class {baseName} implements Command {
+
+    @Argument(description = "The greeting to print", defaultValue = "World!")
     private String greeting;
 
     public static void main(String... args) {
-        int exitCode = new CommandLine(new {baseName}()).execute(args);
-        System.exit(exitCode);
+        AeshRuntimeRunner.builder().command({baseName}.class).args(args).execute();
     }
+{/if}
 
     @Override
-    public Integer call() throws Exception { // your business logic goes here...
-        System.out.println("Hello " + greeting);
-        return 0;
+    public CommandResult execute(CommandInvocation invocation) { // your business logic goes here...
+        invocation.println("Hello " + greeting);
+        return CommandResult.SUCCESS;
     }
 }

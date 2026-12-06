@@ -152,7 +152,7 @@ JBang includes templates to get you started quickly:
 # List available templates
 jbang template list
 
-# Create a CLI app with picocli
+# Create a CLI app with aesh
 jbang init --template=cli myapp.java
 
 # Create a web server

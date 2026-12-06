@@ -61,7 +61,7 @@ A CLI app with a dependency pulled from Maven Central:
 [source, java]
 ----
 ///usr/bin/env jbang "$0" "$@" ; exit $?
-//DEPS org.aesh:aesh:3.18.1
+//DEPS org.aesh:aesh:3.19
 //JAVA 25+
 
 import org.aesh.AeshRuntimeRunner;
@@ -72,13 +72,13 @@ import org.aesh.command.invocation.CommandInvocation;
 import org.aesh.command.option.Argument;
 
 @CommandDefinition(name = "hello", description = "Say hello")
-public class hello implements Command {
+class hello implements Command {
 
     @Argument(description = "The greeting to print", required = true)
     private String greeting;
 
-    public static void main(String[] args) {
-        AeshRuntimeRunner.builder().command(hello.class).args(args).execute();
+    void main(String[] args) {
+        AeshRuntimeRunner.builder().command(this).args(args).execute();
     }
 
     @Override
