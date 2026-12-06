@@ -1251,6 +1251,24 @@ public class TestRun extends BaseTest {
 	}
 
 	@Test
+	void testCDSCreatesArchiveFolderForJar() throws IOException {
+		assumeTrue(JavaUtil.getCurrentMajorJavaVersion() >= 13);
+		String jar = examplesTestFolder.resolve("hellojar.jar").toAbsolutePath().toString();
+
+		Run run = JBang.parseCommand("run", "--cds", jar);
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		pb.mainClass("fakemain");
+		Project prj = pb.build(jar);
+		Path jsaDir = BuildContext.forProject(prj).getJsaFile().getParent();
+		assertThat(Files.exists(jsaDir), is(false));
+
+		String commandLine = run.updateGeneratorForRun(CmdGenerator.builder(prj)).build().generate();
+
+		assertThat(commandLine, containsString("-XX:ArchiveClassesAtExit="));
+		assertThat(Files.isDirectory(jsaDir), is(true));
+	}
+
+	@Test
 	void testNoCDSPresent() {
 		String arg = examplesTestFolder.resolve("helloworld.java").toAbsolutePath().toString();
 		Run run = JBang.parseCommand("run", "--no-cds", arg);
