@@ -16,6 +16,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.hamcrest.MatcherAssert;
@@ -69,6 +70,23 @@ public class TestInit extends BaseTest {
 				() -> new Init().renderQuteTemplate(Paths.get(filename),
 						ResourceRef.forResource("classpath:/init-hello.java.qute"), Collections.emptyMap()));
 		assertThat(ex.getMessage(), Matchers.containsString("is not a valid class name in java."));
+	}
+
+	// see https://github.com/jbangdev/jbang/issues/2351
+	@Test
+	void testInitTemplatesUseExecHeader() throws IOException {
+		List<Path> templates;
+		try (Stream<Path> files = Files.list(Paths.get("src/main/resources"))) {
+			templates = files.filter(f -> f.getFileName().toString().matches("init.*\\.qute"))
+				.collect(Collectors.toList());
+		}
+		assertThat(templates.isEmpty(), is(false));
+		for (Path template : templates) {
+			String firstLine = Util.readString(template).split("\n", 2)[0];
+			if (firstLine.startsWith("///")) {
+				assertEquals(template.toString(), "///usr/bin/env true; exec jbang \"$0\" \"$@\"", firstLine);
+			}
+		}
 	}
 
 	@Test

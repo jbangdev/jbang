@@ -26,7 +26,7 @@ All directives follow these rules:
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //DEPS com.example:library:1.0.0
 //JAVA 17+
 //PREVIEW
@@ -423,7 +423,7 @@ Specifies Kotlin compiler version.
 **Example**:
 [source,kotlin]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //KOTLIN 2.0.21
 //DEPS org.jetbrains.kotlin:kotlin-stdlib:2.0.21
 
@@ -441,7 +441,7 @@ Specifies Groovy compiler version.
 **Example**:
 [source,groovy]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //GROOVY 3.0.19
 //DEPS org.codehaus.groovy:groovy:3.0.19
 
@@ -588,7 +588,7 @@ The `--docs` CLI argument can accept a list of comma separated references to ove
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //DESCRIPTION Production microservice with monitoring and metrics
 //JAVA 17+
 //DEPS io.quarkus:quarkus-bom:3.2.0@pom
@@ -606,7 +606,7 @@ The `--docs` CLI argument can accept a list of comma separated references to ove
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //JAVA 21+
 //CDS
 //RUNTIME_OPTIONS -XX:+TieredCompilation -XX:TieredStopAtLevel=1
@@ -620,7 +620,7 @@ The `--docs` CLI argument can accept a list of comma separated references to ove
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //SOURCES kotlin/Utils.kt groovy/Scripts.groovy
 //DEPS org.jetbrains.kotlin:kotlin-stdlib:2.0.21
 //DEPS org.codehaus.groovy:groovy:3.0.19
@@ -636,7 +636,7 @@ The `--docs` CLI argument can accept a list of comma separated references to ove
 Recommended order for readability:
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //DESCRIPTION Your script description
 //JAVA 17+
 //PREVIEW

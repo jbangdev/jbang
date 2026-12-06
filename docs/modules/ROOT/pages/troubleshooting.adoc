@@ -111,7 +111,8 @@ ls -la script.java
 
 # Check shebang line (should be exact)
 head -1 script.java
-# Should be: ///usr/bin/env jbang "$0" "$@" ; exit $?
+# Should be: ///usr/bin/env true; exec jbang "$0" "$@"
+# (or the older: ///usr/bin/env jbang "$0" "$@" ; exit $?)
 
 # Make executable
 chmod +x script.java
@@ -128,7 +129,7 @@ jbang --verbose script.java
 **Problem**: Shebang line not working
 
 **Solutions**:
-1. **Use correct shebang**: `///usr/bin/env jbang "$0" "$@" ; exit $?`
+1. **Use correct shebang**: `///usr/bin/env true; exec jbang "$0" "$@"` (the older `///usr/bin/env jbang "$0" "$@" ; exit $?` also works, see xref:first-script.adoc#shebang[Understanding the Shebang])
 2. **Check shell compatibility**: Fish shell requires `jbang` command directly
 3. **File permissions**: `chmod +x script.java`
 4. **Line endings**: Convert Windows CRLF to Unix LF
@@ -446,7 +447,7 @@ When reporting issues, include:
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //DEPS com.example:problematic-lib:1.0.0
 
 // Minimal code that reproduces the issue
