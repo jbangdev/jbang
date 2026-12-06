@@ -190,7 +190,12 @@ dependencies {
 	testImplementation platform("org.junit:junit-bom:${junitBomVersion}")
 	testImplementation "org.junit.jupiter:junit-jupiter"
 	testImplementation "org.junit.platform:junit-platform-launcher"
-	testImplementation "com.github.stefanbirkner:system-rules:1.17.2"
+	// system-rules depends on junit:junit-dep:[4.9,); a version range makes Gradle query
+	// Maven Central every 24h even with a warm cache, so pin what it resolved to
+	testImplementation("com.github.stefanbirkner:system-rules:1.17.2") {
+		exclude group: 'junit', module: 'junit-dep'
+	}
+	testImplementation "junit:junit:4.11"
 	testImplementation "org.assertj:assertj-core:${assertjVersion}"
 	testImplementation "org.hamcrest:hamcrest:3.0"
 	testImplementation "org.wiremock:wiremock:${wiremockVersion}"

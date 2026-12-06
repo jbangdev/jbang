@@ -45,6 +45,26 @@ runs:
           </mirrors>
         </settings>
         EOF
+        # Gradle does not read settings.xml; an init script sends mavenCentral() to the
+        # same mirror (https://docs.gradle.org/current/userguide/init_scripts.html)
+        mkdir -p ~/.gradle/init.d
+        cat > ~/.gradle/init.d/ci-maven-central-mirror.init.gradle <<'EOF'
+        def mirror = System.getenv('JBANG_CI_MAVEN_CENTRAL_MIRROR')
+        if (mirror) {
+          def redirect = { RepositoryHandler repos ->
+            repos.withType(MavenArtifactRepository).configureEach { repo ->
+              if (repo.url.toString().startsWith('https://repo.maven.apache.org/maven2')) {
+                repo.url = mirror
+              }
+            }
+          }
+          beforeSettings { settings -> redirect(settings.pluginManagement.repositories) }
+          allprojects {
+            redirect(repositories)
+            buildscript { redirect(repositories) }
+          }
+        }
+        EOF
     # Caches the Gradle User Home; see "Caching" in .github/workflows/step-ci-build.yml.
     # Defaults we rely on: cache-read-only (only the default branch writes, PRs restore)
     # and cache-cleanup: on-success (stale files are removed before saving).
