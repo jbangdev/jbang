@@ -244,6 +244,21 @@ public class TestExport extends BaseTest {
 	}
 
 	@Test
+	void testExportGradleProjectWrapperInOutputDir() throws Exception {
+		String src = examplesTestFolder.resolve("helloworld.java").toString();
+		Path outDir = jbangTempDir.resolve("exports/gradleproject");
+		CaptureResult<Integer> result = checkedRun("export", "gradle", "-O", outDir.toString(), src);
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(outDir.resolve("gradlew").toFile(), anExistingFile());
+		assertThat(outDir.resolve("gradlew.bat").toFile(), anExistingFile());
+		assertThat(outDir.resolve("gradle/wrapper/gradle-wrapper.properties").toFile(), anExistingFile());
+		assertThat(outDir.resolve("gradle/wrapper/gradle-wrapper.jar").toFile(), anExistingFile());
+		if (!Util.isWindows()) {
+			assertThat(Files.isExecutable(outDir.resolve("gradlew")), is(true));
+		}
+	}
+
+	@Test
 	@Disabled("Causes overly large file to be downloaded during testing")
 	void testExportGradleProjectFromGroovy() throws Exception {
 		String src = examplesTestFolder.resolve("classpath_log.groovy").toString();
@@ -448,6 +463,20 @@ public class TestExport extends BaseTest {
 		assertThat(pom, not(containsString("<dependencyManagement>")));
 		assertThat(pom, not(containsString("<repositories>")));
 		assertThat(pom, not(containsString("<release>")));
+	}
+
+	@Test
+	void testExportMavenProjectWrapperInOutputDir() throws Exception {
+		String src = examplesTestFolder.resolve("helloworld.java").toString();
+		Path outDir = jbangTempDir.resolve("exports/mavenproject");
+		CaptureResult<Integer> result = checkedRun("export", "maven", "-O", outDir.toString(), src);
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(outDir.resolve("mvnw").toFile(), anExistingFile());
+		assertThat(outDir.resolve("mvnw.cmd").toFile(), anExistingFile());
+		assertThat(outDir.resolve(".mvn/wrapper/maven-wrapper.properties").toFile(), anExistingFile());
+		if (!Util.isWindows()) {
+			assertThat(Files.isExecutable(outDir.resolve("mvnw")), is(true));
+		}
 	}
 
 	@Test
