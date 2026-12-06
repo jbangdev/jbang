@@ -38,7 +38,7 @@ public abstract class Source {
 
 	public enum Type {
 		java("java", "java"), jshell("jsh", "java"),
-		kotlin("kt", "kotlin"), groovy("groovy", "groovy"),
+		kotlin("kt", "kotlin"), kotlinscript("kts", "kotlin"), groovy("groovy", "groovy"),
 		markdown("md", "java");
 
 		public final String extension;
@@ -177,6 +177,8 @@ public abstract class Source {
 		String ext = resourceRef.getExtension();
 		if (ext.equals("kt")) {
 			return new KotlinSource(resourceRef, replaceProperties);
+		} else if (ext.equals("kts")) {
+			return new KotlinScriptSource(resourceRef, replaceProperties);
 		} else if (ext.equals("groovy")) {
 			return new GroovySource(resourceRef, replaceProperties);
 		} else if (ext.equals("jsh")) {

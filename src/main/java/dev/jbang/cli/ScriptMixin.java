@@ -20,7 +20,7 @@ public class ScriptMixin {
 	@OptionList(name = "files", valueSeparator = ',', helpGroup = "Source options", description = "Add additional files.")
 	List<String> resources;
 
-	@Option(shortName = 'T', name = "source-type", helpGroup = "Source options", description = "Force input to be interpreted as the given type. One of: java, jshell, kotlin, groovy, markdown.")
+	@Option(shortName = 'T', name = "source-type", helpGroup = "Source options", description = "Force input to be interpreted as the given type. One of: java, jshell, kotlin, kotlinscript, groovy, markdown.")
 	Source.Type forceType;
 
 	@Option(name = "jsh", hasValue = false, helpGroup = "Source options", description = "Force input to be interpreted with jsh/jshell. Deprecated: use '--source-type jshell'")

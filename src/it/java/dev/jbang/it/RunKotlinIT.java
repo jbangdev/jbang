@@ -17,4 +17,17 @@ public class RunKotlinIT extends BaseIT {
 		assertThat(shell("jbang runkotlin.kt")).outContains("SUCCESS!").exitedWith(0);
 	}
 
+	// Kotlin scripts are not compiled by jbang but handed to Kotlin's script
+	// runner; dash arguments must reach the script
+	@Test
+	public void shouldRunKotlinScript() {
+		assertThat(shell("jbang kotlinscript.kts a -x")).outContains("KTS [\"a\",\"-x\"]").exitedWith(0);
+	}
+
+	@Test
+	public void shouldRunMainKotlinScript() {
+		assertThat(shell("jbang kotlinscript.main.kts a -x")).outContains("MAIN.KTS [\"a\",\"-x\"]")
+			.exitedWith(0);
+	}
+
 }
