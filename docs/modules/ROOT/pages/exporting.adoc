@@ -116,6 +116,7 @@ dependencies {
 The `run` task also sets `stdout.encoding` and `stderr.encoding` to the charset Gradle uses to read the program's output.
 `gradle run` pipes the program's output through Gradle, so a program on Java 19 or later can't see the console and writes in the platform default, for example `Cp1252` on Windows. When Gradle reads the output with a different charset, typically UTF-8 because Gradle itself runs on Java 18 or later, non-ASCII characters come out garbled. Programs on Java 17 and earlier aren't affected: they write in `file.encoding`, which Gradle already sets to its own charset. Everywhere else the setting changes nothing.
 Programs on Java 18 have the same problem but ignore `stdout.encoding`, which was added in Java 19, so this setting doesn't fix them.
+Characters that Gradle's own charset can't represent, for example CJK characters or emoji when Gradle runs on Java 17 on Windows, still show up as `?`.
 The flags only apply to `gradle run`. The start scripts created by `installDist` and `distZip` don't get them, so the installed application still picks up the console's encoding.
 
 === To a Maven project
