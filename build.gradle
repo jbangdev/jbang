@@ -154,7 +154,7 @@ dependencies {
 	implementation "dev.jbang:devkitman:${devkitmanVersion}"
 	constraints {
 		// Devkitman still depends on HttpClient 5.6; upgrade its cache parent for the client/core security fixes.
-		runtimeOnly 'org.apache.httpcomponents.client5:httpclient5-cache:5.6.4'
+		runtimeOnly 'org.apache.httpcomponents.client5:httpclient5-cache:5.6.5'
 	}
 
 	implementation 'org.jspecify:jspecify:1.0.1'
