@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import dev.jbang.BaseTest;
+import dev.jbang.ExitException;
 import dev.jbang.Settings;
 import dev.jbang.devkitman.Jdk;
 import dev.jbang.util.PropertiesValueResolver;
@@ -364,6 +365,73 @@ class DependencyResolverTest extends BaseTest {
 				equalTo("org.infinispan:infinispan-commons:tests:jar:13.0.5.Final"));
 		assertThat(ai.getFile().toString(),
 				endsWith("infinispan-commons-13.0.5.Final-tests.jar"));
+	}
+
+	@Test
+	void testUrlWithEquals() {
+		MavenRepo repo = toMavenRepo("https://example.com?token=x");
+
+		assertEquals("https://example.com?token=x", repo.getUrl());
+	}
+
+	@Test
+	void testRegularUrl() {
+		MavenRepo repo = toMavenRepo("https://example.com");
+		assertEquals("https://example.com", repo.getUrl());
+	}
+
+	@Test
+	void testNamedRepo() {
+		MavenRepo repo = toMavenRepo("acme=https://example.com");
+
+		assertEquals("acme", repo.getId());
+		assertEquals("https://example.com", repo.getUrl());
+	}
+
+	@Test
+	void testNamedRepoWithEquals() {
+		MavenRepo repo = toMavenRepo("acme=https://example.com?token=x&key=y");
+
+		assertEquals("acme", repo.getId());
+		assertEquals("https://example.com?token=x&key=y", repo.getUrl());
+	}
+
+	@Test
+	void testHttpUrlWithEquals() {
+		MavenRepo repo = toMavenRepo("http://example.com?token=x");
+
+		assertEquals("http://example.com?token=x", repo.getUrl());
+	}
+
+	@Test
+	void testFileUrlWithEquals() {
+		MavenRepo repo = toMavenRepo("file:///tmp/repo?token=x");
+
+		assertEquals("file:///tmp/repo?token=x", repo.getUrl());
+	}
+
+	@Test
+	void testRepoAlias() {
+		MavenRepo repo = toMavenRepo("central");
+
+		assertEquals("central", repo.getId());
+		assertEquals("https://repo.maven.apache.org/maven2/", repo.getUrl());
+	}
+
+	@Test
+	void testNamedRepoAlias() {
+		MavenRepo repo = toMavenRepo("acme=central");
+
+		assertEquals("acme", repo.getId());
+		assertEquals("https://repo.maven.apache.org/maven2/", repo.getUrl());
+	}
+
+	@Test
+	void testInvalidRepoReference() {
+		assertThrows(ExitException.class, () -> toMavenRepo(""));
+		assertThrows(ExitException.class, () -> toMavenRepo("="));
+		assertThrows(ExitException.class, () -> toMavenRepo("acme="));
+		assertThrows(ExitException.class, () -> toMavenRepo("=https://example.com"));
 	}
 
 }
