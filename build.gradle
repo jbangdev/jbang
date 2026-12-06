@@ -24,8 +24,8 @@ plugins {
 def allureVersion = '2.29.1'
 def aspectJVersion = '1.9.27'
 def assertjVersion = '3.27.7'
-def aeshVersion = '3.19'
-def devkitmanVersion = '0.4.9'
+def aeshVersion = '3.19.3'
+def devkitmanVersion = '0.4.13'
 def junitBomVersion = '5.14.4'
 def testcontainersVersion = '2.0.2'
 def tambouiVersion = '0.4.0'
@@ -163,7 +163,7 @@ dependencies {
 	implementation("org.aesh:aesh:${aeshVersion}") {
 		exclude group: 'org.aesh', module: 'readline'
 	}
-	implementation 'org.aesh:readline-api:3.19'
+	implementation 'org.aesh:readline-api:3.19.2'
 	annotationProcessor "org.aesh:aesh-processor:${aeshVersion}"
 	implementation 'io.quarkus.qute:qute-core:1.13.7.Final'
 	implementation 'org.codehaus.plexus:plexus-java:1.5.2'
@@ -190,7 +190,12 @@ dependencies {
 	testImplementation platform("org.junit:junit-bom:${junitBomVersion}")
 	testImplementation "org.junit.jupiter:junit-jupiter"
 	testImplementation "org.junit.platform:junit-platform-launcher"
-	testImplementation "com.github.stefanbirkner:system-rules:1.17.2"
+	// system-rules depends on junit:junit-dep:[4.9,); a version range makes Gradle query
+	// Maven Central every 24h even with a warm cache, so pin what it resolved to
+	testImplementation("com.github.stefanbirkner:system-rules:1.17.2") {
+		exclude group: 'junit', module: 'junit-dep'
+	}
+	testImplementation "junit:junit:4.11"
 	testImplementation "org.assertj:assertj-core:${assertjVersion}"
 	testImplementation "org.hamcrest:hamcrest:3.0"
 	testImplementation "org.wiremock:wiremock:${wiremockVersion}"

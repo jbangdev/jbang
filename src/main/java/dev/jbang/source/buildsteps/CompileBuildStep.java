@@ -101,10 +101,26 @@ public abstract class CompileBuildStep implements Builder<Project> {
 	protected abstract List<String> getCompileCommandOptions() throws IOException;
 
 	protected void runCompiler(List<String> optionList) throws IOException {
-		runCompiler(CommandBuffer.of(optionList)
+		ProcessBuilder processBuilder = CommandBuffer.of(optionList)
 			.applyWindowsMaxProcessLimit()
 			.asProcessBuilder()
-			.inheritIO());
+			.inheritIO();
+		if (compilerUsesJavaHome()) {
+			// point it at the JDK selected for the project (--java, //JAVA) instead of
+			// whatever the environment has
+			processBuilder.environment().put("JAVA_HOME", ctx.getProject().projectJdk().home().toString());
+		}
+		runCompiler(processBuilder);
+	}
+
+	/**
+	 * Whether the compiler is started through a launcher script that takes its Java
+	 * from the <code>JAVA_HOME</code> environment variable, like kotlinc and
+	 * groovyc do. For those the variable is set to the project's JDK. It is left
+	 * alone for javac, which is started from the project's JDK directly.
+	 */
+	protected boolean compilerUsesJavaHome() {
+		return false;
 	}
 
 	protected void runCompiler(ProcessBuilder processBuilder) throws IOException {

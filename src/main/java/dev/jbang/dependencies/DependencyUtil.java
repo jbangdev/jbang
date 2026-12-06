@@ -210,7 +210,14 @@ public class DependencyUtil {
 	}
 
 	public static MavenRepo toMavenRepo(String repoReference) {
-		String[] split = repoReference.split("=");
+		String[] split = { repoReference };
+		int equalsIndex = repoReference.indexOf("=");
+		int protocolIndex = repoReference.indexOf("://");
+
+		if (equalsIndex != -1 && (protocolIndex == -1 || equalsIndex < protocolIndex)) {
+			split = repoReference.split("=", 2);
+		}
+
 		String reporef = null;
 		String repoid = null;
 
@@ -220,8 +227,10 @@ public class DependencyUtil {
 		} else if (split.length == 2) {
 			repoid = split[0];
 			reporef = split[1];
-		} else {
-			throw new IllegalStateException("Invalid Maven repository reference: " + repoReference);
+		}
+		if (repoid.isEmpty() || reporef.isEmpty()) {
+			throw ExitException.invalidInput(
+					"Invalid Maven repository reference: " + repoReference);
 		}
 
 		return new MavenRepo(repoid, toRepoUrl(reporef));
