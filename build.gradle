@@ -609,11 +609,6 @@ tasks.named('compileIntegrationTestJava') {
 	options.compilerArgs.addAll(['--release', '11']) // wiremock requires java 11
 }
 
-tasks.register('karateExecute', JavaExec) {
-	classpath = sourceSets.test.runtimeClasspath
-	mainClass = System.properties.getProperty('mainClass')
-}
-
 tasks.register('copyResources', Copy) {
 	from "${projectDir}/src/main/resources"
 	into layout.buildDirectory.dir("classes/java/main")
