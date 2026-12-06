@@ -86,7 +86,7 @@ function Invoke-Download {
     while ($true) {
         $attempt++
         try {
-            Invoke-WebRequest "$url" -OutFile "$outFile"
+            Invoke-WebRequest -UseBasicParsing "$url" -OutFile "$outFile"
             return $true
         } catch {
             if ($attempt -gt $downloadRetry) {
