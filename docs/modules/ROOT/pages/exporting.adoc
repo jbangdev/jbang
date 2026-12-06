@@ -113,8 +113,8 @@ dependencies {
 }
 ----
 
-The `run` task also sets `stdout.encoding` and `stderr.encoding` to the charset Gradle uses to read the program's output.
-`gradle run` pipes the program's output through Gradle, so on Java 19 and later the program can't see the console's encoding and uses the platform default, for example `Cp1252` on Windows. If Gradle itself runs on Java 18 or later, it reads that output as UTF-8, and non-ASCII characters come out garbled. Everywhere else the two charsets already match and the setting changes nothing.
+The `run` task also sets `stdout.encoding` and `stderr.encoding` (plus `sun.stdout.encoding` and `sun.stderr.encoding` for Java 18) to the charset Gradle uses to read the program's output.
+`gradle run` pipes the program's output through Gradle, so a program on Java 18 or later can't see the console and writes in the platform default, for example `Cp1252` on Windows. When Gradle reads the output with a different charset, typically UTF-8 because Gradle itself runs on Java 18 or later, non-ASCII characters come out garbled. Programs on Java 17 and earlier aren't affected: they write in `file.encoding`, which Gradle already sets to its own charset. Everywhere else the setting changes nothing.
 The flags only apply to `gradle run`. The start scripts created by `installDist` and `distZip` don't get them, so the installed application still picks up the console's encoding.
 
 === To a Maven project
