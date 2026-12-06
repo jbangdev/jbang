@@ -169,23 +169,29 @@ You can add dependencies directly in your script:
 [source,java]
 ----
 ///usr/bin/env jbang "$0" "$@" ; exit $?
-//DEPS info.picocli:picocli:4.6.3
+//DEPS org.aesh:aesh:3.19
+//JAVA 25+
 
-import picocli.CommandLine;
-import picocli.CommandLine.Command;
-import picocli.CommandLine.Parameters;
+import org.aesh.AeshRuntimeRunner;
+import org.aesh.command.Command;
+import org.aesh.command.CommandDefinition;
+import org.aesh.command.CommandResult;
+import org.aesh.command.invocation.CommandInvocation;
+import org.aesh.command.option.Argument;
 
-@Command(name = "greet", mixinStandardHelpOptions = true)
-class greet implements Runnable {
-    @Parameters(description = "Who to greet")
-    String name = "World";
+@CommandDefinition(name = "greet", description = "Greet someone", generateHelp = true)
+class greet implements Command {
+    @Argument(description = "Who to greet", defaultValue = "World")
+    String name;
 
-    public static void main(String[] args) {
-        new CommandLine(new greet()).execute(args);
+    void main(String[] args) {
+        AeshRuntimeRunner.builder().command(this).args(args).execute();
     }
 
-    public void run() {
-        System.out.println("Hello " + name + "!");
+    @Override
+    public CommandResult execute(CommandInvocation invocation) {
+        invocation.println("Hello " + name + "!");
+        return CommandResult.SUCCESS;
     }
 }
 ----
