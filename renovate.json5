@@ -53,15 +53,5 @@
       ],
       enabled: false,
     },
-    {
-      description: 'Lets not update to Gradle 9 by default yet',
-      matchManagers: [
-        'gradle-wrapper',
-      ],
-      matchUpdateTypes: [
-        'major',
-      ],
-      enabled: false,
-    },
   ],
 }
