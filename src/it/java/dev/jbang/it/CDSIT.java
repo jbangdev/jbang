@@ -2,6 +2,7 @@ package dev.jbang.it;
 
 import static dev.jbang.it.CommandResultAssert.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -10,22 +11,22 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
-import dev.jbang.util.JavaUtil;
-
 import io.qameta.allure.Description;
 
 public class CDSIT extends BaseIT {
 
 	@Test
+	@Description("Testing that CDS warns it is unsupported on Java versions before 13")
+	public void testCDSUnsupportedBeforeJava13() throws IOException {
+		assumeTrue(testJavaMajorVersion < 13, "CDS is supported on Java 13+");
+		assertThat(shell("jbang --cds echo.java"))
+			.errContains("ClassDataSharing can only be used on Java versions 13 and later");
+	}
+
+	@Test
 	@Description("Testing that CDS generates JSA file and uses it on subsequent runs")
 	public void testCDSGeneratesJSAFile() throws IOException {
-		// CDS is only available on Java 13+
-		if (JavaUtil.getCurrentMajorJavaVersion() < 13) {
-			// On older Java versions, should show warning
-			assertThat(shell("jbang --cds echo.java"))
-				.errContains("ClassDataSharing can only be used on Java versions 13 and later");
-			return;
-		}
+		assumeTrue(testJavaMajorVersion >= 13, "CDS requires Java 13+");
 
 		// First run: should create JSA file
 		assertThat(shell("jbang --verbose --cds echo.java"))
