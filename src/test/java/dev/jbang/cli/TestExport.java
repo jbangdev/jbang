@@ -677,6 +677,54 @@ public class TestExport extends BaseTest {
 		assertThat(result.err, containsString("DUMMY.RSA"));
 	}
 
+	@Test
+	void testExportMavenRepoOnlyDirectDependencies(@TempDir Path temp) throws Exception {
+		// Set up a local repo with a 'direct' artifact that depends on 'transitive'
+		Path repo = temp.resolve("repo");
+		writeTestArtifactWithDep(repo, "direct", "1.0", "example", "transitive", "1.0");
+		writeTestArtifact(repo, "transitive", "1.0");
+
+		Path src = temp.resolve("mymain.java");
+		Util.writeString(src, "//REPOS testrepo=" + repo.toUri() + "\n"
+				+ "//DEPS example:direct:1.0\n"
+				+ "public class mymain { public static void main(String... args) {} }\n");
+
+		File outFile = temp.resolve("mavenrepo").toFile();
+		outFile.mkdirs();
+		CaptureResult<Integer> result = checkedRun("export", "mavenrepo", "--force",
+				"-O", outFile.toString(), "--group=test.group", src.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+
+		Path pomPath = outFile.toPath().resolve("test/group/mymain/999-SNAPSHOT/mymain-999-SNAPSHOT.pom");
+		assertThat(pomPath.toFile(), anExistingFile());
+		String pom = Util.readString(pomPath);
+		// POM must list the directly declared dependency
+		assertThat(pom, containsString("<artifactId>direct</artifactId>"));
+		// POM must NOT include transitive dependencies
+		assertThat(pom, not(containsString("<artifactId>transitive</artifactId>")));
+	}
+
+	private static void writeTestArtifactWithDep(Path repo, String artifactId, String version,
+			String depGroupId, String depArtifactId, String depVersion) throws Exception {
+		Path dir = Files.createDirectories(repo.resolve("example").resolve(artifactId));
+		Util.writeString(dir.resolve("maven-metadata.xml"),
+				"<metadata><groupId>example</groupId><artifactId>" + artifactId + "</artifactId><versioning>"
+						+ "<latest>" + version + "</latest><release>" + version + "</release>"
+						+ "<versions><version>" + version + "</version></versions></versioning></metadata>");
+		Path versionDir = Files.createDirectories(dir.resolve(version));
+		Util.writeString(versionDir.resolve(artifactId + "-" + version + ".pom"),
+				"<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>" + artifactId
+						+ "</artifactId><version>" + version + "</version>"
+						+ "<dependencies><dependency><groupId>" + depGroupId + "</groupId><artifactId>"
+						+ depArtifactId + "</artifactId><version>" + depVersion
+						+ "</version></dependency></dependencies>"
+						+ "</project>");
+		try (JarOutputStream jar = new JarOutputStream(
+				Files.newOutputStream(versionDir.resolve(artifactId + "-" + version + ".jar")))) {
+			// empty jar
+		}
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = { "", "\n", "\r\n", "\r" })
 	void testExportFatjarServiceFileMerging(String lineEnding, @TempDir Path temp) throws Exception {
