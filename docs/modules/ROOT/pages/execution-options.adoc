@@ -56,7 +56,7 @@ Control the Java compiler with `//COMPILE_OPTIONS` or `--compile-option`:
 [source,java]
 ----
 ///usr/bin/env jbang "$0" "$@" ; exit $?
-//COMPILE_OPTIONS --enable-preview -source 17 -Xlint:unchecked
+//COMPILE_OPTIONS --enable-preview --release 17 -Xlint:unchecked
 
 // Your code using preview features
 ----
@@ -64,7 +64,7 @@ Control the Java compiler with `//COMPILE_OPTIONS` or `--compile-option`:
 Or from command line:
 [source,bash]
 ----
-jbang --compile-option="--enable-preview" --compile-option="-source 17" myapp.java
+jbang --compile-option="--enable-preview" --compile-option="--release" --compile-option="17" myapp.java
 ----
 
 === Preview Features

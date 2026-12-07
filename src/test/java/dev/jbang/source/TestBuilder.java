@@ -103,6 +103,8 @@ public class TestBuilder extends BaseTest {
 		assertThat(options, not(hasItem("-source")));
 	}
 
+	// Defensive: --enable-preview was introduced in Java 12, so Java 8 cannot
+	// reach this path in practice. The fallback to -source is a safety guard.
 	@Test
 	void testEnablePreviewUsesSourceOnJava8() throws IOException {
 		TestJdk.createMockJdk(8);

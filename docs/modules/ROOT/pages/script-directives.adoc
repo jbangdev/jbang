@@ -180,7 +180,7 @@ Specifies Java compiler options.
 [source,java]
 ----
 // Enable preview features manually
-//COMPILE_OPTIONS --enable-preview -source 17
+//COMPILE_OPTIONS --enable-preview --release 17
 
 // Compiler warnings
 //COMPILE_OPTIONS -Xlint:unchecked -Xlint:deprecation
