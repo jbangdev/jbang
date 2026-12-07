@@ -398,20 +398,24 @@ public class NetUtil {
 					HttpURLConnection httpConn = (HttpURLConnection) conn;
 					int responseCode = httpConn.getResponseCode();
 					if (responseCode == HttpURLConnection.HTTP_NOT_FOUND) {
+						verboseMsg("Response headers: " + redactResponseHeaders(httpConn.getHeaderFields()));
 						String fileURL = conn.getURL().toExternalForm();
 						throw new FileNotFoundException(
 								"No file to download at " + fileURL + ". Server replied HTTP code: " + responseCode);
 					} else if (responseCode >= 400) {
+						verboseMsg("Response headers: " + redactResponseHeaders(httpConn.getHeaderFields()));
 						String message = null;
+						String bodySnippet = null;
 						if (httpConn.getErrorStream() != null) {
 							String err;
 							try (BufferedReader reader = new BufferedReader(
-									new InputStreamReader(httpConn.getErrorStream()))) {
+									new InputStreamReader(httpConn.getErrorStream(), StandardCharsets.UTF_8))) {
 								err = reader.lines()
 									.collect(Collectors.joining("\n"))
 									.trim();
 							}
 							verboseMsg("HTTP: " + responseCode + " - " + err);
+							bodySnippet = truncateBody(err);
 							if (err.startsWith("{") && err.endsWith("}")) {
 								// Could be JSON, let's try to parse it
 								try {
@@ -421,20 +425,24 @@ public class NetUtil {
 											}.getType());
 									// GitHub returns useful information in `message`,
 									// if it's there we use it.
-									// TODO add support for other known sites
-									message = Objects.toString(json.get("message"));
+									message = Objects.toString(json.get("message"), null);
 								} catch (JsonSyntaxException ex) {
 									// Not JSON it seems
 								}
 							}
 						}
+						String urlStr = conn.getURL().toString();
 						if (message != null) {
 							throw new IOException(
 									String.format("Server returned HTTP response code: %d for URL: %s with message: %s",
-											responseCode, conn.getURL().toString(), message));
+											responseCode, urlStr, message));
+						} else if (bodySnippet != null && !bodySnippet.isEmpty()) {
+							throw new IOException(
+									String.format("Server returned HTTP response code: %d for URL: %s\n%s",
+											responseCode, urlStr, bodySnippet));
 						} else {
 							throw new IOException(String.format("Server returned HTTP response code: %d for URL: %s",
-									responseCode, conn.getURL().toString()));
+									responseCode, urlStr));
 						}
 					}
 				}
@@ -921,6 +929,33 @@ public class NetUtil {
 			redacted.put("Authorization", Collections.singletonList("[REDACTED]"));
 		}
 		return redacted;
+	}
+
+	private static Map<String, List<String>> redactResponseHeaders(Map<String, List<String>> headers) {
+		LinkedHashMap<String, List<String>> redacted = new LinkedHashMap<>();
+		for (Map.Entry<String, List<String>> entry : headers.entrySet()) {
+			String key = entry.getKey();
+			if (key != null && (key.equalsIgnoreCase("Authorization")
+					|| key.equalsIgnoreCase("Cookie")
+					|| key.equalsIgnoreCase("Set-Cookie"))) {
+				redacted.put(key, Collections.singletonList("[REDACTED]"));
+			} else {
+				redacted.put(key, entry.getValue());
+			}
+		}
+		return redacted;
+	}
+
+	private static final int BODY_SNIPPET_MAX = 200;
+
+	private static String truncateBody(String body) {
+		if (body == null || body.isEmpty()) {
+			return null;
+		}
+		if (body.length() > BODY_SNIPPET_MAX) {
+			return body.substring(0, BODY_SNIPPET_MAX) + "...";
+		}
+		return body;
 	}
 
 	private static boolean isAGithubUrl(URLConnection urlConnection) {

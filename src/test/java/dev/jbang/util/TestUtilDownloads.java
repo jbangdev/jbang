@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.BufferedReader;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.InetAddress;
@@ -624,6 +625,123 @@ public class TestUtilDownloads extends BaseTest {
 		String url = wmri.getHttpBaseUrl() + "/file.zip";
 		assertThrows(IOException.class, () -> NetUtil.downloadFile(url, dir));
 		assertThat(Files.exists(dir.resolve("file.zip")), is(false));
+	}
+
+	@Test
+	void testHttp401IncludesBodySnippetInMessage(WireMockRuntimeInfo wmri, @TempDir Path dir) {
+		stubFor(get(urlEqualTo("/secret.txt"))
+			.willReturn(aResponse()
+				.withStatus(401)
+				.withHeader("Content-Type", "text/plain")
+				.withBody("Unauthorized: missing or invalid token")));
+
+		String url = wmri.getHttpBaseUrl() + "/secret.txt";
+		IOException ex = assertThrows(IOException.class, () -> NetUtil.downloadFile(url, dir));
+		assertThat(ex.getMessage(), containsString("401"));
+		assertThat(ex.getMessage(), containsString("Unauthorized: missing or invalid token"));
+	}
+
+	@Test
+	void testHttp403IncludesBodySnippetInMessage(WireMockRuntimeInfo wmri, @TempDir Path dir) {
+		stubFor(get(urlEqualTo("/forbidden.txt"))
+			.willReturn(aResponse()
+				.withStatus(403)
+				.withHeader("Content-Type", "text/plain")
+				.withBody("Access denied")));
+
+		String url = wmri.getHttpBaseUrl() + "/forbidden.txt";
+		IOException ex = assertThrows(IOException.class, () -> NetUtil.downloadFile(url, dir));
+		assertThat(ex.getMessage(), containsString("403"));
+		assertThat(ex.getMessage(), containsString("Access denied"));
+	}
+
+	@Test
+	void testHttp403WithJsonMessageField(WireMockRuntimeInfo wmri, @TempDir Path dir) {
+		stubFor(get(urlEqualTo("/api/resource"))
+			.willReturn(aResponse()
+				.withStatus(403)
+				.withHeader("Content-Type", "application/json")
+				.withBody("{\"message\":\"Must have push access to the repository\"}")));
+
+		String url = wmri.getHttpBaseUrl() + "/api/resource";
+		IOException ex = assertThrows(IOException.class, () -> NetUtil.downloadFile(url, dir));
+		assertThat(ex.getMessage(), containsString("403"));
+		assertThat(ex.getMessage(), containsString("Must have push access to the repository"));
+	}
+
+	@Test
+	void testHttp500IncludesBodySnippetInMessage(WireMockRuntimeInfo wmri, @TempDir Path dir) {
+		stubFor(get(urlEqualTo("/broken.txt"))
+			.willReturn(aResponse()
+				.withStatus(500)
+				.withHeader("Content-Type", "text/plain")
+				.withBody("Internal Server Error: something exploded")));
+
+		String url = wmri.getHttpBaseUrl() + "/broken.txt";
+		IOException ex = assertThrows(IOException.class, () -> NetUtil.downloadFile(url, dir));
+		assertThat(ex.getMessage(), containsString("500"));
+		assertThat(ex.getMessage(), containsString("Internal Server Error: something exploded"));
+	}
+
+	@Test
+	void testHttp404ThrowsFileNotFoundException(WireMockRuntimeInfo wmri, @TempDir Path dir) {
+		stubFor(get(urlEqualTo("/missing.txt"))
+			.willReturn(aResponse()
+				.withStatus(404)
+				.withHeader("Content-Type", "text/plain")
+				.withBody("Not found")));
+
+		String url = wmri.getHttpBaseUrl() + "/missing.txt";
+		assertThrows(FileNotFoundException.class, () -> NetUtil.downloadFile(url, dir));
+	}
+
+	@Test
+	void testLongBodyIsTruncatedInMessage(WireMockRuntimeInfo wmri, @TempDir Path dir) {
+		String longBody = "x".repeat(500) + "END";
+		stubFor(get(urlEqualTo("/big-error.txt"))
+			.willReturn(aResponse()
+				.withStatus(400)
+				.withBody(longBody)));
+
+		String url = wmri.getHttpBaseUrl() + "/big-error.txt";
+		IOException ex = assertThrows(IOException.class, () -> NetUtil.downloadFile(url, dir));
+		assertThat(ex.getMessage(), containsString("400"));
+		assertThat(ex.getMessage(), containsString("..."));
+		assertThat(ex.getMessage().length() < longBody.length(), is(true));
+	}
+
+	@Test
+	void testVerboseModeLogsResponseHeaders(WireMockRuntimeInfo wmri, @TempDir Path dir) throws Exception {
+		stubFor(get(urlEqualTo("/auth-required.txt"))
+			.willReturn(aResponse()
+				.withStatus(401)
+				.withHeader("WWW-Authenticate", "Bearer realm=\"api\"")
+				.withHeader("Content-Type", "text/plain")
+				.withBody("Unauthorized")));
+
+		Util.setVerbose(true);
+		String url = wmri.getHttpBaseUrl() + "/auth-required.txt";
+		CaptureResult<Void> result = captureOutput(() -> {
+			assertThrows(IOException.class, () -> NetUtil.downloadFile(url, dir));
+			return null;
+		});
+		assertThat(result.err, containsString("Response headers"));
+		assertThat(result.err, containsString("WWW-Authenticate"));
+	}
+
+	@Test
+	void testAuthorizationHeaderNeverLoggedInVerbose(WireMockRuntimeInfo wmri, @TempDir Path dir) throws Exception {
+		stubFor(get(urlEqualTo("/auth-check.txt"))
+			.willReturn(aResponse()
+				.withStatus(200)
+				.withBody("ok")));
+
+		Util.setVerbose(true);
+		String url = wmri.getHttpBaseUrl() + "/auth-check.txt";
+		CaptureResult<Path> result = captureOutput(
+				() -> NetUtil.downloadFile(url, dir));
+		assertThat(result.err, not(containsString("Basic ")));
+		assertThat(result.err, not(containsString("Bearer ")));
 	}
 
 	/**
