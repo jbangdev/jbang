@@ -3,6 +3,7 @@ package dev.jbang.source;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import org.eclipse.aether.graph.DependencyNode;
 import org.jspecify.annotations.NonNull;
 
 import dev.jbang.Cache;
@@ -119,5 +120,12 @@ public class BuildContext {
 			mcp = resolver.resolve();
 		}
 		return mcp;
+	}
+
+	@NonNull
+	public DependencyNode resolveClassPathTree() {
+		DependencyResolver resolver = new DependencyResolver();
+		project.updateDependencyResolver(resolver);
+		return resolver.resolveTree();
 	}
 }
