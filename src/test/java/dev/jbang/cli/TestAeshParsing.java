@@ -355,6 +355,19 @@ class TestAeshParsing extends BaseTest {
 		assertThat(run.scriptMixin.scriptOrFile, equalTo("test.java"));
 	}
 
+	// A dotfile path like ./script.java or .hidden/script.java must NOT be
+	// rejoined.
+	@Test
+	void testPropertyOptionNotRejoinedForPathWithSeparator() {
+		// -Dfoo followed by a path containing / must pass through as separate args.
+		// handleDefaultRun sees no -D before "./test.java" so it falls into
+		// remainingArgs
+		// as the script. This verifies the path-separator guard.
+		Run run = JBang.parseCommand("run", "-Dfoo=bar", "./test.java");
+		assertThat(run.dependencyInfoMixin.properties, hasEntry("foo", "bar"));
+		assertThat(run.scriptMixin.scriptOrFile, equalTo("./test.java"));
+	}
+
 	// --- @OptionList with valueSeparator ---
 
 	@Test

@@ -185,7 +185,7 @@ public class Main {
 		}
 		// PowerShell 5.1 splits -Dfoo.bar=baz at the first dot into two tokens:
 		// "-Dfoo" and ".bar=baz". Rejoin such pairs before aesh sees them.
-		args = rejoindSplitDashDArgs(args);
+		args = rejoinSplitDashDArgs(args);
 		// Let aesh's built-in --aesh-* commands pass through untouched so they remain
 		// at args[0] where AeshRuntimeRunner intercepts them (otherwise a trailing
 		// value like `--aesh-doc markdown` would be rewritten into a default run).
@@ -345,7 +345,7 @@ public class Main {
 	 * with {@code .} followed by a letter, which cannot be a valid path prefix
 	 * ({@code ./} or {@code .\}) or a bare standalone argument.
 	 */
-	static String[] rejoindSplitDashDArgs(String[] args) {
+	static String[] rejoinSplitDashDArgs(String[] args) {
 		if (args.length < 2) {
 			return args;
 		}
@@ -355,7 +355,10 @@ public class Main {
 			String arg = args[i];
 			if (arg.startsWith("-D") && i + 1 < args.length) {
 				String next = args[i + 1];
-				if (next.length() >= 2 && next.charAt(0) == '.' && Character.isLetterOrDigit(next.charAt(1))) {
+				// A property continuation starts with .letter-or-digit and contains no
+				// path separator (guards against dotfiles like .hidden/script.java).
+				if (next.length() >= 2 && next.charAt(0) == '.' && Character.isLetterOrDigit(next.charAt(1))
+						&& !next.contains("/") && !next.contains("\\")) {
 					arg = arg + next;
 					i++;
 				}
