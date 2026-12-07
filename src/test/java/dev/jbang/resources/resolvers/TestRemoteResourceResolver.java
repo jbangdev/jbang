@@ -1,6 +1,7 @@
 package dev.jbang.resources.resolvers;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 
 import java.io.IOException;
@@ -8,12 +9,14 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import dev.jbang.BaseTest;
 import dev.jbang.net.TrustedSources;
+import dev.jbang.util.Util;
 
 public class TestRemoteResourceResolver extends BaseTest {
 
@@ -47,5 +50,25 @@ public class TestRemoteResourceResolver extends BaseTest {
 				"https://example.com/", null), equalTo(false));
 		assertThat(RemoteResourceResolver.applyTrustChoice(ts, -1, "https://example.com/a.java",
 				"https://example.com/", null), equalTo(false));
+	}
+
+	/**
+	 * When stdin is not a terminal (piped installer scenario, issue #608), and no
+	 * controlling terminal is available, askInput returns -1 and the error message
+	 * tells the user to use 'jbang trust add' as a workaround.
+	 */
+	@Test
+	void askInputGivesClearMessageWhenPipedAndNoTty() throws Exception {
+		// Skip when /dev/tty is available: in that case the TTY fallback works and the
+		// timed-out path (default=0 / cancel) is tested instead of the error message.
+		if (!Util.isWindows() && Files.isReadable(Paths.get("/dev/tty"))) {
+			return;
+		}
+		environmentVariables.set(Util.JBANG_STDIN_NOTTY, "true");
+		Util.setAskInputTimeout(1);
+		var result = captureOutput(() -> Util.askInput("pick one", 1, 0, "Option A"));
+		assertThat(result.result, equalTo(-1));
+		assertThat(result.err, containsString("stdin is not a terminal"));
+		assertThat(result.err, containsString("jbang trust add"));
 	}
 }
