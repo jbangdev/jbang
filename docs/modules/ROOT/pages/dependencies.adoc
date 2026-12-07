@@ -165,7 +165,7 @@ Appending `.+` to a version prefix selects the highest version that starts with 
 <.> Resolves to the highest `10.4.x` release (e.g. `10.4.0`), **not** the overall latest.
 <.> Resolves to the highest `1.x` release.
 
-Tip: a bare `+` (no prefix) resolves to the absolute latest available version.
+TIP: A bare `+` (no prefix) resolves to the absolute latest available version.
 
 === Maven version ranges
 

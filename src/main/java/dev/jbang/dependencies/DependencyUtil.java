@@ -178,7 +178,12 @@ public class DependencyUtil {
 		// nextPrefix)
 		if (version.endsWith(".+")) {
 			String prefix = version.substring(0, version.length() - 2);
-			return "[" + prefix + "," + incrementLastSegment(prefix) + ")";
+			String next = incrementLastSegment(prefix);
+			// fall back to open range when the last segment is non-numeric
+			if (next == null) {
+				return "[" + prefix + ",)";
+			}
+			return "[" + prefix + "," + next + ")";
 		}
 		// bare "+" means latest (no prefix to bound)
 		if ("+".equals(version)) {
@@ -197,7 +202,7 @@ public class DependencyUtil {
 			try {
 				return String.valueOf(Integer.parseInt(version) + 1);
 			} catch (NumberFormatException e) {
-				return version;
+				return null;
 			}
 		}
 		String head = version.substring(0, lastDot + 1);
@@ -205,7 +210,7 @@ public class DependencyUtil {
 		try {
 			return head + (Integer.parseInt(tail) + 1);
 		} catch (NumberFormatException e) {
-			return version;
+			return null;
 		}
 	}
 
