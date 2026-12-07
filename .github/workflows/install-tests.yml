@@ -5,6 +5,10 @@ on:
    # https://sh.jbang.dev and https://ps.jbang.dev start serving the new scripts.
    release:
      types: [published]
+   # Check changes to this workflow on the PR itself (served-scripts only runs on releases).
+   pull_request:
+     paths:
+     - .github/workflows/install-tests.yml
 
 jobs:
   served-scripts:
@@ -64,6 +68,41 @@ jobs:
     - name: run jbang java 17
       run: |
         jbang init -t cli testcli.java
+        jbang --java 17 testcli.java
+
+  linux:
+    runs-on: ubuntu-latest
+    # A plain container, because the hosted Ubuntu runner comes with several JDKs and JAVA_HOME set.
+    container: ubuntu:24.04
+    steps:
+    - name: install curl
+      run: apt-get update -qq && apt-get install -y -qq curl ca-certificates
+    - name: check java and jbang do not exist
+      run: |
+        if command -v java || command -v jbang; then
+          echo "java or jbang already exists!"
+          exit 1
+        fi
+    - name: install jbang
+      # Actions sets HOME=/github/home in containers, but Java's user.home is /root, so app setup
+      # writes ~/.bashrc there. Use the same home for the script, or the new shell won't find jbang.
+      shell: bash
+      run: |
+        export HOME=/root
+        curl -Ls https://sh.jbang.dev | bash -s - app setup
+    - name: run jbang
+      # -i so Ubuntu's ~/.bashrc doesn't return early and skip the lines app setup added
+      shell: bash -ie {0}
+      run: |
+        export HOME=/root
+        source ~/.bashrc
+        if ! command -v jbang; then
+          echo "jbang not found after install!"
+          exit 1
+        fi
+        cd "$(mktemp -d)"
+        jbang init -t cli testcli.java
+        ./testcli.java
         jbang --java 17 testcli.java
 
   windows:
