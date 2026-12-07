@@ -2,6 +2,7 @@ package dev.jbang.cli;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Map;
 
 import org.aesh.command.option.Mixin;
 import org.aesh.command.option.Option;
@@ -10,6 +11,7 @@ import dev.jbang.devkitman.Jdk;
 import dev.jbang.devkitman.JdkManager;
 import dev.jbang.source.Project;
 import dev.jbang.source.ProjectBuilder;
+import dev.jbang.util.Util;
 
 public abstract class BaseBuildCommand extends BaseCommand {
 
@@ -28,6 +30,9 @@ public abstract class BaseBuildCommand extends BaseCommand {
 	@Option(name = "build-dir", helpGroup = "Build options", description = "Use given directory for build results")
 	String buildDirStr;
 
+	@Option(name = "keep-build", hasValue = false, negatable = true, helpGroup = "Build options", description = "Keep build files (classes, generated sources) after build; always prints the build dir location")
+	Boolean keepBuild;
+
 	@Option(name = "enable-preview", hasValue = false, helpGroup = "Build options", description = "Activate Java preview features")
 	Boolean enablePreviewRequested;
 
@@ -40,6 +45,14 @@ public abstract class BaseBuildCommand extends BaseCommand {
 	public void afterParse() {
 		super.afterParse();
 		dependencyInfoMixin.applyIgnoreTransitiveRepositories();
+		if (Boolean.TRUE.equals(keepBuild)) {
+			Util.setKeepBuild(true);
+		}
+		// backward compat: -Djbang.build.keepclasses=true on the CLI
+		Map<String, String> props = dependencyInfoMixin.getProperties();
+		if (props != null && "true".equals(props.get("jbang.build.keepclasses"))) {
+			Util.setKeepBuild(true);
+		}
 	}
 
 	protected JdkManager getJdkManager() {

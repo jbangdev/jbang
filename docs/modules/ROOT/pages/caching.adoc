@@ -17,3 +17,34 @@ In previous versions of `jbang`, Java 10+ direct launch of `.java` was used, but
 The caching goes to `~/.jbang/cache` by default, you can run `jbang cache clear` to remove all cache data from this folder.
 
 The default cache location can be overwritten by the environment variable `JBANG_CACHE_DIR`. If `JBANG_DIR` environment variable is set, the `cache` folder will be placed there.
+
+== Keeping build files
+
+By default JBang deletes intermediate build files (compiled classes, generated sources) after the JAR is assembled, whether the build succeeds or fails. To keep those files — for example to inspect what went wrong after a failed build, or to examine generated sources — use the `--keep-build` flag on `run` or `build`:
+
+[source,bash]
+----
+jbang build --keep-build hello.java
+jbang run --keep-build --fresh hello.java
+----
+
+JBang will print the directory where the build files were kept:
+
+[source]
+----
+[jbang] Build files kept in: /home/user/.jbang/cache/build/.../classes
+----
+
+You can also set the default via jbang config:
+
+[source,bash]
+----
+jbang config set keep-build true
+----
+
+Or for a single run using the legacy system property (must be passed via `JAVA_TOOL_OPTIONS` or `JBANG_JAVA_OPTIONS`, not as a `-D` flag on the jbang command line):
+
+[source,bash]
+----
+JAVA_TOOL_OPTIONS=-Djbang.build.keepclasses=true jbang run hello.java
+----

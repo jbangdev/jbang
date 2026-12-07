@@ -137,6 +137,9 @@ Options to pass to the native image tool
 *--build-dir*=<build-dir>::
 Use given directory for build results
 
+*--keep-build*::
+Keep build files (classes, generated sources) after build; always prints the build dir location
+
 *--enable-preview*::
 Activate Java preview features
 

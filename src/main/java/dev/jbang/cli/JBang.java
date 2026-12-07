@@ -57,6 +57,7 @@ public class JBang extends BaseCommand {
 		Util.setFresh(false);
 		Util.setPreview(false);
 		Util.setPrintExceptions(false);
+		Util.setKeepBuild(false);
 	}
 
 	public Integer doCall() throws IOException {
