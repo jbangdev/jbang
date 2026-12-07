@@ -126,6 +126,9 @@ public class BuildContext {
 	public DependencyNode resolveClassPathTree() {
 		DependencyResolver resolver = new DependencyResolver();
 		project.updateDependencyResolver(resolver);
+		for (Project prj : project.getSubProjects()) {
+			prj.updateDependencyResolver(resolver);
+		}
 		return resolver.resolveTree();
 	}
 }

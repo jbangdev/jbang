@@ -485,6 +485,7 @@ public class Info extends BaseCommand {
 					.map(DependencyNodeJson::new)
 					.collect(Collectors.toList());
 				parser.toJson(nodes, out);
+				out.flush();
 				out.println();
 			} else if (list) {
 				collectGavs(root).forEach(out::println);
