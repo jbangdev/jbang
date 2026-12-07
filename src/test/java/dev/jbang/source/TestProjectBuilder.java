@@ -560,6 +560,22 @@ public class TestProjectBuilder extends BaseTest {
 	}
 
 	@Test
+	void testEnvJavacOptionsNotDuplicatedWithSources(@TempDir Path dir) throws IOException {
+		Path main = dir.resolve("Main.java");
+		Path extra = dir.resolve("Extra.java");
+		Util.writeString(main, "//SOURCES Extra.java\npublic class Main { public static void main(String... a){} }\n");
+		Util.writeString(extra, "public class Extra {}\n");
+		environmentVariables.set("JBANG_APP_JAVAC_OPTIONS", "--verbose");
+		Project prj = Project.builder().build(main);
+		long count = prj.getMainSourceSet()
+			.getCompileOptions()
+			.stream()
+			.filter("--verbose"::equals)
+			.count();
+		assertThat(count, equalTo(1L));
+	}
+
+	@Test
 	void testEnvNativeOptionsNotDuplicatedWithSources(@TempDir Path dir) throws IOException {
 		Path main = dir.resolve("Main.java");
 		Path extra = dir.resolve("Extra.java");

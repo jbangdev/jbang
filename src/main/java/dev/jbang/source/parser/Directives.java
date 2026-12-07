@@ -269,9 +269,8 @@ public abstract class Directives {
 			.map(Directive::getValue);
 		// Options directives are handled once at project level (ProjectBuilder) to
 		// avoid
-		// duplication when multiple //SOURCES files are present. All other directives
-		// still pick up JBANG_APP_<NAME> here; their consumers (anyMatch, findFirst,
-		// Map.put, combineRequestedVersions) tolerate repeated identical values.
+		// duplication with multiple //SOURCES files. All other directives still pick up
+		// JBANG_APP_<NAME> here; their consumers tolerate repeated identical values.
 		if (!isOptionsDirective(name)) {
 			String envVal = System.getenv("JBANG_APP_" + name);
 			if (envVal != null) {
