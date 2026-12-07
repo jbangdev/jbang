@@ -209,6 +209,10 @@ public class DependencyUtil {
 			.orElse(s);
 	}
 
+	/**
+	 * Turns a repository reference string into a MavenRepo. Relative file paths are
+	 * resolved against the current working directory.
+	 */
 	public static MavenRepo toMavenRepo(String repoReference) {
 		return toMavenRepo(repoReference, Paths.get(".").toAbsolutePath().normalize());
 	}

@@ -488,7 +488,8 @@ public class ArtifactResolver implements Closeable {
 			url = url.substring(eq + 1).trim();
 		}
 		if (!url.isEmpty() && !url.contains("://")) {
-			// a repository alias or relative path, like for --repos
+			// Mirrors are global config, not per-script: resolve relative paths against
+			// cwd.
 			url = DependencyUtil.toRepoUrl(url);
 		}
 		if (mirrorOf.isEmpty() || !url.contains("://")) {

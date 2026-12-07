@@ -247,6 +247,32 @@ class DependencyResolverTest extends BaseTest {
 	}
 
 	@Test
+	void testDotDotRelativePathWithBaseDir(@TempDir Path tempDir) {
+		// ../relative path resolves against a custom base directory
+		MavenRepo repo = DependencyUtil.toMavenRepo("local=../sibling/repo", tempDir);
+		assertThat(repo.getUrl()).startsWith("file:///");
+		assertThat(repo.getUrl()).endsWith("/sibling/repo");
+	}
+
+	@Test
+	void testIsRelativePathEdgeCases() {
+		// single word with no slash is not a relative path (could be an alias)
+		assertFalse(DependencyUtil.isRelativePathRepoReference("repo"));
+		assertFalse(DependencyUtil.isRelativePathRepoReference("central"));
+		// absolute path is not a relative path
+		assertFalse(DependencyUtil.isRelativePathRepoReference("/absolute/path"));
+		// URL is not a relative path
+		assertFalse(DependencyUtil.isRelativePathRepoReference("https://example.com/repo"));
+		assertFalse(DependencyUtil.isRelativePathRepoReference("file:///tmp/repo"));
+		// value with colon is not a relative path (e.g., localhost:8080/repo)
+		assertFalse(DependencyUtil.isRelativePathRepoReference("localhost:8080/repo"));
+		// bare relative paths
+		assertTrue(DependencyUtil.isRelativePathRepoReference("build/repo"));
+		assertTrue(DependencyUtil.isRelativePathRepoReference("./build/repo"));
+		assertTrue(DependencyUtil.isRelativePathRepoReference("../sibling/repo"));
+	}
+
+	@Test
 	void test() {
 		assertEquals(toMavenRepo("jbossorg").getUrl(), "https://repository.jboss.org/nexus/content/groups/public/");
 		assertEquals(toMavenRepo("redhat").getUrl(), "https://maven.repository.redhat.com/ga/");
