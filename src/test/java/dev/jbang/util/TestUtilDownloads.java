@@ -730,18 +730,21 @@ public class TestUtilDownloads extends BaseTest {
 	}
 
 	@Test
-	void testAuthorizationHeaderNeverLoggedInVerbose(WireMockRuntimeInfo wmri, @TempDir Path dir) throws Exception {
+	void testSensitiveResponseHeadersRedactedInVerbose(WireMockRuntimeInfo wmri, @TempDir Path dir) throws Exception {
 		stubFor(get(urlEqualTo("/auth-check.txt"))
 			.willReturn(aResponse()
-				.withStatus(200)
-				.withBody("ok")));
+				.withStatus(401)
+				.withHeader("Set-Cookie", "session=supersecret; Path=/")
+				.withBody("Unauthorized")));
 
 		Util.setVerbose(true);
 		String url = wmri.getHttpBaseUrl() + "/auth-check.txt";
-		CaptureResult<Path> result = captureOutput(
-				() -> NetUtil.downloadFile(url, dir));
-		assertThat(result.err, not(containsString("Basic ")));
-		assertThat(result.err, not(containsString("Bearer ")));
+		CaptureResult<Void> result = captureOutput(() -> {
+			assertThrows(IOException.class, () -> NetUtil.downloadFile(url, dir));
+			return null;
+		});
+		assertThat(result.err, containsString("[REDACTED]"));
+		assertThat(result.err, not(containsString("supersecret")));
 	}
 
 	/**
