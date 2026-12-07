@@ -80,6 +80,8 @@ case "$JAVA8" in
 esac
 
 ## test dependency resolution on custom local repo (to avoid conflicts with existing ~/.m2)
+# (on CI it resolves through the Maven Central mirror in ~/.m2/settings.xml, not Central itself)
+OLD_JBANG_REPO=${JBANG_REPO-}
 export JBANG_REPO=$SCRATCH/testrepo
 jbang classpath_log.java
 ##assert_stderr "jbang classpath_log.java" "[jbang] Resolving dependencies...\n[jbang]\tlog4j:log4j:jar:1.2.17\nDone\n[jbang] Dependencies resolved\n[jbang] Building jar..."
@@ -87,6 +89,8 @@ assert_raises "test -d $SCRATCH/testrepo" 0
 assert "grep -c $SCRATCH/testrepo ~/.jbang/cache/dependency_cache.json" 1
 # run it 2nd time and no resolution should happen
 assert_stderr "jbang classpath_log.java" ""
+# the rest of the tests use the normal repo again
+if [ -n "$OLD_JBANG_REPO" ]; then export JBANG_REPO=$OLD_JBANG_REPO; else unset JBANG_REPO; fi
 
 ## test urls
 assert "jbang trust add raw.githubusercontent.com/jbangdev https://raw.githubusercontent.com/jbangdev/jbang/HEAD/itests/helloworld.java" ""

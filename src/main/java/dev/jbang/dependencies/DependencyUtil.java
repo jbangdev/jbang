@@ -2,6 +2,8 @@ package dev.jbang.dependencies;
 
 import static dev.jbang.Settings.CP_SEPARATOR;
 import static dev.jbang.Settings.getJBangLocalMavenRepoOverride;
+import static dev.jbang.Settings.getMavenSettingsXmlOverride;
+import static dev.jbang.Settings.getReposMirrors;
 import static dev.jbang.util.Util.errorMsg;
 import static dev.jbang.util.Util.infoMsg;
 import static dev.jbang.util.Util.isWindows;
@@ -30,13 +32,15 @@ public class DependencyUtil {
 
 	static {
 		aliasToRepos = new HashMap<>();
-		aliasToRepos.put("mavencentral", "https://repo1.maven.org/maven2/"); // deprecated; kept for backwards
+		aliasToRepos.put("mavencentral", "https://repo.maven.apache.org/maven2/"); // deprecated; kept for backwards
+																					// compatability
+		aliasToRepos.put("central", "https://repo.maven.apache.org/maven2/"); // deprecated; kept for backwards
 																				// compatability
-		aliasToRepos.put("central", "https://repo1.maven.org/maven2/"); // deprecated; kept for backwards compatability
 		aliasToRepos.put("jbossorg", "https://repository.jboss.org/nexus/content/groups/public/");
 		aliasToRepos.put("redhat", "https://maven.repository.redhat.com/ga/");
 		aliasToRepos.put("jcenter", "https://jcenter.bintray.com/");
 		aliasToRepos.put("google", "https://maven.google.com/");
+		aliasToRepos.put("google-central", "https://maven-central.storage-download.googleapis.com/maven2/");
 		aliasToRepos.put(ALIAS_JITPACK, REPO_JITPACK);
 		aliasToRepos.put("sponge", "https://repo.spongepowered.org/maven");
 		aliasToRepos.put("central-portal-snapshots", "https://central.sonatype.com/repository/maven-snapshots/");
@@ -107,6 +111,8 @@ public class DependencyUtil {
 			.create()
 			.repositories(repos)
 			.withUserSettings(true)
+			.settingsXml(getMavenSettingsXmlOverride())
+			.mirrors(getReposMirrors())
 			.localFolder(getJBangLocalMavenRepoOverride())
 			.offline(offline)
 			.ignoreTransitiveRepositories(
@@ -173,6 +179,29 @@ public class DependencyUtil {
 		}
 	}
 
+	/**
+	 * Gradle doesn't know Maven's RELEASE and LATEST meta versions, it uses
+	 * latest.release and latest.integration instead. This returns the given
+	 * dependency with those versions replaced so it can be used in a build.gradle
+	 * file. Any other dependency is returned unchanged.
+	 */
+	public static String toGradleGav(String gav) {
+		Matcher m = lenientGavPattern.matcher(gav);
+		if (!m.matches() || m.group("version") == null) {
+			return gav;
+		}
+		String version = m.group("version");
+		String gradleVersion;
+		if ("RELEASE".equals(version)) {
+			gradleVersion = "latest.release";
+		} else if ("LATEST".equals(version)) {
+			gradleVersion = "latest.integration";
+		} else {
+			return gav;
+		}
+		return gav.substring(0, m.start("version")) + gradleVersion + gav.substring(m.end("version"));
+	}
+
 	public static String removeLastCharOptional(String s) {
 		return Optional.ofNullable(s)
 			.filter(str -> str.length() != 0)
@@ -181,7 +210,14 @@ public class DependencyUtil {
 	}
 
 	public static MavenRepo toMavenRepo(String repoReference) {
-		String[] split = repoReference.split("=");
+		String[] split = { repoReference };
+		int equalsIndex = repoReference.indexOf("=");
+		int protocolIndex = repoReference.indexOf("://");
+
+		if (equalsIndex != -1 && (protocolIndex == -1 || equalsIndex < protocolIndex)) {
+			split = repoReference.split("=", 2);
+		}
+
 		String reporef = null;
 		String repoid = null;
 
@@ -191,23 +227,33 @@ public class DependencyUtil {
 		} else if (split.length == 2) {
 			repoid = split[0];
 			reporef = split[1];
-		} else {
-			throw new IllegalStateException("Invalid Maven repository reference: " + repoReference);
+		}
+		if (repoid.isEmpty() || reporef.isEmpty()) {
+			throw ExitException.invalidInput(
+					"Invalid Maven repository reference: " + repoReference);
 		}
 
+		return new MavenRepo(repoid, toRepoUrl(reporef));
+	}
+
+	/**
+	 * Turns a repository alias or relative path into its URL, anything else is
+	 * returned as is.
+	 */
+	public static String toRepoUrl(String reporef) {
 		String repo = aliasToRepos.get(reporef.toLowerCase());
 		if (repo != null) {
-			return new MavenRepo(repoid, repo);
+			return repo;
 		} else if (isRelativePathRepoReference(reporef)) {
 			Path base = Paths.get(".").toAbsolutePath().normalize();
 			Path resolved = base.resolve(reporef).normalize();
 			String resolvedUrl = resolved.toUri().toString();
-			verboseMsg("Maven local path resolved: " + repoReference + " -> " + resolvedUrl);
+			verboseMsg("Maven local path resolved: " + reporef + " -> " + resolvedUrl);
 			// TODO: should we throw an error if the resolved path is not a child of the
 			// base path?
-			return new MavenRepo(repoid, resolvedUrl);
+			return resolvedUrl;
 		} else {
-			return new MavenRepo(repoid, reporef);
+			return reporef;
 		}
 	}
 

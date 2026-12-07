@@ -3,6 +3,7 @@ package dev.jbang.util;
 import static dev.jbang.util.NetUtil.ConnectionConfigurator.authentication;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
@@ -11,8 +12,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLConnection;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
+import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
 
@@ -22,6 +26,54 @@ import dev.jbang.catalog.Catalog;
 public class TestUtil extends BaseTest {
 	public static void clearSettingsCaches() {
 		Catalog.clearCache();
+	}
+
+	@Test
+	void testMessageHeaderIsLocaleIndependent() {
+		Locale defaultLocale = Locale.getDefault();
+		try {
+			// ar-SA, not ar: since Java 25 plain ar formats with Latin digits
+			Locale.setDefault(Locale.forLanguageTag("ar-SA"));
+			assertTrue(Util.getMsgHeader().matches("\\[jbang\\] \\[[0-9]+:[0-9]{3}\\] "));
+		} finally {
+			Locale.setDefault(defaultLocale);
+		}
+	}
+
+	@Test
+	void testRelativizeLinkTargetWithinLinkParent() throws IOException {
+		Path root = Files.createTempDirectory("jbang-link");
+		Path link = root.resolve("current");
+		Path target = root.resolve("cache").resolve("jdks").resolve("21");
+
+		assertEquals(root.relativize(target), Util.relativizeLinkTarget(link, target));
+	}
+
+	@Test
+	void testRelativizeLinkTargetOutsideLinkParent() throws IOException {
+		Path root = Files.createTempDirectory("jbang-link");
+		Path link = root.resolve("links").resolve("current");
+		Path target = root.resolve("targets").resolve("21");
+
+		assertEquals(target.toAbsolutePath(), Util.relativizeLinkTarget(link, target));
+	}
+
+	@Test
+	void testRelativizeLinkTargetEqualToLinkParent() {
+		Path root = Paths.get("sandbox").toAbsolutePath();
+
+		assertEquals(Paths.get("."), Util.relativizeLinkTarget(root.resolve("current"), root));
+	}
+
+	@Test
+	void testRelativizeLinkTargetPreservesParentTraversal() {
+		Path root = Paths.get("sandbox").toAbsolutePath();
+		Path target = root.resolve("A.java");
+		Path throughAlias = root.resolve("alias").resolve("..");
+
+		assertEquals(throughAlias.resolve("A.java"),
+				Util.relativizeLinkTarget(root.resolve("current"), throughAlias.resolve("A.java")));
+		assertEquals(target, Util.relativizeLinkTarget(throughAlias.resolve("current"), target));
 	}
 
 	@Test
@@ -225,5 +277,49 @@ public class TestUtil extends BaseTest {
 
 		// Extension-less files should get .java added
 		assertThat(Util.unkebabify("my-script"), equalTo("MyScript.java"));
+	}
+
+	@Test
+	void testRunCommandQuietlyReturnsOnlyStdout() throws IOException {
+		// like glab, which prints an update notice on stderr next to the token
+		Path script = writeScript("token", "[glab] Update available");
+		assertEquals("token", Util.runCommandQuietly(null, null, 10, script.toString()));
+	}
+
+	@Test
+	void testRunCommandQuietlyIgnoresStderrWithoutStdout() throws IOException {
+		// like glab for a host it has no token for: exit 0, nothing on stdout
+		Path script = writeScript(null, "[glab] Update available");
+		assertEquals("", Util.runCommandQuietly(null, null, 10, script.toString()));
+	}
+
+	@Test
+	void testRunCommandStillIncludesStderr() throws IOException {
+		// e.g. java -version prints to stderr
+		Path script = writeScript("out", "err");
+		assertThat(Util.runCommand(script.toString()), containsString("err"));
+	}
+
+	private Path writeScript(String stdout, String stderr) throws IOException {
+		Path script;
+		StringBuilder sb = new StringBuilder();
+		if (Util.isWindows()) {
+			script = cwdDir.resolve("cmd.cmd");
+			sb.append("@echo off\r\n");
+			if (stdout != null) {
+				sb.append("echo ").append(stdout).append("\r\n");
+			}
+			sb.append("echo ").append(stderr).append(" 1>&2\r\n");
+		} else {
+			script = cwdDir.resolve("cmd.sh");
+			sb.append("#!/bin/sh\n");
+			if (stdout != null) {
+				sb.append("echo '").append(stdout).append("'\n");
+			}
+			sb.append("echo '").append(stderr).append("' >&2\n");
+		}
+		Files.write(script, sb.toString().getBytes());
+		script.toFile().setExecutable(true);
+		return script;
 	}
 }

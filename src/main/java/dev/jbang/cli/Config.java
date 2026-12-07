@@ -24,7 +24,7 @@ import dev.jbang.util.Util;
 @CommandDefinition(name = "config", description = "Read and write configuration options.", groupCommands = {
 		Config.ConfigGet.class, Config.ConfigSet.class,
 		Config.ConfigUnset.class,
-		Config.ConfigList.class }, generateHelp = true, helpGroup = "Configuration")
+		Config.ConfigList.class }, helpGroup = "Configuration")
 public class Config extends BaseCommand {
 
 	// IMPORTANT: These options have to be maintained manually! Make sure to add
@@ -33,12 +33,32 @@ public class Config extends BaseCommand {
 			new AvailableOption(Settings.CONFIG_CACHE_EVICT,
 					"Time that locally cached files are kept before they are evicted. Can be a simple number in seconds, an ISO8601 Duration or the word 'never'"),
 			new AvailableOption(Settings.CONFIG_CONNECTION_TIMEOUT,
-					"The timeout in milliseconds that will be used for any remote connections")
+					"The timeout in milliseconds that will be used for any remote connections"),
+			new AvailableOption(Settings.CONFIG_REPOS_MIRROR,
+					"Mirror for the dependency repositories (--repos, //REPOS and transitive ones), as '[<mirrorOf>=]<url>' (the url can also be a --repos shorthand or relative path). Without <mirrorOf> it mirrors 'external:*'. Use 'repos-mirror.<id>' for more mirrors or your own id. Takes precedence over mirrors in settings.xml"),
+			new AvailableOption(Settings.CONFIG_MAVEN_SETTINGS,
+					"Path to the Maven settings.xml to use instead of ~/.m2/settings.xml (the JBANG_MAVEN_SETTINGS environment variable takes precedence)")
 	};
 
 	@Override
 	public Integer doCall() throws IOException {
 		return missingSubcommand();
+	}
+
+	@Override
+	public String prose() {
+		return "Reads and writes jbang settings in jbang.properties. A setting named\n"
+				+ "`<command>.<option>` becomes the default for that option, e.g. `edit.open`.\n"
+				+ "Changes go to the nearest config file unless you choose --global or --file.";
+	}
+
+	@Override
+	public List<String> examples() {
+		return Arrays.asList(
+				"${COMMAND-FULL-NAME} list",
+				"${COMMAND-FULL-NAME} set edit.open code",
+				"${COMMAND-FULL-NAME} get edit.open",
+				"${COMMAND-FULL-NAME} unset edit.open");
 	}
 
 	static abstract class BaseConfigCommand extends BaseCommand {
@@ -85,7 +105,7 @@ public class Config extends BaseCommand {
 		}
 	}
 
-	@CommandDefinition(name = "get", description = "Get a configuration value", generateHelp = true)
+	@CommandDefinition(name = "get", description = "Get a configuration value")
 	public static class ConfigGet extends BaseConfigCommand {
 		@Argument(paramLabel = "key", arity = "1", description = "The name of the configuration option to get", required = true)
 		String key;
@@ -104,8 +124,9 @@ public class Config extends BaseCommand {
 		}
 	}
 
-	@CommandDefinition(name = "set", description = "Set a configuration value", generateHelp = true)
+	@CommandDefinition(name = "set", description = "Set a configuration value")
 	public static class ConfigSet extends BaseConfigCommand {
+
 		@Argument(paramLabel = "key", index = "0", arity = "1", description = "The name of the configuration option to set", required = true)
 		String keyOrKeyValue;
 
@@ -138,9 +159,24 @@ public class Config extends BaseCommand {
 			Util.infoMsg("Option '" + key + "' set to '" + val + "' in " + cfgFile);
 			return ExitException.EXIT_OK;
 		}
+
+		@Override
+		public String prose() {
+			return "Sets a configuration value, either as separate key and value or as key=value. A\n"
+					+ "key of the form `<command>.<option>` (option name with any dashes removed) sets\n"
+					+ "the default for that option.";
+		}
+
+		@Override
+		public List<String> examples() {
+			return Arrays.asList(
+					"${COMMAND-FULL-NAME} edit.open code",
+					"${COMMAND-FULL-NAME} --global run.java 21",
+					"${COMMAND-FULL-NAME} format=json");
+		}
 	}
 
-	@CommandDefinition(name = "unset", description = "Remove a configuration value", generateHelp = true)
+	@CommandDefinition(name = "unset", description = "Remove a configuration value")
 	public static class ConfigUnset extends BaseConfigCommand {
 		@Argument(paramLabel = "key", arity = "1", description = "The name of the configuration option to remove", required = true)
 		String key;
@@ -168,7 +204,7 @@ public class Config extends BaseCommand {
 		}
 	}
 
-	@CommandDefinition(name = "list", description = "List active configuration values", generateHelp = true)
+	@CommandDefinition(name = "list", description = "List active configuration values")
 	public static class ConfigList extends BaseConfigCommand {
 		@Option(name = "show-origin", hasValue = false, description = "Show the origin of the configuration")
 		boolean showOrigin;

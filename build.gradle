@@ -1,33 +1,39 @@
+import groovy.json.JsonOutput
+import org.ajoberstar.grgit.Grgit
+import org.apache.tools.ant.filters.ReplaceTokens
 import org.gradle.crypto.checksum.Checksum
+import org.gradle.process.ExecOperations
+
+import javax.inject.Inject
 
 plugins {
 	id "distribution"
-	id "com.gradleup.shadow" version "8.3.9"
+	id "com.gradleup.shadow" version "8.3.11"
 	id "java"
 	id "jvm-test-suite"
 	id "com.github.breadmoirai.github-release" version "2.4.1"
 
 	id 'org.gradle.crypto.checksum' version '1.4.0'
-	id "com.diffplug.spotless" version "8.6.0"
+	id "com.diffplug.spotless" version "8.10.4"
+	id "org.openrewrite.rewrite" version "7.39.0"
 	id 'com.github.gmazzo.buildconfig' version "3.1.0"
 	id "com.geoffgranum.gradle-conventional-changelog" version "0.3.1"
-	id "org.asciidoctor.jvm.convert" version "3.3.2"
 	id "org.ajoberstar.grgit" version "4.1.1"
 	id "org.sonarqube" version "4.0.0.2929"
 	id 'jacoco'
 	id 'maven-publish'
 	id 'eu.maveniverse.gradle.plugins.nisse-gradle-plugin' version '0.9.2'
-	id 'io.qameta.allure-report' version '2.12.0'
-	id "io.qameta.allure-adapter-base" version "2.12.0"
+	id 'io.qameta.allure-report' version '4.3.1'
+	id "io.qameta.allure-adapter-base" version "4.3.1"
 }
 
 def allureVersion = '2.29.1'
-def aspectJVersion = '1.9.25'
+def aspectJVersion = '1.9.27'
 def assertjVersion = '3.27.7'
-def aeshVersion = '3.16.6'
-def devkitmanVersion = '0.4.9'
+def aeshVersion = '3.19.3'
+def devkitmanVersion = '0.4.13'
 def junitBomVersion = '5.14.4'
-def testcontainersVersion = '2.0.2'
+def testcontainersVersion = '2.0.5'
 def tambouiVersion = '0.4.0'
 def wiremockVersion = '3.13.2'
 
@@ -63,11 +69,11 @@ java {
 // Can be set via -PtestJavaVersion=<version> and -PtestJavaVendor=<vendor>
 // Example: ./gradlew test -PtestJavaVersion=17 -PtestJavaVendor=adoptium
 def testJavaVersion = project.hasProperty('testJavaVersion')
-	? JavaLanguageVersion.of(project.property('testJavaVersion') as Integer)
-	: JavaLanguageVersion.of(11)
+		? JavaLanguageVersion.of(project.property('testJavaVersion') as Integer)
+		: JavaLanguageVersion.of(11)
 def testJavaVendor = project.hasProperty('testJavaVendor')
-	? JvmVendorSpec.matching(project.property('testJavaVendor') as String)
-	: JvmVendorSpec.ADOPTIUM
+		? JvmVendorSpec.matching(project.property('testJavaVendor') as String)
+		: JvmVendorSpec.ADOPTIUM
 
 def testExecutionToolchain = project.javaToolchains.launcherFor {
 	languageVersion = testJavaVersion
@@ -78,7 +84,7 @@ def testExecutionToolchain = project.javaToolchains.launcherFor {
 // See https://docs.gradle.org/current/dsl/org.gradle.api.reporting.ReportingExtension.html
 // Extension is provided via Gradle's `reporting-base` plugin
 reporting {
-	baseDir = "$buildDir/reports"
+	baseDirectory = layout.buildDirectory.dir("reports")
 }
 
 allure {
@@ -152,43 +158,54 @@ sourceSets.main.compileClasspath += sourceSets.java9.output.classesDirs;
 
 dependencies {
 	implementation "dev.jbang:devkitman:${devkitmanVersion}"
+	constraints {
+		// Devkitman still depends on HttpClient 5.6; upgrade its cache parent for the client/core security fixes.
+		runtimeOnly 'org.apache.httpcomponents.client5:httpclient5-cache:5.6.5'
+	}
 
-	implementation 'org.jspecify:jspecify:1.0.0'
+	implementation 'org.jspecify:jspecify:1.0.1'
 	implementation 'org.apache.commons:commons-text:1.15.0'
 	implementation 'org.apache.commons:commons-compress:1.27.1'
 	implementation("org.aesh:aesh:${aeshVersion}") {
 		exclude group: 'org.aesh', module: 'readline'
 	}
-	implementation 'org.aesh:readline-api:3.16.2'
+	implementation 'org.aesh:readline-api:3.19.2'
 	annotationProcessor "org.aesh:aesh-processor:${aeshVersion}"
 	implementation 'io.quarkus.qute:qute-core:1.13.7.Final'
 	implementation 'org.codehaus.plexus:plexus-java:1.5.2'
-	implementation 'com.google.code.gson:gson:2.13.2'
-	implementation 'org.jsoup:jsoup:1.17.1'
+	implementation 'com.google.code.gson:gson:2.15.0'
+	implementation 'org.jsoup:jsoup:1.23.2'
 	implementation 'org.codejive:java-properties:0.0.7'
 
-	implementation "org.slf4j:slf4j-nop:2.0.18"
-	implementation "org.slf4j:jcl-over-slf4j:2.0.18"
-	implementation "org.jboss:jandex:2.2.3.Final"
+	implementation "org.slf4j:slf4j-nop:2.0.20"
+	implementation "org.slf4j:jcl-over-slf4j:2.0.20"
+	implementation "io.smallrye:jandex:3.2.3"
 
-	implementation "eu.maveniverse.maven.mima:context:2.4.36"
-	runtimeOnly    "eu.maveniverse.maven.mima.runtime:standalone-static:2.4.36"
-	implementation "eu.maveniverse.maven.domtrip:domtrip-core:1.5.2"
-	implementation "eu.maveniverse.maven.domtrip:domtrip-maven:1.5.2"
+	implementation "eu.maveniverse.maven.mima:context:3.0.3"
+	runtimeOnly    "eu.maveniverse.maven.mima.runtime:standalone-static:3.0.3"
+	implementation "eu.maveniverse.maven.domtrip:domtrip-core:1.8.0"
+	implementation "eu.maveniverse.maven.domtrip:domtrip-maven:1.8.0"
 
 	implementation "dev.tamboui:tamboui-toolkit:$tambouiVersion"
 	implementation "dev.tamboui:tamboui-aesh-backend:$tambouiVersion"
 
 	// used in JBang as well (aside of nisse plugin in the build)
-	implementation "eu.maveniverse.maven.nisse:core:0.9.2"
-	implementation "eu.maveniverse.maven.nisse.sources:os-source:0.9.2"
+	implementation "eu.maveniverse.maven.nisse:core:0.9.11"
+	implementation "eu.maveniverse.maven.nisse.sources:os-source:0.9.11"
 
 	testImplementation platform("org.junit:junit-bom:${junitBomVersion}")
 	testImplementation "org.junit.jupiter:junit-jupiter"
 	testImplementation "org.junit.platform:junit-platform-launcher"
-	testImplementation "com.github.stefanbirkner:system-rules:1.17.2"
+	// system-rules depends on junit:junit-dep:[4.9,); a version range makes Gradle query
+	// Maven Central every 24h even with a warm cache, so pin what it resolved to
+	testImplementation("com.github.stefanbirkner:system-rules:1.17.2") {
+		exclude group: 'junit', module: 'junit-dep'
+	}
+	testImplementation "junit:junit:4.11"
 	testImplementation "org.assertj:assertj-core:${assertjVersion}"
 	testImplementation "org.hamcrest:hamcrest:3.0"
+	// generates class files for tests (e.g. synthetic methods javac cannot emit)
+	testImplementation "net.bytebuddy:byte-buddy:1.18.17"
 	testImplementation "org.wiremock:wiremock:${wiremockVersion}"
 	testImplementation platform("io.qameta.allure:allure-bom:$allureVersion")
 	testImplementation "io.qameta.allure:allure-junit5"
@@ -200,9 +217,8 @@ dependencies {
 			allureRawResultElements(files(dir.trim()))
 		}
 	} else {
-		allureRawResultElements(files("$buildDir/allure-results"))
+		allureRawResultElements(files(layout.buildDirectory.dir("allure-results")))
 	}
-
 }
 
 buildConfig {
@@ -218,10 +234,13 @@ tasks.withType(Test).configureEach {
 	maxParallelForks = Runtime.runtime.availableProcessors().intdiv(2) ?: 1
 }
 
-// to enable reproducible builds
-tasks.withType(AbstractArchiveTask) {
-	preserveFileTimestamps = false
-	reproducibleFileOrder = true
+// Reproducible archives are the default in Gradle 9; stamp entries with the commit time instead of 1980-02-01.
+// (The shadow jar ignores this and keeps 1980-02-01.)
+def commitTimeMillis = providers.exec {
+	commandLine 'git', 'log', '-1', '--format=%ct'
+}.standardOutput.asText.map { it.trim().toLong() * 1000 }
+tasks.withType(AbstractArchiveTask).configureEach {
+	reproducibleFileTimestamp = commitTimeMillis
 }
 
 sonarqube {
@@ -233,10 +252,10 @@ sonarqube {
 }
 
 spotless {
-	lineEndings 'UNIX'
+	lineEndings = 'UNIX'
 	format 'misc', {
 		target '**/*.gradle', '**/*.md', '**/.gitignore'
-		targetExclude 'CONTRIBUTORS.md', 'src/main/scripts/container/README.md', 'build/**/*', 'out/**/*'
+		targetExclude 'CONTRIBUTORS.md', 'src/main/scripts/container/README.md', 'build/**/*', 'out/**/*', '.specs/**/*'
 		// all-contributor bot adds non-indented code
 		trimTrailingWhitespace()
 		leadingSpacesToTabs(4)
@@ -252,7 +271,44 @@ spotless {
 		targetExclude 'build/test-results', fileTree('.idea')
 		target '**/*.xml', '**/*.nuspec'
 	}
+	groovyGradle {
+		target 'build.gradle', 'settings.gradle' // Automatically matches settings.gradle and build.gradle
+		greclipse()       // Optional: formats Groovy code using Eclipse Groovy formatter
+		trimTrailingWhitespace()
+		endWithNewline()
+	}
 }
+
+rewrite {
+	// Replace unnecessary fully-qualified type names with simple names + imports.
+	// OpenRewrite resolves types from the compile classpath, so unlike text-level
+	// formatters it can do this safely across the whole module.
+	activeRecipe('org.openrewrite.java.ShortenFullyQualifiedTypeReferences')
+	activeStyle('dev.jbang.ImportStyle')
+	// Guardrail: `rewriteDryRun` fails the build if any FQN could still be shortened.
+	failOnDryRunResults = true
+	// Skip Gradle/Groovy scripts: OpenRewrite's Groovy support shortens stdlib
+	// types (e.g. groovy.json.JsonOutput) without adding the needed import.
+	exclusion('*.gradle', 'settings.gradle', '**/*.gradle', '**/*.gradle.kts')
+}
+
+// Single entry points for code formatting = OpenRewrite (shorten FQNs) + Spotless (layout).
+// OpenRewrite adds imports; Spotless then orders/formats them, so Spotless must run after.
+tasks.named('spotlessApply').configure { mustRunAfter('rewriteRun') }
+tasks.named('spotlessCheck').configure { mustRunAfter('rewriteDryRun') }
+tasks.register('format') {
+	group = 'formatting'
+	description = 'Apply all code formatting (OpenRewrite + Spotless)'
+	dependsOn('rewriteRun', 'spotlessApply')
+}
+tasks.register('formatCheck') {
+	group = 'formatting'
+	description = 'Verify all code formatting (OpenRewrite + Spotless)'
+	dependsOn('rewriteDryRun', 'spotlessCheck')
+}
+// Make the formatting gate a first-class part of `check` (Spotless already wires
+// spotlessCheck into check; this adds the OpenRewrite dry-run alongside it).
+tasks.named('check').configure { dependsOn('formatCheck') }
 
 nisseConfig {
 	jgit {
@@ -275,9 +331,13 @@ afterEvaluate {
 		throw new GradleException("Invalid computed version '${resolvedVersion}'. Ensure semantic version tags exist (e.g., 'v0.120.0') or check fetch-depth/clone strategy.")
 	}
 	version = resolvedVersion
+	// Set here rather than in a doFirst so the manifest written during up-to-date
+	// checks has it too and a version change counts as a change of the jars
+	jar.manifest.attributes('JBang-Version': version)
+	shadowJar.manifest.attributes('JBang-Version': version)
 }
 
-task printVersion {
+tasks.register('printVersion') {
 	group = "versioning"
 	description = "Print the project version"
 	doLast {
@@ -285,9 +345,11 @@ task printVersion {
 	}
 }
 
-task versionTxt() {
+tasks.register('versionTxt') {
 	doLast {
-		new File(project.buildDir, "tmp/version.txt").text = project.version
+		def versionFile = layout.buildDirectory.file("tmp/version.txt").get().asFile
+		versionFile.parentFile.mkdirs()
+		versionFile.text = project.version
 	}
 }
 
@@ -299,11 +361,16 @@ def commonSpec = project.copySpec {
 	from(shadowJar) {
 		into 'bin'
 	}
-	from(project.buildDir.toPath().resolve('tmp')) {
+	from(layout.buildDirectory.dir('tmp')) {
 		include 'version.txt'
 	}
+	// Gradle 9 archives default to 0644 for files, so set the exec bit explicitly
 	from('src/main/scripts') {
 		include 'jbang'
+		into 'bin'
+		filePermissions { unix('rwxr-xr-x') }
+	}
+	from('src/main/scripts') {
 		include 'jbang.cmd'
 		include 'jbang.ps1'
 		into 'bin'
@@ -312,10 +379,11 @@ def commonSpec = project.copySpec {
 	// Scripts look for the platform-named binary first, then fall back to jbang.bin
 	def nativeExecName = getNativeExecutableName()
 	def platformNativeExecName = getPlatformNativeExecutableName()
-	from(project.buildDir.toPath().resolve('native-image')) {
+	from(layout.buildDirectory.dir('native-image')) {
 		include nativeExecName
 		rename nativeExecName, platformNativeExecName
 		into 'bin'
+		filePermissions { unix('rwxr-xr-x') }
 	}
 }
 
@@ -381,14 +449,11 @@ tasks.register('latestNativeDistTar', Tar) {
 jar {
 	manifest {
 		attributes(
-			'Main-Class': 'dev.jbang.Main',
-			'Enable-Final-Field-Mutation': 'ALL-UNNAMED'
+				'Main-Class': 'dev.jbang.Main',
+				'Enable-Final-Field-Mutation': 'ALL-UNNAMED'
 		)
 	}
 	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-	doFirst {
-		manifest.attributes('JBang-Version': project.version)
-	}
 }
 
 // Common compiler settings for all Java compilation tasks
@@ -413,23 +478,11 @@ compileJava9Java {
 }
 
 shadowJar {
-	/*minimize() {
-		//exclude(dependency('org.slf4j:slf4j-api:.*'))
-		exclude(dependency('dev.jbang:devkitman:.*'))
-		exclude(dependency('eu.maveniverse.maven.mima:context:.*'))
-		exclude(dependency('eu.maveniverse.maven.mima.runtime:standalone-static:.*'))
-		exclude(dependency('org.slf4j:jcl-over-slf4j:.*'))
-		exclude(dependency('org.slf4j:slf4j-nop:.*'))
-		exclude(dependency('org.jboss.logging:jboss-logging:.*'))
-	}*/
 	mergeServiceFiles()
 	manifest {
 		attributes(
-			'Main-Class': 'dev.jbang.Main'
+				'Main-Class': 'dev.jbang.Main'
 		)
-	}
-	doFirst {
-		manifest.attributes('JBang-Version': project.version)
 	}
 	archiveFileName = "${archiveBaseName.get()}.${archiveExtension.get()}"
 }
@@ -439,21 +492,21 @@ test {
 		excludeTags 'benchmark'
 	}
 	javaLauncher = testExecutionToolchain
-	def jvmArgsList = ["-javaagent:${configurations.agent.singleFile}"] // for allure reporting
+	def jvmArgsList = [
+		"-javaagent:${configurations.agent.singleFile}"
+	] // for allure reporting
 	if (testJavaVersion.asInt() >= 9) {
 		jvmArgsList.addAll([
-			"--add-opens", "java.base/java.lang=ALL-UNNAMED",
-			"--add-opens", "java.base/java.util=ALL-UNNAMED"
+			"--add-opens",
+			"java.base/java.lang=ALL-UNNAMED",
+			"--add-opens",
+			"java.base/java.util=ALL-UNNAMED"
 		])
 	}
 	jvmArgs = jvmArgsList
-	//testLogging.showStandardStreams = true
-
-	/*testLogging {
-		events "passed", "skipped", "failed"
-		exceptionFormat "full"
-	}*/
-	//timeout.set(Duration.ofSeconds(60))
+	// Help follows the live terminal width in aesh 3.19; pin it so help-output
+	// assertions stay deterministic regardless of the runner's terminal/COLUMNS.
+	systemProperty('aesh.help.width', '80')
 
 	jacoco {
 		enabled = false
@@ -463,9 +516,12 @@ test {
 	systemProperty('jbang.test.wiremock.enable', project.findProperty('disableWiremock') == 'true' ? 'false' : 'true')
 }
 
-task benchmark(type: Test) {
+tasks.register('benchmark', Test) {
 	description = 'Run startup benchmark tests'
 	group = 'verification'
+	// Gradle 9 no longer wires custom Test tasks to the test source set
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
 	useJUnitPlatform() {
 		includeTags 'benchmark'
 	}
@@ -473,8 +529,10 @@ task benchmark(type: Test) {
 	def jvmArgsList = []
 	if (testJavaVersion.asInt() >= 9) {
 		jvmArgsList.addAll([
-			"--add-opens", "java.base/java.lang=ALL-UNNAMED",
-			"--add-opens", "java.base/java.util=ALL-UNNAMED"
+			"--add-opens",
+			"java.base/java.lang=ALL-UNNAMED",
+			"--add-opens",
+			"java.base/java.util=ALL-UNNAMED"
 		])
 	}
 	jvmArgs = jvmArgsList
@@ -483,7 +541,7 @@ task benchmark(type: Test) {
 }
 
 jacoco {
-	toolVersion = '0.8.14' // 0.8.14 supports java 25
+	toolVersion = '0.8.16' // 0.8.14 supports java 25
 }
 
 jacocoTestReport {
@@ -541,108 +599,124 @@ testing {
 
 tasks.named('integrationTest') {
 	dependsOn("installDist") // todo: move to after buildDist
+	// the ITs run the installed launcher scripts and copy the itests folder,
+	// neither of which is on the test classpath
+	inputs.files(tasks.named('installDist')).withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.dir('itests').withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 tasks.named('compileIntegrationTestJava') {
 	options.compilerArgs.addAll(['--release', '11']) // wiremock requires java 11
 }
 
-task karateExecute(type: JavaExec) {
+tasks.register('karateExecute', JavaExec) {
 	classpath = sourceSets.test.runtimeClasspath
 	mainClass = System.properties.getProperty('mainClass')
 }
 
-task copyResources(type: Copy) {
+tasks.register('copyResources', Copy) {
 	from "${projectDir}/src/main/resources"
-	into "${buildDir}/classes/java/main"
+	into layout.buildDirectory.dir("classes/java/main")
 }
-processResources.dependsOn copyResources
+processResources.dependsOn tasks.named('copyResources')
 
 
-task copyTestResources(type: Copy) {
+tasks.register('copyTestResources', Copy) {
 	from "${projectDir}/itests"
-	into "${buildDir}/classes/java/test/itests"
+	into layout.buildDirectory.dir("classes/java/test/itests")
 }
-processTestResources.dependsOn copyTestResources
+processTestResources.dependsOn tasks.named('copyTestResources')
 
-task createChecksum(type: Checksum) {
+tasks.register('createChecksum', Checksum) {
 	dependsOn(assembleDist)
-	files = files([distZip, latestDistZip, distTar, latestDistTar].outputs.files.flatten())
+	files = files([
+		distZip,
+		latestDistZip,
+		distTar,
+		latestDistTar
+	].outputs.files.flatten())
 	outputDir = distZip.destinationDirectory.asFile.get()
 	algorithm = Checksum.Algorithm.SHA256
 }
 
-task container(type: Copy) {
-	dependsOn(createChecksum)
+tasks.register('container', Copy) {
+	dependsOn(tasks.named('createChecksum'))
 	inputs.property('version', provider { project.version })
 	from('src/main/scripts/container/')
 	include('*')
-	into(buildDir.toString() + '/container')
+	into(layout.buildDirectory.dir('container'))
 	doFirst { t ->
-		t.filter(org.apache.tools.ant.filters.ReplaceTokens,
-				tokens: [
-						projectVersion: project.version,
-						sha256        : new File(distZip.archiveFile.asFile.get().absolutePath + '.sha256').text
-				]
+		t.filter(ReplaceTokens,
+		tokens: [
+			projectVersion: project.version,
+			sha256        : new File(distZip.archiveFile.asFile.get().absolutePath + '.sha256').text
+		]
 		)
 	}
 }
 
-task spec(type: Copy) {
-	dependsOn(createChecksum)
+tasks.register('spec', Copy) {
+	dependsOn(tasks.named('createChecksum'))
 	inputs.property('version', provider { project.version })
 	from('src/main/scripts/spec/jbang.spec')
-	into(buildDir.toString() + '/spec')
+	into(layout.buildDirectory.dir('spec'))
 	doFirst { t ->
-		t.filter(org.apache.tools.ant.filters.ReplaceTokens,
-				tokens: [
-						projectVersion: project.version,
-						sha256        : new File(distZip.archiveFile.asFile.get().absolutePath + '.sha256').text
-				]
+		t.filter(ReplaceTokens,
+		tokens: [
+			projectVersion: project.version,
+			sha256        : new File(distZip.archiveFile.asFile.get().absolutePath + '.sha256').text
+		]
 		)
 	}
 }
 
-task chocolatey(type: Copy) {
-	dependsOn(createChecksum)
+tasks.register('chocolatey', Copy) {
+	dependsOn(tasks.named('createChecksum'))
 	inputs.property('version', provider { project.version })
 	from('src/main/scripts/choco')
-	into(buildDir.toString() + '/choco')
+	into(layout.buildDirectory.dir('choco'))
 	doFirst { t ->
-		t.filter(org.apache.tools.ant.filters.ReplaceTokens,
-				tokens: [
-						projectVersion: project.version,
-						sha256        : new File(distZip.archiveFile.asFile.get().absolutePath + '.sha256').text
-				]
+		t.filter(ReplaceTokens,
+		tokens: [
+			projectVersion: project.version,
+			sha256        : new File(distZip.archiveFile.asFile.get().absolutePath + '.sha256').text
+		]
 		)
 	}
 }
 
-task copyITests(type: Copy) {
+tasks.register('copyITests', Copy) {
 	from "${projectDir}/itests"
-	into "${buildDir}/itests"
+	into layout.buildDirectory.dir("itests")
 }
 
-task tagVersion {
+interface ExecOps {
+	@Inject
+	ExecOperations getExecOperations()
+}
+
+tasks.register('tagVersion') {
 	group = "versioning"
 	description = "Tag and push the current version in git"
+	// Project.exec was removed in Gradle 9; use the ExecOperations service
+	def execOps = objects.newInstance(ExecOps).execOperations
+	def tagName = 'v' + project.version
 	doLast {
-		def tagName = 'v' + project.version
 		println 'Tagging with ' + tagName
 		def existingTag = new ByteArrayOutputStream()
-		exec {
+		execOps.exec {
 			commandLine 'git', 'tag', '-l', tagName
 			standardOutput = existingTag
 		}
 		if (existingTag.toString().trim()) {
 			// Tag exists — verify it points to HEAD
 			def tagSha = new ByteArrayOutputStream()
-			exec {
+			execOps.exec {
 				commandLine 'git', 'rev-list', '-n', '1', tagName
 				standardOutput = tagSha
 			}
 			def headSha = new ByteArrayOutputStream()
-			exec {
+			execOps.exec {
 				commandLine 'git', 'rev-parse', 'HEAD'
 				standardOutput = headSha
 			}
@@ -653,26 +727,16 @@ task tagVersion {
 				throw new GradleException("Tag '${tagName}' already exists but points to ${tagSha.toString().trim()}, not HEAD (${headSha.toString().trim()})")
 			}
 		}
-		exec {
+		execOps.exec {
 			commandLine 'git', 'tag', '-a', tagName, '-m', tagName
 		}
-		exec {
+		execOps.exec {
 			commandLine 'git', 'push', 'origin', tagName
 		}
 	}
 }
 
-asciidoctor {
-	sourceDir = file('.')
-	sources {
-		include 'readme.adoc'
-	}
-	outputDir = file('build/docs')
-	logDocuments = true
-	baseDirFollowsSourceDir()
-}
-
-task clidoc(type: Exec) {
+tasks.register('clidoc', Exec) {
 	doFirst {
 		println 'Generating cli man pages'
 		commandLine 'build/install/jbang/bin/jbang', '--cp', 'build/install/jbang/bin/jbang.jar', 'docs/genadoc.java', '-d', 'docs/modules/cli', '--force', 'dev.jbang.cli.JBang'
@@ -693,12 +757,12 @@ build.dependsOn(spec)
 // clidoc not auto included as it depends on jbang...which isn't built at this time.
 //build.dependsOn(clidoc)
 
-compileJava.dependsOn(copyResources);
-compileJava.dependsOn(compileJava9Java);
-compileTestJava.dependsOn(compileJava9Java);
+compileJava.dependsOn(tasks.named('copyResources'))
+compileJava.dependsOn(compileJava9Java)
+compileTestJava.dependsOn(compileJava9Java)
 
 // Don't know how to tell shadowJar _not_ to depend on this
-shadowJar.dependsOn(copyTestResources);
+shadowJar.dependsOn(tasks.named('copyTestResources'))
 
 // Function to generate parentSuite value based on environment
 def generateParentSuite(boolean isIntegrationTest = false, org.gradle.jvm.toolchain.JavaLanguageVersion testJavaVersion) {
@@ -722,7 +786,7 @@ def generateParentSuite(boolean isIntegrationTest = false, org.gradle.jvm.toolch
 	}
 	parts.add(javaVersionStr)
 	try {
-		def grgit = org.ajoberstar.grgit.Grgit.open(dir: project.rootDir)
+		def grgit = Grgit.open(dir: project.rootDir)
 		def gitSha = grgit.head().id
 		if (gitSha != null && !gitSha.isEmpty()) {
 			parts.add(gitSha.substring(0, Math.min(7, gitSha.length())))
@@ -816,7 +880,7 @@ tasks.named("spotlessXml").configure { dependsOn("copyITests") }
 
 
 // Native image build task
-task nativeImage(type: Exec) {
+tasks.register('nativeImage', Exec) {
 	dependsOn shadowJar
 	description = "Build native image executable"
 	group = "build"
@@ -830,8 +894,8 @@ task nativeImage(type: Exec) {
 	}
 
 	def nativeImageCmd = System.getenv("GRAALVM_HOME") ?
-		"${System.getenv('GRAALVM_HOME')}${File.separator}bin${File.separator}${nativeImageName}" :
-		"${nativeImageName}"
+			"${System.getenv('GRAALVM_HOME')}${File.separator}bin${File.separator}${nativeImageName}" :
+			"${nativeImageName}"
 
 
 	// Ensure output directory exists
@@ -840,14 +904,13 @@ task nativeImage(type: Exec) {
 	}
 
 	commandLine nativeImageCmd, "-jar", jarPath, "${outputDir}${File.separator}${nativeExecName}",
-				"-H:ConfigurationFileDirectories=${projectDir}/src/native-image/config",
-				"-H:+ReportExceptionStackTraces",
+			"-H:ConfigurationFileDirectories=${projectDir}/src/native-image/config",
+			"-H:+ReportExceptionStackTraces",
 
-				"--enable-https",
-				"--exact-reachability-metadata", // https://www.graalvm.org/latest/reference-manual/native-image/metadata/ & https://github.com/oracle/graal/issues/7962
-				"--enable-url-protocols=jar", // to allow urlclassloader to scan file. https://github.com/oracle/graal/issues/1956 https://www.graalvm.org/jdk25/reference-manual/native-image/dynamic-features/URLProtocols/
-				"-H:-ParseRuntimeOptions" // so -Dkey=value will continue to be passed to jbang
-
+			"--enable-https",
+			"--exact-reachability-metadata", // https://www.graalvm.org/latest/reference-manual/native-image/metadata/ & https://github.com/oracle/graal/issues/7962
+			"--enable-url-protocols=jar", // to allow urlclassloader to scan file. https://github.com/oracle/graal/issues/1956 https://www.graalvm.org/jdk25/reference-manual/native-image/dynamic-features/URLProtocols/
+			"-H:-ParseRuntimeOptions" // so -Dkey=value will continue to be passed to jbang
 
 
 	doFirst {
@@ -859,13 +922,13 @@ task nativeImage(type: Exec) {
 
 	doLast {
 		// If double named (happens on windows) rename it back
-			def doubleExeFile = new File(outputDir, nativeExecName + ".exe")
-			if (doubleExeFile.exists()) {
-				def moved = doubleExeFile.renameTo(new File(outputDir, nativeExecName))
-				if (!moved) {
-					throw new RuntimeException("Failed to rename ${doubleExeFile} to ${nativeExecName}")
-				}
+		def doubleExeFile = new File(outputDir, nativeExecName + ".exe")
+		if (doubleExeFile.exists()) {
+			def moved = doubleExeFile.renameTo(new File(outputDir, nativeExecName))
+			if (!moved) {
+				throw new RuntimeException("Failed to rename ${doubleExeFile} to ${nativeExecName}")
 			}
+		}
 		println "Native image built successfully: ${outputDir}/${nativeExecName}"
 	}
 
@@ -892,14 +955,14 @@ tasks.named("latestDistZip").configure {
 group = "dev.jbang"
 
 // Generate Allure environment.properties before tests run
-task generateAllureEnvironment {
+tasks.register('generateAllureEnvironment') {
 	description = "Generate Allure environment.properties with CI or local metadata"
 	group = "verification"
 
 	doLast {
 		def env = System.getenv()
 		def props = new Properties()
-		def allureDir = file("$buildDir/allure-results")
+		def allureDir = layout.buildDirectory.dir("allure-results").get().asFile
 		allureDir.mkdirs()
 
 		if (env['GITHUB_ACTIONS'] == 'true') {
@@ -919,7 +982,7 @@ task generateAllureEnvironment {
 		props.setProperty('User', System.getProperty('user.name'))
 		props.setProperty('ProjectVersion', project.version.toString())
 		try {
-			def grgit = org.ajoberstar.grgit.Grgit.open(dir: project.rootDir)
+			def grgit = Grgit.open(dir: project.rootDir)
 			props.setProperty('GitBranch', grgit.branch.current().name)
 			props.setProperty('GitCommit', grgit.head().id)
 		} catch (ignored) {
@@ -933,8 +996,8 @@ task generateAllureEnvironment {
 
 		def osKey = (env['RUNNER_OS'] ?: System.getProperty('os.name')).replaceAll(/\s+/, '_')
 		def javaMajor = System.getProperty('java.version').split('\\.')[0] == '1'
-			? System.getProperty('java.version').split('\\.')[1]
-			: System.getProperty('java.version').split('\\.')[0]
+				? System.getProperty('java.version').split('\\.')[1]
+				: System.getProperty('java.version').split('\\.')[0]
 		def runnerName = env['RUNNER_OS'] ? "${env['RUNNER_OS']}-latest java${javaMajor}" : "local"
 		def executor = [
 			name      : runnerName,
@@ -942,11 +1005,11 @@ task generateAllureEnvironment {
 			reportName: "Allure Report (${osKey})",
 			buildName : env['GITHUB_RUN_NUMBER'] ? "ci-build #${env['GITHUB_RUN_NUMBER']} ${osKey}" : 'local',
 			buildUrl  : (env['GITHUB_SERVER_URL'] && env['GITHUB_REPOSITORY'] && env['GITHUB_RUN_ID'])
-				? "${env['GITHUB_SERVER_URL']}/${env['GITHUB_REPOSITORY']}/actions/runs/${env['GITHUB_RUN_ID']}"
-				: '',
+			? "${env['GITHUB_SERVER_URL']}/${env['GITHUB_REPOSITORY']}/actions/runs/${env['GITHUB_RUN_ID']}"
+			: '',
 			buildOrder: (env['GITHUB_RUN_NUMBER'] ?: '0') as Integer,
 		]
-		new File(allureDir, 'executor.json').text = groovy.json.JsonOutput.toJson(executor)
+		new File(allureDir, 'executor.json').text = JsonOutput.toJson(executor)
 	}
 }
 

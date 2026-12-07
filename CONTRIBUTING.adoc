@@ -69,17 +69,18 @@ See the configuration guidelines in the link:readme.adoc#usage-on-windows[Usage 
 
 == Conventional Commits + squash and merge
 
-To make releasing as automated and fast as possible we (since 2020-09-13) use https://www.conventionalcommits.org. On Pull-request we have https://github.com/zeke/semantic-pull-requests running to sanitize that at least PR title or one commit uses the conventional commit format.
+To make releasing as automated and fast as possible we (since 2020-09-13) use https://www.conventionalcommits.org. Make sure your PR title follows the conventional commit format (e.g. `fix:`, `feat:`, `docs:`, `build:`), as it becomes the squashed commit message and thus the changelog entry. On pull requests we have https://github.com/Ezard/semantic-prs running to check that at least the PR title or one commit uses the conventional commit format.
 
 Intent is that on merge we squash to get as clean as changelog as possible.
 
 == Source formatting
 
-The build uses the https://github.com/diffplug/spotless[spotless] plugin to ensure Java and other files are formatted uniformly.
-If your build fails due to formatting errors then run `gradle spotlessApply` and it will reformat to be compatible.
+The build uses the https://github.com/diffplug/spotless[Spotless] plugin (layout/formatting) together with the https://docs.openrewrite.org[OpenRewrite] `ShortenFullyQualifiedTypeReferences` recipe (replaces unnecessary fully-qualified type names with imports) to keep sources uniform.
+If your build fails due to formatting errors then run `gradle format` and it will reformat/rewrite to be compatible.
+Use `gradle formatCheck` to verify without changing any files - this is what CI runs.
 
 If you are running on a bash capable system the following pre-commit hook from https://github.com/diffplug/spotless/issues/178#issuecomment-735284262[spotless issues] is useful to help remember applying correct formatting
-before `git push`:
+before `git push` (note: it only runs Spotless; run `gradle format` to also shorten fully-qualified names):
 
 [source,shell]
 ----
@@ -98,7 +99,7 @@ You can see the current version by running `./gradlew printVersion` - if you hav
 
 For pull-requests don't try and trigger bump of a version; we'll apply that once it is time for a release.
 
-NOTE: The `dev.jbang.VersionProvider` class will show a compile error in IDE's but ignore that, the `BUILDCONFIG` class gets generated during the Gradle build.
+NOTE: The `dev.jbang.util.Util` class will show a compile error in IDE's but ignore that, the `BUILDCONFIG` class gets generated during the Gradle build.
 
 == How releases are made
 
@@ -106,7 +107,7 @@ Run a build check to see if things are clean:
 
 [source,shell]
 ----
-$ gradle spotlessApply build clean
+$ gradle format build clean
 ----
 
 if nothing changed (use `git status`) then run:

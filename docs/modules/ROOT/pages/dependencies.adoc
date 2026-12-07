@@ -162,7 +162,8 @@ And finally if the link you provide is to a specific branch of the project then 
 `#:SNAPSHOT` to the URL. (If you have both a branch and a module name then use `#name-of-module:SNAPSHOT`)
 
 Note: if no branch specified `main-SNAPSHOT` will be used and if you list `main` or `master` they will both
-be treated as if you want the snapshot version.
+be treated as if you want the snapshot version. To use the `main` or `master` version as-is, end the URL with a
+bare `:` (`#:` or `#name-of-module:`).
 
 .Examples of links and their resulting locator:
 |===
@@ -184,6 +185,9 @@ be treated as if you want the snapshot version.
 
 |https://github.com/jbangdev/jbang/tree/mybranch#mymodule:SNAPSHOT
 |com.github.jbangdev.jbang: mymodule:mybranch-SNAPSHOT
+
+|https://github.com/jbangdev/jbang/tree/main#mymodule:
+|com.github.jbangdev.jbang:mymodule:main
 |===
 
 == Offline mode
@@ -197,7 +201,7 @@ JBang can download sources for your dependencies and make them available in your
 
 == Repositories
 
-By default `jbang` uses https://repo1.maven.org/maven2/[maven central].
+By default `jbang` uses https://repo.maven.apache.org/maven2/[maven central].
 
 And if you are using the above mentioned URL dependencies https://jitpack.io[jitpack] will be added automatically as well.
 
@@ -209,13 +213,16 @@ For ease of use there are also a few shorthands to use popular commonly availabl
 |===
 |Short name | Description
 |`central`
-|Maven Central (`https://repo1.maven.org/maven2/`)
+|Maven Central (`https://repo.maven.apache.org/maven2/`)
 
 |`jcenter` *(deprecated, do not use)*
 |`https://jcenter.bintray.com/` *(defunct, redirects to Maven Central; do not use)*
 
 |`google`
-|`https://maven.google.com/`
+|Google's Maven repository for Android and Google libraries (`https://maven.google.com/`). Not a copy of Maven Central.
+
+|`google-central`
+|Google's mirror of Maven Central (`https://maven-central.storage-download.googleapis.com/maven2/`)
 
 |`jitpack`
 |`https://jitpack.io/`
@@ -235,12 +242,54 @@ If you add any `//REPOS` lines `jbang` will no longer consult `mavencentral` thu
 
 [TIP]
 ====
-For secure authentication `jbang` will honor `~/.m2/settings.xml` and `~/.m2/settings-security.xml` for configuring
-username/passwords. Credentials from `~/.netrc`, `GITHUB_TOKEN`, `GITLAB_TOKEN`, and git credential helpers
-are also applied automatically — see xref:configuration.adoc#_http_authentication[HTTP Authentication] for details.
+For secure authentication `jbang` will honor `<server>` username/passwords in `~/.m2/settings.xml`, including
+passwords encrypted with Maven's <<encrypted-passwords,password encryption>>. Credentials from `~/.netrc`, `GITHUB_TOKEN`, `GITLAB_TOKEN`, and git credential helpers
+are also applied automatically — see xref:configuration.adoc#http-authentication[HTTP Authentication] for details.
 ====
 
 By default, `jbang` uses `~/.m2` as local repository, but this can be overwritten by the environment variable `JBANG_REPO`.
+
+`jbang` reads Maven settings from `~/.m2/settings.xml`. To use another file, for example a per-project or CI specific one, set the `JBANG_MAVEN_SETTINGS` environment variable or the `maven-settings` configuration key (the environment variable wins):
+
+[source,bash]
+----
+export JBANG_MAVEN_SETTINGS=/path/to/settings.xml
+# or
+jbang config set maven-settings /path/to/settings.xml
+----
+
+Maven 4's `maven.user.settings` and `maven.user.conf` system properties (e.g. via `JBANG_JAVA_OPTIONS`) are honored as well, with `JBANG_MAVEN_SETTINGS`/`maven-settings` taking precedence.
+
+Mirrors, proxies, `<server>` credentials and `<localRepository>` are taken from that file. See xref:configuration.adoc#maven-mirrors[Maven mirrors] for using a mirror or repository manager.
+
+[#encrypted-passwords]
+==== Encrypted passwords
+
+`<server>` passwords encrypted as described in https://maven.apache.org/guides/mini/guide-encryption.html[Maven's password encryption guide] work in `jbang` without any extra setup. A password in curly braces is decrypted with the master password from `~/.m2/settings-security.xml`:
+
+[source,xml]
+----
+<!-- ~/.m2/settings-security.xml -->
+<settingsSecurity>
+  <master>{jSMOWnoPFgsHVpMvz5VrIt5kRbzGpI8u+9EF1iFQyJQ=}</master>
+</settingsSecurity>
+----
+
+[source,xml]
+----
+<!-- ~/.m2/settings.xml -->
+<settings>
+  <servers>
+    <server>
+      <id>acme</id>
+      <username>alice</username>
+      <password>{COQLCE6DU6GtcS5P=}</password>
+    </server>
+  </servers>
+</settings>
+----
+
+The encrypted values are produced by `mvn --encrypt-master-password` and `mvn --encrypt-password`. As with plain passwords, the `<id>` must match the repository or mirror id. `settings-security.xml` is always read from `~/.m2`, also when `JBANG_MAVEN_SETTINGS` points to another `settings.xml`.
 
 === Relative Repository Paths [EXPERIMENTAL]
 

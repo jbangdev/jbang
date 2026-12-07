@@ -149,11 +149,74 @@ public class NetrcParser {
 	}
 
 	/**
-	 * Parse the default {@code .netrc} file. Returns an empty parser if the file
-	 * does not exist or cannot be read.
+	 * Returns the JBang-specific companion of a netrc file: the same directory with
+	 * {@code jbang-} prefixed to the file name, keeping a leading dot. So
+	 * {@code ~/.netrc} becomes {@code ~/.jbang-netrc} and {@code /tmp/xyz.txt}
+	 * becomes {@code /tmp/jbang-xyz.txt}.
+	 */
+	public static Path getJbangCompanionPath(Path netrc) {
+		String name = netrc.getFileName().toString();
+		String companion = name.startsWith(".") ? ".jbang-" + name.substring(1) : "jbang-" + name;
+		return netrc.resolveSibling(companion);
+	}
+
+	/**
+	 * Parse the default {@code ~/.netrc} file merged with {@code ~/.jbang-netrc}.
+	 *
+	 * @see #parseWithCompanion(Path)
 	 */
 	public static NetrcParser parseDefault() {
-		return parse(getDefaultNetrcPath());
+		return parseWithCompanion(getDefaultNetrcPath());
+	}
+
+	/**
+	 * Parse a netrc file merged with its JBang-specific companion (see
+	 * {@link #getJbangCompanionPath(Path)}). Missing or unreadable files are
+	 * treated as empty.
+	 *
+	 * @see #merge(NetrcParser, NetrcParser)
+	 */
+	public static NetrcParser parseWithCompanion(Path netrc) {
+		return merge(parse(getJbangCompanionPath(netrc)), parse(netrc));
+	}
+
+	/**
+	 * Merge two parsed netrc files per host. For a host present in both, fields set
+	 * in {@code primary} win and {@code fallback} fills in the rest. This lets
+	 * {@code ~/.jbang-netrc} hold the JBang-specific keys while {@code ~/.netrc}
+	 * keeps the standard {@code login}/{@code password} entries.
+	 */
+	static NetrcParser merge(NetrcParser primary, NetrcParser fallback) {
+		List<NetrcEntry> merged = new ArrayList<>();
+		List<NetrcEntry> remaining = new ArrayList<>(fallback.entries);
+		for (NetrcEntry p : primary.entries) {
+			NetrcEntry f = null;
+			for (NetrcEntry candidate : remaining) {
+				if (p.isDefault() ? candidate.isDefault()
+						: !candidate.isDefault() && p.getMachine().equalsIgnoreCase(candidate.getMachine())) {
+					f = candidate;
+					break;
+				}
+			}
+			if (f == null) {
+				merged.add(p);
+			} else {
+				remaining.remove(f);
+				merged.add(new NetrcEntry(p.getMachine(),
+						firstNonNull(p.getLogin(), f.getLogin()),
+						firstNonNull(p.getPassword(), f.getPassword()),
+						firstNonNull(p.getJbangAuth(), f.getJbangAuth()),
+						firstNonNull(p.getJbangAuthHost(), f.getJbangAuthHost()),
+						firstNonNull(p.getJbangAuthScheme(), f.getJbangAuthScheme()),
+						p.isDefault()));
+			}
+		}
+		merged.addAll(remaining);
+		return new NetrcParser(merged);
+	}
+
+	private static String firstNonNull(String a, String b) {
+		return a != null ? a : b;
 	}
 
 	/**

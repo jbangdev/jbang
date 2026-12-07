@@ -85,11 +85,13 @@ public class GroovyManager {
 		}
 		if (groovyMajorVersion >= 4) {
 			return String.format(
-					"https://repo1.maven.org/maven2/org/apache/groovy/groovy-binary/%s/groovy-binary-%s.zip", version,
+					"https://repo.maven.apache.org/maven2/org/apache/groovy/groovy-binary/%s/groovy-binary-%s.zip",
+					version,
 					version);
 		} else {
 			return String.format(
-					"https://repo1.maven.org/maven2/org/codehaus/groovy/groovy-binary/%s/groovy-binary-%s.zip", version,
+					"https://repo.maven.apache.org/maven2/org/codehaus/groovy/groovy-binary/%s/groovy-binary-%s.zip",
+					version,
 					version);
 		}
 	}

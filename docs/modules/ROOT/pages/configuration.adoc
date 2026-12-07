@@ -108,9 +108,32 @@ password "my secret password"
 
 Backslash escapes work inside quoted strings: `\"` for a literal double-quote, `\\` for a literal backslash.
 
+=== JBang-specific netrc file
+
+JBang also reads `~/.jbang-netrc`, which uses the same format as `.netrc`. Use it to keep the JBang-specific keys (`jbang-auth`, `jbang-auth-host`, `jbang-auth-scheme`) out of `~/.netrc` when another tool that reads `~/.netrc` rejects unknown keys.
+
+JBang merges the two files per host. When both have an entry for the same host (or both have a `default` entry), values from `~/.jbang-netrc` win and `~/.netrc` fills in any keys `~/.jbang-netrc` doesn't set. For example, `~/.netrc` can hold the `login`/`password` while `~/.jbang-netrc` adds a `jbang-auth` for the same host:
+
+```
+# ~/.jbang-netrc
+machine maven.pkg.github.com
+jbang-auth gh-auth
+jbang-auth-host github.com
+```
+
+The same permission rules apply: use `chmod 600 ~/.jbang-netrc`.
+
+To get started, the `netrc` template from the `jbangdev` catalog creates a `~/.jbang-netrc` that uses the GitHub CLI (`gh-auth`) for `github.com`, `raw.githubusercontent.com`, and GitHub Packages (`maven.pkg.github.com`). `jbang init` doesn't restrict the file's permissions, so run `chmod 600` afterwards or JBang will ignore it:
+
+```bash
+gh auth login   # once, if not done already
+jbang init -t netrc@jbangdev ~/.jbang-netrc
+chmod 600 ~/.jbang-netrc
+```
+
 === Custom .netrc file path
 
-By default JBang reads `~/.netrc`. To use a different file:
+By default JBang reads `~/.jbang-netrc` and `~/.netrc`. To use a different file instead:
 
 ```bash
 # Via command-line option
@@ -122,6 +145,8 @@ jbang --no-netrc run script.java
 # Via jbang.properties (applies to all runs)
 jbang config set netrc /path/to/my-netrc
 ```
+
+A custom file gets a JBang-specific companion the same way: `jbang-` is prefixed to the file name in the same directory, and a leading dot is kept. So `--netrc /path/to/my-netrc` also reads `/path/to/jbang-my-netrc`, and `--netrc /path/to/.netrc` also reads `/path/to/.jbang-netrc`. The two are merged as described in <<JBang-specific netrc file>>.
 
 === GitLab token
 
@@ -192,7 +217,7 @@ This calls `gh auth token --hostname github.com` and uses the resulting token fo
 
 Credential results are cached per-host for the lifetime of the JBang process, so the subprocess is only invoked once per host.
 
-NOTE: `jbang-auth`, `jbang-auth-host`, and `jbang-auth-scheme` are JBang-specific extensions to the `.netrc` format. They are silently ignored by `curl`, `wget`, `git`, and other tools that read `.netrc`.
+NOTE: `jbang-auth`, `jbang-auth-host`, and `jbang-auth-scheme` are JBang-specific extensions to the `.netrc` format. They are silently ignored by `curl`, `wget`, `git`, and most other tools that read `.netrc`. If a tool rejects them, move these entries to `~/.jbang-netrc` (see <<JBang-specific netrc file>>).
 
 === Maven repository authentication
 
@@ -244,6 +269,85 @@ jbang-auth-host github.mycompany.com
 ```
 
 As long as `gh auth login --hostname github.mycompany.com` has been run, JBang will use the stored token.
+
+=== Maven mirrors
+
+JBang honors `<mirrors>` in `~/.m2/settings.xml` (or the file set in `JBANG_MAVEN_SETTINGS`), just like Maven. This is the way to send all dependency downloads through a repository manager (Nexus, Artifactory, ...) or a Maven Central mirror:
+
+```xml
+<settings>
+  <mirrors>
+    <mirror>
+      <id>corp</id>
+      <mirrorOf>*</mirrorOf>
+      <url>https://nexus.mycompany.com/repository/maven-public/</url>
+    </mirror>
+  </mirrors>
+</settings>
+```
+
+`<mirrorOf>` uses Maven's https://maven.apache.org/guides/mini/guide-mirror-settings.html#advanced-mirror-specification[mirror syntax]:
+
+[cols="1,3"]
+|===
+| `central` | the repository with id `central`. Repositories are matched by their id, as given with `--repos`/`//REPOS` (e.g. `jitpack`)
+| `*` | every repository
+| `external:*` | every repository except `localhost` and `file:` ones
+| `external:http:*` | every plain `http:` repository except `localhost`
+| `central,jitpack` | either of the listed repositories
+| `*,!jitpack` | every repository except `jitpack`
+|===
+
+Repositories from `--repos`, `//REPOS` and transitive dependencies are all redirected to a matching mirror.
+
+==== Mirror without changing settings.xml
+
+To use a mirror only for JBang, without touching Maven's `settings.xml`, set the `repos-mirror` configuration key to `[<mirrorOf>=]<url>`. Like with `--repos`, the URL can also be a repository shorthand (see xref:dependencies.adoc#repositories[Repositories]) or a relative path:
+
+[source,bash]
+----
+# everything except localhost and file repositories (mirrorOf defaults to external:*)
+jbang config set repos-mirror https://nexus.mycompany.com/repository/maven-public/
+
+# only Maven Central, through Google's mirror of it
+jbang config set repos-mirror central=google-central
+
+# everything from a local file repository, e.g. for tests
+jbang config set repos-mirror "*=./build/seeded-repo"
+
+# any <mirrorOf> expression, whitespace around the commas is ignored
+jbang config set repos-mirror "external:*, !jitpack=https://nexus.mycompany.com/maven/"
+----
+
+This mirror gets the id `jbang-repos-mirror`. To configure more than one mirror, or to give a mirror your own id, use `repos-mirror.<id>`:
+
+[source,bash]
+----
+jbang config set repos-mirror.corp "external:*,!jitpack=https://nexus.mycompany.com/maven/"
+jbang config set repos-mirror.jp jitpack=https://jitpack-proxy.mycompany.com/
+----
+
+The id is used in logs and error messages and to find credentials (see below). It follows the same rules as a Maven mirror id: it must not be `local` or contain any of `\/:"<>|?*`.
+
+A repository is redirected to the first mirror that matches, checked in this order:
+
+. a JBang mirror whose `<mirrorOf>` is exactly the repository id (like `repos-mirror.jp` for `jitpack` above)
+. the `repos-mirror.<id>` mirrors, sorted by id
+. the `repos-mirror` mirror
+. the mirrors in `settings.xml`, using Maven's rules
+
+Like any configuration key they can be set per project with `jbang config set --file=. ...`. A project's `repos-mirror.<id>` replaces a global one with the same id.
+
+==== Mirror credentials
+
+Credentials for a mirror are looked up for the *mirror*, not for the repository it replaces:
+
+1. a `settings.xml` `<server>` whose `<id>` matches the mirror id (`corp` above, `jbang-repos-mirror` for `repos-mirror`), otherwise
+2. the regular credential chain above (`.netrc`, `GITHUB_TOKEN`/`GITLAB_TOKEN`, `JBANG_AUTH_BASIC_*`, ...) for the mirror's host (`nexus.mycompany.com`).
+
+Credentials of the replaced repository are never sent to the mirror.
+
+With `--verbose` JBang prints which mirror is used, e.g. `Using mirror corp (https://nexus.mycompany.com/repository/maven-public/) for central`.
 
 === Debugging authentication
 
