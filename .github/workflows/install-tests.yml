@@ -67,6 +67,7 @@ jobs:
         ./testcli.java
     - name: run jbang java 17
       run: |
+        source ~/.zshrc
         jbang init -t cli testcli.java
         jbang --java 17 testcli.java
 
