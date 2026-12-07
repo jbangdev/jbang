@@ -123,6 +123,12 @@ void main() {
 
 == What else you can do
 
+++++
+<p align="center">
+  <img src="images/jbang_other_typing_banner.svg" alt="More things to do with JBang" width="800">
+</p>
+++++
+
 [source, bash]
 ----
 jbang edit myapp.java              # Open in IDE with full IntelliSense
