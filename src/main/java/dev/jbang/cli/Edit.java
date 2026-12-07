@@ -474,8 +474,18 @@ public class Edit extends BaseCommand {
 		Path srcDir = tmpProjectDir.resolve("src");
 		Util.mkdirs(srcDir);
 
-		Path link = srcDir.resolve(name);
-		Util.createLink(link, originalFile);
+		// Read the package once; used to decide the root link and to generate
+		// build.gradle.
+		Optional<String> packageName = Util.getSourcePackage(
+				new String(Files.readAllBytes(originalFile), Charset.defaultCharset()));
+
+		// No-package scripts get a root-level link (src/<name>) so the class is
+		// visible when `src` is on the compile path. Package scripts must NOT get
+		// this root link — the loop below already places them under the package dir,
+		// and a duplicate root link causes a duplicate-class compile error.
+		if (!packageName.isPresent()) {
+			Util.createLink(srcDir.resolve(name), originalFile);
+		}
 
 		for (ResourceRef sourceRef : prj.getMainSourceSet().getSources()) {
 			Path linkFile;
@@ -498,8 +508,6 @@ public class Edit extends BaseCommand {
 		}
 
 		// create build gradle
-		Optional<String> packageName = Util.getSourcePackage(
-				new String(Files.readAllBytes(link), Charset.defaultCharset()));
 		String baseName = Util.getBaseName(name);
 		String fullClassName;
 		fullClassName = packageName.map(s -> s + "." + baseName).orElse(baseName);

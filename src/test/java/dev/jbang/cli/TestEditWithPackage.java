@@ -2,6 +2,7 @@ package dev.jbang.cli;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.io.FileMatchers.aReadableFile;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -11,6 +12,7 @@ import java.util.Arrays;
 import java.util.Collections;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import dev.jbang.BaseTest;
 import dev.jbang.source.Project;
@@ -48,6 +50,45 @@ public class TestEditWithPackage extends BaseTest {
 			+ "public class C {\n"
 			+ "	public C() {}\n"
 			+ "}\n";
+
+	final String classMain = "package com.example;\n"
+			+ "\n"
+			+ "//SOURCES Helper.java\n"
+			+ "\n"
+			+ "public class Main {\n"
+			+ "    public static void main(String[] args) {}\n"
+			+ "}\n";
+
+	final String classHelper = "package com.example;\n"
+			+ "\n"
+			+ "public class Helper {}\n";
+
+	/**
+	 * When the main file declares a package, only the package-relative symlink
+	 * should be created (src/com/example/Main.java). No duplicate root-level
+	 * symlink (src/Main.java) should exist — it would cause the class to appear
+	 * twice in Gradle's sourceSets and break compilation. Fixes #843.
+	 */
+	@Test
+	void testEditMainFileWithPackageNoDuplicateRootLink(@TempDir Path tempDir) throws IOException {
+		Path mainPath = TestSource.createTmpFileWithContent(tempDir, "", "Main.java", classMain);
+		TestSource.createTmpFileWithContent(tempDir, "", "Helper.java", classHelper);
+		ProjectBuilder pb = Project.builder();
+		Project prj = pb.build(mainPath.toString());
+		Path project = new Edit().createProjectForLinkedEdit(prj, Collections.emptyList(), false);
+
+		// package-aware link must exist
+		Path packageLink = project.resolve("src/com/example/Main.java");
+		assertTrue(Files.exists(packageLink), "src/com/example/Main.java must exist");
+
+		// root-level duplicate must NOT exist
+		Path rootLink = project.resolve("src/Main.java");
+		assertFalse(Files.exists(rootLink), "src/Main.java must NOT exist when main file has a package");
+
+		// helper also gets package-aware link
+		Path helperLink = project.resolve("src/com/example/Helper.java");
+		assertTrue(Files.exists(helperLink), "src/com/example/Helper.java must exist");
+	}
 
 	@Test
 	void testEditPackage() throws IOException {
