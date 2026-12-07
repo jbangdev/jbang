@@ -3,6 +3,7 @@ package dev.jbang.resources.resolvers;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.net.URI;
@@ -59,16 +60,15 @@ public class TestRemoteResourceResolver extends BaseTest {
 	 */
 	@Test
 	void askInputGivesClearMessageWhenPipedAndNoTty() throws Exception {
-		// Skip when /dev/tty is available: in that case the TTY fallback works and the
-		// timed-out path (default=0 / cancel) is tested instead of the error message.
-		if (!Util.isWindows() && Files.isReadable(Paths.get("/dev/tty"))) {
-			return;
-		}
+		// Skip when /dev/tty is available: the TTY fallback works and the timed-out
+		// path (default=0 / cancel) is tested instead of the no-tty error message.
+		assumeTrue(Util.isWindows() || !Files.isReadable(Paths.get("/dev/tty")),
+				"/dev/tty is available; TTY fallback path covers this scenario");
 		environmentVariables.set(Util.JBANG_STDIN_NOTTY, "true");
 		Util.setAskInputTimeout(1);
 		var result = captureOutput(() -> Util.askInput("pick one", 1, 0, "Option A"));
 		assertThat(result.result, equalTo(-1));
 		assertThat(result.err, containsString("stdin is not a terminal"));
-		assertThat(result.err, containsString("jbang trust add"));
+		assertThat(result.err, containsString("trust command"));
 	}
 }

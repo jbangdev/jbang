@@ -1518,13 +1518,11 @@ public class Util {
 					return i + 1;
 				}
 			}
+		} else if (!haveConsole()) {
+			errorMsg("stdin is not a terminal and no controlling terminal is available.");
+			errorMsg("Run with a terminal, or use the trust command to pre-authorize.");
 		} else {
-			if (!haveConsole()) {
-				errorMsg("stdin is not a terminal and no controlling terminal is available.");
-				errorMsg("Run with a terminal, or pre-authorize with: jbang trust add <url>");
-			} else {
-				errorMsg("No console and no graphical interface, we can't ask for feedback!");
-			}
+			errorMsg("No console and no graphical interface, we can't ask for feedback!");
 		}
 		return -1;
 	}
