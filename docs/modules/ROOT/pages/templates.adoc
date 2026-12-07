@@ -210,6 +210,11 @@ When auto-detecting, JBang checks providers in the following order (first match 
 |`https://opencode.ai/zen/v1`
 |`gpt-4`
 
+|`aimlapi`
+|`AIMLAPI_API_KEY`
+|`https://api.aimlapi.com/v1`
+|`anthropic/claude-sonnet-4.6`
+
 |`github`
 |`GITHUB_TOKEN`
 |`https://models.github.ai/inference`
