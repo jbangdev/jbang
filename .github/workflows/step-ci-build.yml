@@ -118,7 +118,7 @@ jobs:
       - id: shared-build
         uses: $/.github/actions/shared-build-setup
       - name: setup-graalvm
-        uses: graalvm/setup-graalvm@v1.5.3
+        uses: graalvm/setup-graalvm@v1.6.11
         with:
             java-version: '25'      
             distribution: 'graalvm-community' # like to use mandrel but using community for now
