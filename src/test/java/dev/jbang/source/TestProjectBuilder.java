@@ -25,9 +25,11 @@ import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -40,6 +42,19 @@ import dev.jbang.util.Util;
 import dev.jbang.util.WarTestFixtures;
 
 public class TestProjectBuilder extends BaseTest {
+
+	@AfterEach
+	void clearAppEnvVars() {
+		// Env vars set by JBANG_APP_* tests must not bleed into subsequent tests
+		// (JUnit 5 does not apply @Rule lifecycle, so EnvironmentVariables never
+		// auto-restores). Collect first to avoid ConcurrentModificationException.
+		List<String> appKeys = System.getenv()
+			.keySet()
+			.stream()
+			.filter(k -> k.startsWith("JBANG_APP_"))
+			.collect(Collectors.toList());
+		appKeys.forEach(k -> environmentVariables.set(k, null));
+	}
 
 	@Test
 	void testDuplicateAnonRepos() {
@@ -513,6 +528,83 @@ public class TestProjectBuilder extends BaseTest {
 		// are
 		assertThat(prj.getRuntimeOptions(), iterableWithSize(1));
 		assertThat(prj.getRuntimeOptions(), contains("-Xmx256m"));
+	}
+
+	@Test
+	void testEnvRuntimeOptionsNotDuplicatedWithSources(@TempDir Path dir) throws IOException {
+		Path main = dir.resolve("Main.java");
+		Path extra = dir.resolve("Extra.java");
+		Util.writeString(main, "//SOURCES Extra.java\npublic class Main { public static void main(String... a){} }\n");
+		Util.writeString(extra, "public class Extra {}\n");
+		environmentVariables.set("JBANG_APP_RUNTIME_OPTIONS", "-Dfoo=bar");
+		Project prj = Project.builder().build(main);
+		assertThat(prj.getRuntimeOptions(), iterableWithSize(1));
+		assertThat(prj.getRuntimeOptions(), contains("-Dfoo=bar"));
+	}
+
+	@Test
+	void testEnvCompileOptionsNotDuplicatedWithSources(@TempDir Path dir) throws IOException {
+		Path main = dir.resolve("Main.java");
+		Path extra = dir.resolve("Extra.java");
+		Util.writeString(main, "//SOURCES Extra.java\npublic class Main { public static void main(String... a){} }\n");
+		Util.writeString(extra, "public class Extra {}\n");
+		environmentVariables.set("JBANG_APP_COMPILE_OPTIONS", "--verbose");
+		Project prj = Project.builder().build(main);
+		// Java sources always get -g and -parameters; env var must appear exactly once
+		long count = prj.getMainSourceSet()
+			.getCompileOptions()
+			.stream()
+			.filter("--verbose"::equals)
+			.count();
+		assertThat(count, equalTo(1L));
+	}
+
+	@Test
+	void testEnvNativeOptionsNotDuplicatedWithSources(@TempDir Path dir) throws IOException {
+		Path main = dir.resolve("Main.java");
+		Path extra = dir.resolve("Extra.java");
+		Util.writeString(main, "//SOURCES Extra.java\npublic class Main { public static void main(String... a){} }\n");
+		Util.writeString(extra, "public class Extra {}\n");
+		environmentVariables.set("JBANG_APP_NATIVE_OPTIONS", "-O1");
+		Project prj = Project.builder().build(main);
+		assertThat(prj.getMainSourceSet().getNativeOptions(), iterableWithSize(1));
+		assertThat(prj.getMainSourceSet().getNativeOptions(), contains("-O1"));
+	}
+
+	@Test
+	void testEnvCdsEnablesProject(@TempDir Path dir) throws IOException {
+		Path main = dir.resolve("Main.java");
+		Util.writeString(main, "public class Main { public static void main(String... a){} }\n");
+		environmentVariables.set("JBANG_APP_CDS", "");
+		Project prj = Project.builder().build(main);
+		assertThat(prj.enableCDS(), is(Boolean.TRUE));
+	}
+
+	@Test
+	void testEnvPreviewEnablesProject(@TempDir Path dir) throws IOException {
+		Path main = dir.resolve("Main.java");
+		Util.writeString(main, "public class Main { public static void main(String... a){} }\n");
+		environmentVariables.set("JBANG_APP_PREVIEW", "");
+		Project prj = Project.builder().build(main);
+		assertThat(prj.enablePreview(), is(Boolean.TRUE));
+	}
+
+	@Test
+	void testEnvNoIntegrationsDisablesProject(@TempDir Path dir) throws IOException {
+		Path main = dir.resolve("Main.java");
+		Util.writeString(main, "public class Main { public static void main(String... a){} }\n");
+		environmentVariables.set("JBANG_APP_NOINTEGRATIONS", "");
+		Project prj = Project.builder().build(main);
+		assertThat(prj.disableIntegrations(), is(Boolean.TRUE));
+	}
+
+	@Test
+	void testEnvJavaSetsVersion(@TempDir Path dir) throws IOException {
+		Path main = dir.resolve("Main.java");
+		Util.writeString(main, "public class Main { public static void main(String... a){} }\n");
+		environmentVariables.set("JBANG_APP_JAVA", "17+");
+		Project prj = Project.builder().build(main);
+		assertThat(prj.getJavaVersion(), equalTo("17+"));
 	}
 
 	@Test

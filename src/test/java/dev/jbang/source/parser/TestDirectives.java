@@ -1,17 +1,32 @@
 package dev.jbang.source.parser;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import dev.jbang.BaseTest;
 import dev.jbang.dependencies.MavenRepo;
 
-public class TestDirectives {
+public class TestDirectives extends BaseTest {
+
+	@AfterEach
+	void clearAppEnvVars() {
+		List<String> appKeys = System.getenv()
+			.keySet()
+			.stream()
+			.filter(k -> k.startsWith("JBANG_APP_"))
+			.collect(Collectors.toList());
+		appKeys.forEach(k -> environmentVariables.set(k, null));
+	}
 
 	@Test
 	void testExtractDependencies() {
@@ -65,6 +80,45 @@ public class TestDirectives {
 		assertThat(repos, hasItem(new MavenRepo("jcenter", "https://xyz.org")));
 		assertThat(repos, hasItem(new MavenRepo("localmaven", "localMaven")));
 		assertThat(repos, hasItem(new MavenRepo("xyz", "file://~test")));
+	}
+
+	@Test
+	void testEnvKotlinVersionViaDirective() {
+		// JBANG_APP_KOTLIN env var must be visible via collectDirectives for
+		// KotlinSource
+		environmentVariables.set("JBANG_APP_KOTLIN", "1.8.0");
+		List<String> versions = new Directives.Extended("", null)
+			.collectDirectives(Directives.Names.KOTLIN)
+			.collect(Collectors.toList());
+		assertThat(versions, hasSize(1));
+		assertThat(versions, contains("1.8.0"));
+	}
+
+	@Test
+	void testEnvGroovyVersionViaDirective() {
+		// JBANG_APP_GROOVY env var must be visible via collectDirectives for
+		// GroovySource
+		environmentVariables.set("JBANG_APP_GROOVY", "4.0.0");
+		List<String> versions = new Directives.Extended("", null)
+			.collectDirectives(Directives.Names.GROOVY)
+			.collect(Collectors.toList());
+		assertThat(versions, hasSize(1));
+		assertThat(versions, contains("4.0.0"));
+	}
+
+	@Test
+	void testEnvOptionsDirectivesNotAppliedViaCollectDirective() {
+		// Options directives must NOT be applied in collectDirective (handled once at
+		// project level)
+		environmentVariables.set("JBANG_APP_JAVA_OPTIONS", "-Xmx256m");
+		environmentVariables.set("JBANG_APP_RUNTIME_OPTIONS", "-Dfoo=bar");
+		environmentVariables.set("JBANG_APP_COMPILE_OPTIONS", "--verbose");
+		environmentVariables.set("JBANG_APP_JAVAC_OPTIONS", "--release 11");
+		environmentVariables.set("JBANG_APP_NATIVE_OPTIONS", "-O1");
+		Directives d = new Directives.Extended("", null);
+		assertThat(d.runtimeOptions().isEmpty(), is(true));
+		assertThat(d.compileOptions().isEmpty(), is(true));
+		assertThat(d.nativeOptions().isEmpty(), is(true));
 	}
 
 	@Test

@@ -264,9 +264,27 @@ public abstract class Directives {
 
 	@NonNull
 	protected Stream<String> collectDirective(String name) {
-		return getAll()
+		Stream<String> values = getAll()
 			.filter(d -> d.getName().equals(name))
 			.map(Directive::getValue);
+		// Options directives are handled once at project level (ProjectBuilder) to
+		// avoid
+		// duplication when multiple //SOURCES files are present. All other directives
+		// still pick up JBANG_APP_<NAME> here; their consumers (anyMatch, findFirst,
+		// Map.put, combineRequestedVersions) tolerate repeated identical values.
+		if (!isOptionsDirective(name)) {
+			String envVal = System.getenv("JBANG_APP_" + name);
+			if (envVal != null) {
+				values = Stream.concat(values, Stream.of(envVal));
+			}
+		}
+		return values;
+	}
+
+	private static boolean isOptionsDirective(String name) {
+		return Names.RUNTIME_OPTIONS.equals(name) || Names.JAVA_OPTIONS.equals(name)
+				|| Names.COMPILE_OPTIONS.equals(name) || Names.JAVAC_OPTIONS.equals(name)
+				|| Names.NATIVE_OPTIONS.equals(name);
 	}
 
 	/**
