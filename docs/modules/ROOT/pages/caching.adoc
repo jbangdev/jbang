@@ -39,12 +39,12 @@ You can also set the default via jbang config:
 
 [source,bash]
 ----
-jbang config set keep-build true
+jbang config set keepbuild true
 ----
 
-Or for a single run using the legacy system property (must be passed via `JAVA_TOOL_OPTIONS` or `JBANG_JAVA_OPTIONS`, not as a `-D` flag on the jbang command line):
+Or for a single run using the legacy system property (must be passed via `JBANG_JAVA_OPTIONS`, not as a `-D` flag on the jbang command line):
 
 [source,bash]
 ----
-JAVA_TOOL_OPTIONS=-Djbang.build.keepclasses=true jbang run hello.java
+JBANG_JAVA_OPTIONS=-Djbang.build.keepclasses=true jbang run hello.java
 ----
