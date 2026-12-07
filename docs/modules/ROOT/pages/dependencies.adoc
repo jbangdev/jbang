@@ -149,6 +149,40 @@ At the moment jbang supports only one bom pom; in future it should be expanded t
 For now you can workaround this by reusing a published pom that includes all the dependency management
 sections you need.
 
+== Dynamic (version range) dependencies
+
+JBang supports Gradle-style `+` notation and Maven version ranges to select the latest available version matching a prefix or constraint.
+
+=== Gradle prefix ranges (`1.+`, `10.4.+`)
+
+Appending `.+` to a version prefix selects the highest version that starts with that prefix:
+
+[source,java]
+----
+//DEPS org.eclipse.collections:eclipse-collections:10.4.+  // <.>
+//DEPS com.example:library:1.+                             // <.>
+----
+<.> Resolves to the highest `10.4.x` release (e.g. `10.4.0`), **not** the overall latest.
+<.> Resolves to the highest `1.x` release.
+
+Tip: a bare `+` (no prefix) resolves to the absolute latest available version.
+
+=== Maven version ranges
+
+Maven bracket/parenthesis ranges are also supported:
+
+[source,java]
+----
+//DEPS org.eclipse.collections:eclipse-collections:[10.3.0,10.4.0)  // <.>
+//DEPS com.example:library:[1.0,2.0)                                 // <.>
+//DEPS com.example:library:[1.5,)                                    // <.>
+----
+<.> Any version `>= 10.3.0` and `< 10.4.0`.
+<.> Any version `>= 1.0` and `< 2.0`.
+<.> Any version `>= 1.5` with no upper bound.
+
+See the https://maven.apache.org/enforcer/enforcer-rules/versionRanges.html[Maven version range reference] for the full syntax.
+
 == Using links to Git sources
 
 Instead of gradle-style locators you can also use URLs to projects on GitHub, GitLab or BitBucket.

@@ -171,10 +171,40 @@ public class DependencyUtil {
 	}
 
 	public static String formatVersion(String version) {
-		// replace + with open version range for maven
-		if (version != null && version.endsWith("+")) {
+		if (version == null) {
+			return null;
+		}
+		// Gradle-style prefix range: "1.+" or "10.4.+" → bounded Maven range [prefix,
+		// nextPrefix)
+		if (version.endsWith(".+")) {
+			String prefix = version.substring(0, version.length() - 2);
+			return "[" + prefix + "," + incrementLastSegment(prefix) + ")";
+		}
+		// bare "+" means latest (no prefix to bound)
+		if ("+".equals(version)) {
+			return "LATEST";
+		}
+		// legacy: "1.0+" (no dot before +) → open range [1.0,)
+		if (version.endsWith("+")) {
 			return "[" + removeLastCharOptional(version) + ",)";
-		} else {
+		}
+		return version;
+	}
+
+	static String incrementLastSegment(String version) {
+		int lastDot = version.lastIndexOf('.');
+		if (lastDot == -1) {
+			try {
+				return String.valueOf(Integer.parseInt(version) + 1);
+			} catch (NumberFormatException e) {
+				return version;
+			}
+		}
+		String head = version.substring(0, lastDot + 1);
+		String tail = version.substring(lastDot + 1);
+		try {
+			return head + (Integer.parseInt(tail) + 1);
+		} catch (NumberFormatException e) {
 			return version;
 		}
 	}

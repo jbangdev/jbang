@@ -46,6 +46,21 @@ class DependencyResolverTest extends BaseTest {
 	}
 
 	@Test
+	void testFormatVersionGradlePlusRange() {
+		// Gradle-style "prefix.+" should produce a bounded Maven range, not an open
+		// range
+		assertEquals("[10.4,10.5)", DependencyUtil.formatVersion("10.4.+"));
+		assertEquals("[1,2)", DependencyUtil.formatVersion("1.+"));
+		assertEquals("[1.0,1.1)", DependencyUtil.formatVersion("1.0.+"));
+		assertEquals("[2.3.1,2.3.2)", DependencyUtil.formatVersion("2.3.1.+"));
+		// bare "+" stays as-is (latest)
+		assertEquals("LATEST", DependencyUtil.formatVersion("+"));
+		// no "+" → unchanged
+		assertEquals("1.0.0", DependencyUtil.formatVersion("1.0.0"));
+		assertNull(DependencyUtil.formatVersion(null));
+	}
+
+	@Test
 	void testToGradleGav() {
 		assertEquals("g:a:latest.release", DependencyUtil.toGradleGav("g:a:RELEASE"));
 		assertEquals("g:a:latest.integration", DependencyUtil.toGradleGav("g:a:LATEST"));
