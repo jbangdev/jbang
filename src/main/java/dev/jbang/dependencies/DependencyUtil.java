@@ -9,8 +9,11 @@ import static dev.jbang.util.Util.infoMsg;
 import static dev.jbang.util.Util.isWindows;
 import static dev.jbang.util.Util.verboseMsg;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -264,12 +267,32 @@ public class DependencyUtil {
 	 * directory structure.
 	 */
 	static String toSafeRepoId(String reporef) {
-		String id = reporef.toLowerCase();
-		int protocolEnd = id.indexOf("://");
-		if (protocolEnd != -1) {
-			id = id.substring(protocolEnd + 3);
+		int protocolEnd = reporef.indexOf("://");
+		if (protocolEnd == -1) {
+			// Not a URL — alias or plain name; use as-is
+			return reporef.toLowerCase();
 		}
-		return id.replaceAll("[^a-z0-9._-]", "-").replaceAll("-+", "-").replaceAll("(^-|-$)", "");
+		// Strip protocol, sanitize, then append a short hash to prevent collisions.
+		// Two URLs that sanitize to the same string (e.g. a/b vs a-b) must stay
+		// distinct
+		// because Maven throws on duplicate repo IDs with different URLs.
+		String id = reporef.toLowerCase().substring(protocolEnd + 3);
+		String sanitized = id.replaceAll("[^a-z0-9._-]", "-").replaceAll("-+", "-").replaceAll("(^-|-$)", "");
+		String hash = shortHash(reporef);
+		return sanitized.isEmpty() ? hash : sanitized + "-" + hash;
+	}
+
+	private static String shortHash(String input) {
+		try {
+			byte[] bytes = MessageDigest.getInstance("SHA-256").digest(input.getBytes(StandardCharsets.UTF_8));
+			StringBuilder sb = new StringBuilder(8);
+			for (int i = 0; i < 4; i++) {
+				sb.append(String.format("%02x", bytes[i]));
+			}
+			return sb.toString();
+		} catch (NoSuchAlgorithmException e) {
+			return String.format("%08x", (long) input.hashCode() & 0xFFFFFFFFL);
+		}
 	}
 
 	private static boolean isRelativePathRepoReference(String reporef) {

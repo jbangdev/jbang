@@ -293,16 +293,12 @@ Running `jbang tool:2.0.0` fails with an error explaining that version pinning c
 
 Aliases without version pinning work exactly as before. The version syntax is entirely optional and doesn't affect existing usage.
 
-== Maven Repositories in Catalog Aliases
+== repositories field in catalog aliases
 
-When a catalog alias resolves to a Maven GAV coordinate (`script-ref` contains `groupId:artifactId:version`), you can specify extra Maven repositories that JBang should use to resolve that artifact.
-This is useful for artifacts that are not published to Maven Central, such as snapshots or artifacts in private or project-specific repositories.
+A catalog alias that uses a Maven GAV `script-ref` can include a `repositories` field.
+This field lists extra Maven repositories to use when resolving the artifact.
 
-The `repositories` field accepts a list of repository references. Each entry can be:
-
-* A *named repository shorthand* (e.g., `central`, `jitpack`) — see xref:dependencies.adoc#repositories[Repositories] for the full list.
-* A *bare URL* — JBang automatically generates a safe repository ID from the URL, so Maven can store metadata without issues on any platform (including Windows).
-* An *`id=url` pair* — explicitly sets both the repository ID and URL. Use this when you need a stable, predictable ID, for example to match a `<server>` entry in `~/.m2/settings.xml` for authenticated access.
+Each entry uses the same `id=url` format as `//REPOS`. See xref:dependencies.adoc#repositories[Repositories] for the full format, shorthands, and auto-generated ID behaviour.
 
 [source,json]
 ----
@@ -313,32 +309,14 @@ The `repositories` field accepts a list of repository references. Each entry can
       "repositories": [
         "snapshots=https://central.sonatype.com/repository/maven-snapshots/"
       ]
-    },
-    "my-other-tool": {
-      "script-ref": "com.example:other-tool:2.0-SNAPSHOT",
-      "repositories": [
-        "https://my-company.example.com/maven/snapshots/"
-      ]
     }
   }
 }
 ----
 
-[WARNING]
-====
-When using authenticated repositories, prefer the `id=url` form so the ID matches the `<server>` entry in `~/.m2/settings.xml`:
-
-[source,json]
-----
-"repositories": ["my-nexus=https://nexus.example.com/repository/snapshots/"]
-----
-
-This allows Maven to look up credentials for the `my-nexus` server ID.
-====
-
 [TIP]
 ====
-For a full description of the `//REPOS` directive syntax (which uses the same `id=url` format), see xref:dependencies.adoc#repositories[Repositories].
+Use the `id=url` form when the ID must match a `<server>` entry in `~/.m2/settings.xml` for authentication.
 ====
 
 == Local Alias Catalogs

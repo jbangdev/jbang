@@ -597,8 +597,8 @@ public class TestRun extends BaseTest {
 		} catch (ExitException ex) {
 			StringWriter sw = new StringWriter();
 			ex.printStackTrace(new PrintWriter(sw));
-			assertThat(sw.toString(), containsString("dummygroup:dummyart:pom:0.1"));
-			assertThat(sw.toString(), containsString("https://dummyrepo"));
+			assertThat(sw.toString(),
+					containsString("dummygroup:dummyart:pom:0.1 from/to dummyrepo-63dfb17d (https://dummyrepo)"));
 		}
 	}
 
@@ -2134,8 +2134,8 @@ public class TestRun extends BaseTest {
 		} catch (ExitException ex) {
 			StringWriter sw = new StringWriter();
 			ex.printStackTrace(new PrintWriter(sw));
-			assertThat(sw.toString(), containsString("dummygroup:dummyart:pom:0.1"));
-			assertThat(sw.toString(), containsString("https://dummyrepo"));
+			assertThat(sw.toString(),
+					containsString("dummygroup:dummyart:pom:0.1 from/to dummyrepo-63dfb17d (https://dummyrepo)"));
 		}
 	}
 
@@ -2154,8 +2154,8 @@ public class TestRun extends BaseTest {
 		} catch (ExitException ex) {
 			StringWriter sw = new StringWriter();
 			ex.printStackTrace(new PrintWriter(sw));
-			assertThat(sw.toString(), containsString("info.picocli:picocli-codegen:pom:4.6.3"));
-			assertThat(sw.toString(), containsString("https://dummyrepo"));
+			assertThat(sw.toString(), containsString(
+					"info.picocli:picocli-codegen:pom:4.6.3 from/to dummyrepo-63dfb17d (https://dummyrepo)"));
 		}
 	}
 
@@ -2175,8 +2175,8 @@ public class TestRun extends BaseTest {
 		} catch (ExitException ex) {
 			StringWriter sw = new StringWriter();
 			ex.printStackTrace(new PrintWriter(sw));
-			assertThat(sw.toString(), containsString("dummygroup:dummyart:pom:0.1"));
-			assertThat(sw.toString(), containsString("https://dummyrepo"));
+			assertThat(sw.toString(),
+					containsString("dummygroup:dummyart:pom:0.1 from/to dummyrepo-63dfb17d (https://dummyrepo)"));
 		}
 	}
 
