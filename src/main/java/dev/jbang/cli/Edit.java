@@ -300,10 +300,6 @@ public class Edit extends BaseCommand {
 		return true;
 	}
 
-	/**
-	 * Warns when the user's script uses a '#!' shebang: JBang must strip it and
-	 * write a temporary copy, so IDE edits will not be saved back to the original.
-	 */
 	private void warnIfShebangConflict(Project prj, String scriptOrFile) {
 		try {
 			Path originalPath = Util.getCwd().resolve(scriptOrFile).normalize();
@@ -311,12 +307,9 @@ public class Edit extends BaseCommand {
 			if (Files.isRegularFile(originalPath) && !Files.isSameFile(originalPath, resolvedFile)) {
 				String content = Util.readString(originalPath);
 				if (content.startsWith("#!")) {
-					warn("This script uses a '#!' shebang line. JBang must strip it and create a\n"
-							+ "  temporary copy for the IDE. Edits in the IDE will NOT be saved back\n"
-							+ "  to your original script.\n"
-							+ "  Consider replacing the '#!' line with the portable JBang header:\n"
-							+ "    ///usr/bin/env jbang \"$0\" \"$@\" ; exit $?\n"
-							+ "  This runs on Linux/Mac and allows IDE edits to reach the original file.\n"
+					warn("This script uses a '#!' shebang line. JBang strips it and creates a copy for the IDE.\n"
+							+ "  Edits in the IDE will NOT reach the original file.\n"
+							+ "  Replace '#!' with: ///usr/bin/env jbang \"$0\" \"$@\" ; exit $?\n"
 							+ "  If '#!' is required (e.g. Git/kubectl plugin), edit the original file directly.");
 				}
 			}

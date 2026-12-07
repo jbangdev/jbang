@@ -314,9 +314,6 @@ public class TestEdit extends BaseTest {
 
 	@Test
 	void testEditSandboxShebangScriptWarns(@TempDir Path outputDir) throws Exception {
-		// A script without a source extension that starts with '#!' should warn the
-		// user
-		// that edits in the IDE will not be saved back to the original file.
 		Path p = outputDir.resolve("hello");
 		Util.writeString(p, "#!/usr/bin/env jbang\nclass hello { public static void main(String... args) {} }\n");
 
