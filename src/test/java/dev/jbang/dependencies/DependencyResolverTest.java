@@ -18,6 +18,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -208,6 +209,41 @@ class DependencyResolverTest extends BaseTest {
 		assertThat(toMavenRepo("local=./build/repo").getUrl().toString())
 			.startsWith("file:///")
 			.endsWith("/build/repo");
+	}
+
+	@Test
+	void testBareRelativePathRepo() {
+		// bare path like "build/repo" (no ./ prefix) should be treated as relative
+		assertThat(toMavenRepo("local=build/repo").getUrl().toString())
+			.startsWith("file:///")
+			.endsWith("/build/repo");
+	}
+
+	@Test
+	void testRelativePathRepoWithBaseDir(@TempDir Path tempDir) {
+		// relative path in //REPOS resolved against a custom base directory
+		MavenRepo repo = DependencyUtil.toMavenRepo("local=build/repo", tempDir);
+		assertThat(repo.getUrl()).startsWith("file:///");
+		assertThat(repo.getUrl()).contains(tempDir.toString().replace("\\", "/"));
+		assertThat(repo.getUrl()).endsWith("/build/repo");
+	}
+
+	@Test
+	void testRelativePathDotSlashWithBaseDir(@TempDir Path tempDir) {
+		// ./relative path resolved against a custom base directory
+		MavenRepo repo = DependencyUtil.toMavenRepo("local=./build/repo", tempDir);
+		assertThat(repo.getUrl()).startsWith("file:///");
+		assertThat(repo.getUrl()).endsWith("/build/repo");
+	}
+
+	@Test
+	void testNonRelativePathNotAffected() {
+		// aliases and URLs should not be affected by baseDir
+		Path base = Paths.get("/some/other/dir");
+		assertEquals(DependencyUtil.toMavenRepo("central", base).getUrl(),
+				"https://repo.maven.apache.org/maven2/");
+		assertEquals(DependencyUtil.toMavenRepo("acme=https://example.com", base).getUrl(),
+				"https://example.com");
 	}
 
 	@Test

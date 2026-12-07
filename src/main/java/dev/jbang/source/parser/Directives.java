@@ -82,11 +82,15 @@ public abstract class Directives {
 	}
 
 	public List<MavenRepo> repositories() {
+		return repositories(Paths.get(".").toAbsolutePath().normalize());
+	}
+
+	public List<MavenRepo> repositories(Path baseDir) {
 		return getAll()
 			.filter(this::isRepoDeclare)
 			.map(Directive::getValue)
 			.flatMap(v -> quotedStringToList(Q2TL_SSCT, v).stream())
-			.map(DependencyUtil::toMavenRepo)
+			.map(ref -> DependencyUtil.toMavenRepo(ref, baseDir))
 			.collect(Collectors.toCollection(ArrayList::new));
 	}
 

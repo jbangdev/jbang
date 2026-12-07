@@ -291,13 +291,31 @@ Mirrors, proxies, `<server>` credentials and `<localRepository>` are taken from 
 
 The encrypted values are produced by `mvn --encrypt-master-password` and `mvn --encrypt-password`. As with plain passwords, the `<id>` must match the repository or mirror id. `settings-security.xml` is always read from `~/.m2`, also when `JBANG_MAVEN_SETTINGS` points to another `settings.xml`.
 
-=== Relative Repository Paths [EXPERIMENTAL]
+=== Relative Repository Paths
 
-You can use relative paths to reference repositories. This is useful if you want to use a local Maven repository or a custom repository. For example using Gradle and its `publishAllPublicationsToBuildRepository` task, it can be useful to use: `--repos local=./build/repo`.
+You can use relative file paths to reference a local Maven repository.
+This is useful when you publish artifacts locally and want `jbang` to find them without a full `file:///` URL.
 
-[WARNING]
+For example, with Gradle's `publishAllPublicationsToBuildRepository` task:
+
+[source,shell]
+----
+jbang --repos local=build/repo MyScript.java
+----
+
+Or in a script directive:
+
+[source,java]
+----
+//REPOS local=build/repo
+----
+
+Relative paths can start with `./` or `../`, or be a bare path like `build/repo`.
+
+[NOTE]
 ====
-Relative paths are relative to the current working directory. Thus it will only work if you are using `jbang` from a consistent relative path.  
+* For `--repos` on the command line, relative paths resolve against the current working directory.
+* For `//REPOS` in a script file, relative paths resolve against the script's directory.
 ====
 
 

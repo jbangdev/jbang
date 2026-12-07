@@ -374,7 +374,7 @@ public class ProjectBuilder {
 		ss.addDependencies(directives.binaryDependencies());
 		ss.addCompileOptions(directives.compileOptions());
 		ss.addNativeOptions(directives.nativeOptions());
-		prj.addRepositories(directives.repositories());
+		prj.addRepositories(directives.repositories(resourceRef.getFile().toAbsolutePath().getParent()));
 		prj.addRuntimeOptions(directives.runtimeOptions());
 		directives.manifestOptions().forEach(kv -> {
 			if (!kv.getKey().isEmpty()) {
@@ -714,7 +714,10 @@ public class ProjectBuilder {
 			ss.addDependencies(src.collectBinaryDependencies());
 			ss.addCompileOptions(src.getCompileOptions());
 			ss.addNativeOptions(src.getNativeOptions());
-			prj.addRepositories(src.getDirectives().repositories());
+			Path srcBaseDir = srcRef.getOriginalResource() != null
+					? srcRef.getFile().toAbsolutePath().getParent()
+					: Util.getCwd();
+			prj.addRepositories(src.getDirectives().repositories(srcBaseDir));
 			prj.addRuntimeOptions(src.getRuntimeOptions());
 			prj.addDocs(allToDocRef(src.getDirectives().collectDocs(), sibRes1));
 
