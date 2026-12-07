@@ -16,6 +16,9 @@ jobs:
       TAG: ${{ github.event.release.tag_name }}
     steps:
     - name: compare served scripts with release assets
+      # bash (not the default shell) runs with pipefail, so a failed curl fails the step
+      # instead of hashing empty input; two failed downloads would otherwise match.
+      shell: bash
       run: |
         status=0
         check() {
