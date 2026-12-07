@@ -1,6 +1,6 @@
 #!/bin/bash
 
-export GRADLE_VERSION=9.7.1
+export GRADLE_VERSION=9.9.3
 
 mv gradle/wrapper/gradle-wrapper-jar gradle/wrapper/gradle-wrapper.jar
 
