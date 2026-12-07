@@ -16,12 +16,6 @@ image:https://github.com/jbangdev/jbang/workflows/ci-build/badge.svg[Build Statu
 image:https://api.scorecard.dev/projects/github.com/jbangdev/jbang/badge[OpenSSF Scorecard,link=https://scorecard.dev/viewer/?uri=github.com/jbangdev/jbang]
 image:https://img.shields.io/badge/zulip-join_chat-brightgreen.svg[Chat,link=https://jbangdev.zulipchat.com/]
 
-++++
-<p align="center">
-  <img src="images/jbang_logo.svg" alt="JBang Logo" width="400">
-</p>
-++++
-
 == Get started
 
 [source, bash]
