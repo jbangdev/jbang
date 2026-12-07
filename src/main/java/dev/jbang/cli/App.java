@@ -120,7 +120,9 @@ public class App extends BaseCommand {
 					installed = install();
 				}
 				if (installed) {
-					if (!AppSetup.isShellSetupDisabled() && AppSetup.needsSetup()) {
+					if (AppSetup.isShellSetupDisabled()) {
+						Util.verboseMsg("Automatic shell setup is disabled; skipping shell startup file modification.");
+					} else if (AppSetup.needsSetup()) {
 						return AppSetup.setup(AppSetup.guessWithJava(), false, false);
 					}
 				}

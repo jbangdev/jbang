@@ -566,7 +566,7 @@ TIP: You can explicitly specify the shell with `jbang completion <shell>` (e.g.,
 == Startup Script Environment Variables
 
 The JBang startup scripts (`jbang`, `jbang.cmd`, `jbang.ps1`) use the following environment variables.
-These are read by the scripts themselves before Java or JBang's Java code is invoked.
+Some are read by the scripts themselves before Java starts. Others are read by JBang's Java code at runtime.
 
 [cols="2,1,4", options="header"]
 |===
@@ -619,7 +619,7 @@ These are read by the scripts themselves before Java or JBang's Java code is inv
 
 | `JBANG_NO_SHELL_SETUP`
 | _(unset)_
-| When set to any value other than `false` or `0`, disables the automatic modification of shell startup files (e.g., `.bashrc`, `.zshrc`) that happens when `jbang app install` detects that the JBang bin directory is not yet on `PATH`. This does not affect the explicit `jbang app setup` command.
+| Disables the automatic modification of shell startup files (e.g., `.bashrc`, `.zshrc`) that happens when `jbang app install` detects that the JBang bin directory is not yet on `PATH`. Set to any value other than `false` or `0` to disable. Setting it to `false` or `0` re-enables automatic setup even when the `no-shell-setup` config key is `true`. This does not affect the explicit `jbang app setup` command.
 
 |===
 
