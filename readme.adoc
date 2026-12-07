@@ -2,7 +2,11 @@
 :idprefix:
 :idseparator: -
 
-image:images/jbang_icon.svg[JBang, 120] image:images/jbang_typing_banner.svg[Run anything with JBang, 600]
+++++
+<p align="center">
+  <img src="images/jbang_typing_banner.svg" alt="Run anything with JBang" width="800">
+</p>
+++++
 
 **Run any JAR or Java source file directly.** JBang handles JDK downloads, dependency resolution, compilation, and caching so you can use the full Java ecosystem without the ceremony.
 
