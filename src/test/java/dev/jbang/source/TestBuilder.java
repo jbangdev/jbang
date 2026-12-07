@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.jar.Attributes;
@@ -76,6 +77,54 @@ public class TestBuilder extends BaseTest {
 		BuildContext ctx = BuildContext.forProject(prj);
 		runBuild(ctx, (ctxx, optionList) -> assertThat(optionList, hasItems(foo.toString(), "--enable-preview")), null,
 				null, null);
+	}
+
+	@Test
+	void testEnablePreviewUsesReleaseOnJava9Plus() throws IOException {
+		TestJdk.createMockJdk(11);
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder().javaVersion("11").build(foo.toString());
+		prj.setEnablePreviewRequested(true);
+		BuildContext ctx = BuildContext.forProject(prj);
+		AtomicReference<List<String>> captured = new AtomicReference<>();
+		new JavaSource.JavaAppBuilder(ctx) {
+			void capture() throws IOException {
+				new JavaCompileBuildStep() {
+					void run() throws IOException {
+						captured.set(getCompileCommandOptions());
+					}
+				}.run();
+			}
+		}.capture();
+		List<String> options = captured.get();
+		int releaseIdx = options.indexOf("--release");
+		assertThat("--release flag must be present for Java 9+", releaseIdx, not(-1));
+		assertThat(options.get(releaseIdx + 1), is("11"));
+		assertThat(options, not(hasItem("-source")));
+	}
+
+	@Test
+	void testEnablePreviewUsesSourceOnJava8() throws IOException {
+		TestJdk.createMockJdk(8);
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder().javaVersion("8").build(foo.toString());
+		prj.setEnablePreviewRequested(true);
+		BuildContext ctx = BuildContext.forProject(prj);
+		AtomicReference<List<String>> captured = new AtomicReference<>();
+		new JavaSource.JavaAppBuilder(ctx) {
+			void capture() throws IOException {
+				new JavaCompileBuildStep() {
+					void run() throws IOException {
+						captured.set(getCompileCommandOptions());
+					}
+				}.run();
+			}
+		}.capture();
+		List<String> options = captured.get();
+		int sourceIdx = options.indexOf("-source");
+		assertThat("-source flag must be present for Java 8", sourceIdx, not(-1));
+		assertThat(options.get(sourceIdx + 1), is("8"));
+		assertThat(options, not(hasItem("--release")));
 	}
 
 	@Test

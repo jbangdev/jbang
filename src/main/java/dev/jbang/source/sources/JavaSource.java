@@ -90,8 +90,13 @@ public class JavaSource extends Source {
 				Project project = ctx.getProject();
 				if (project.enablePreview()) {
 					optionList.add("--enable-preview");
-					optionList.add("-source");
-					optionList.add("" + project.projectJdk().majorVersion());
+					int jdkVersion = project.projectJdk().majorVersion();
+					if (jdkVersion >= 9) {
+						optionList.add("--release");
+					} else {
+						optionList.add("-source");
+					}
+					optionList.add("" + jdkVersion);
 				}
 				optionList.addAll(project.getMainSourceSet().getCompileOptions());
 				String path = ctx.resolveClassPath().getClassPath();
