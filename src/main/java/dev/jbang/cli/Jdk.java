@@ -471,7 +471,8 @@ public class Jdk extends BaseCommand {
 			JdkManager jdkMan = jdkMixin.getJdkManager();
 			String resolvedVersion = versionOrId;
 			if (versionOrId != null && !JavaUtil.isRequestedVersion(versionOrId)
-					&& !"default".equalsIgnoreCase(versionOrId)) {
+					&& !"default".equalsIgnoreCase(versionOrId)
+					&& Files.isRegularFile(Paths.get(versionOrId))) {
 				Project prj = Project.builder().jdkManager(jdkMan).build(versionOrId);
 				resolvedVersion = prj.getJavaVersion();
 			}
