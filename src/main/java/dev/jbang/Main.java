@@ -183,6 +183,9 @@ public class Main {
 			}
 			args = filtered.toArray(new String[0]);
 		}
+		// PowerShell 5.1 splits -Dfoo.bar=baz at the first dot into two tokens:
+		// "-Dfoo" and ".bar=baz". Rejoin such pairs before aesh sees them.
+		args = rejoindSplitDashDArgs(args);
 		// Let aesh's built-in --aesh-* commands pass through untouched so they remain
 		// at args[0] where AeshRuntimeRunner intercepts them (otherwise a trailing
 		// value like `--aesh-doc markdown` would be rewritten into a default run).
@@ -333,5 +336,36 @@ public class Main {
 			.collect(Collectors.toList());
 		opts.removeAll(jbangOpts);
 		return jbangOpts;
+	}
+
+	/**
+	 * PowerShell 5.1 splits {@code -Dfoo.bar=baz} at the first dot into two tokens
+	 * ({@code -Dfoo} and {@code .bar=baz}). This method rejoins such pairs before
+	 * aesh sees them. A token is treated as a split continuation when it starts
+	 * with {@code .} followed by a letter, which cannot be a valid path prefix
+	 * ({@code ./} or {@code .\}) or a bare standalone argument.
+	 */
+	static String[] rejoindSplitDashDArgs(String[] args) {
+		if (args.length < 2) {
+			return args;
+		}
+		List<String> result = new ArrayList<>(args.length);
+		int i = 0;
+		while (i < args.length) {
+			String arg = args[i];
+			if (arg.startsWith("-D") && i + 1 < args.length) {
+				String next = args[i + 1];
+				if (next.length() >= 2 && next.charAt(0) == '.' && Character.isLetterOrDigit(next.charAt(1))) {
+					arg = arg + next;
+					i++;
+				}
+			}
+			result.add(arg);
+			i++;
+		}
+		if (result.size() == args.length) {
+			return args;
+		}
+		return result.toArray(new String[0]);
 	}
 }
