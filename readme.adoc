@@ -4,6 +4,8 @@
 
 image:images/jbang_logo.svg[JBang Logo, 400]
 
+image:images/jbang_typing_banner.svg[Run anything with JBang, 800]
+
 **Run any JAR or Java source file directly.** JBang handles JDK downloads, dependency resolution, compilation, and caching so you can use the full Java ecosystem without the ceremony.
 
 image:https://img.shields.io/github/release/jbangdev/jbang.svg[Release,link=https://github.com/jbangdev/jbang/releases]
