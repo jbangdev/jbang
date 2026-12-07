@@ -479,6 +479,27 @@ class MainApp {
 - Files are relative to the main script location
 - All files compiled together
 - Useful for multi-file scripts
+- Glob patterns (e.g. `**/*.java`, `src/**/*.java`) expand at build time
+
+==== Wildcard patterns with remote GitHub scripts
+
+When the main script is fetched from a GitHub URL, wildcard `//SOURCES` patterns are
+expanded using the GitHub Trees API. All matching files are fetched as raw content.
+
+[source,java]
+----
+//SOURCES app/src/main/java/**/*.java
+----
+
+Supported source URL forms:
+
+- `\https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path}`
+- `\https://github.com/{owner}/{repo}/blob/{branch}/{path}`
+
+For private repos, provide credentials using `GITHUB_TOKEN` or a `.netrc` entry for `api.github.com`.
+See xref:configuration.adoc[Configuration] for details on the credential chain.
+
+NOTE: The GitHub Trees API returns at most 100 000 entries. JBang warns when the tree is truncated.
 
 === //FILES
 

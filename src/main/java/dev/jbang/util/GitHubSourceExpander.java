@@ -3,8 +3,10 @@ package dev.jbang.util;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.UnsupportedEncodingException;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Path;
@@ -145,7 +147,14 @@ public final class GitHubSourceExpander {
 	}
 
 	private static @Nullable List<Map<String, Object>> fetchGitHubTree(String owner, String repo, String branch) {
-		String apiUrl = "https://api.github.com/repos/" + owner + "/" + repo + "/git/trees/" + branch + "?recursive=1";
+		String encodedBranch;
+		try {
+			encodedBranch = URLEncoder.encode(branch, StandardCharsets.UTF_8.name()).replace("+", "%20");
+		} catch (UnsupportedEncodingException e) {
+			encodedBranch = branch;
+		}
+		String apiUrl = "https://api.github.com/repos/" + owner + "/" + repo + "/git/trees/" + encodedBranch
+				+ "?recursive=1";
 
 		try {
 			URL url = new URL(apiUrl);

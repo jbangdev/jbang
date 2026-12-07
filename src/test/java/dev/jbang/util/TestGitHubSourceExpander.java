@@ -5,6 +5,8 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -175,6 +177,30 @@ public class TestGitHubSourceExpander extends BaseTest {
 				"src/**/*.java");
 
 		assertThat(result, empty());
+	}
+
+	@Test
+	void testExpandTruncatedTreeWarns() {
+		String truncatedResponse = "{\"sha\":\"abc\",\"tree\":[{\"path\":\"Foo.java\",\"type\":\"blob\",\"sha\":\"1\"}],\"truncated\":true}";
+		globalwms.stubFor(get(urlPathEqualTo("/repos/owner/repo/git/trees/main"))
+			.withQueryParam("recursive", equalTo("1"))
+			.willReturn(aResponse()
+				.withStatus(200)
+				.withHeader("Content-Type", "application/json")
+				.withBody(truncatedResponse)));
+
+		ByteArrayOutputStream errBuf = new ByteArrayOutputStream();
+		PrintStream originalErr = System.err;
+		System.setErr(new PrintStream(errBuf));
+		try {
+			List<String> result = GitHubSourceExpander.expand(
+					"https://raw.githubusercontent.com/owner/repo/main/script.java",
+					"**.java");
+			assertThat(result, hasSize(1));
+			assertThat(errBuf.toString(), containsString("too large"));
+		} finally {
+			System.setErr(originalErr);
+		}
 	}
 
 	@Test
