@@ -264,15 +264,16 @@ public abstract class Directives {
 
 	@NonNull
 	protected Stream<String> collectDirective(String name) {
-		Stream<String> javaOptions = getAll()
+		return getAll()
 			.filter(d -> d.getName().equals(name))
 			.map(Directive::getValue);
+	}
 
-		String envOptions = System.getenv("JBANG_APP_" + name);
-		if (envOptions != null) {
-			javaOptions = Stream.concat(javaOptions, Stream.of(envOptions));
-		}
-		return javaOptions;
+	/**
+	 * Parses a space-separated (with quote support) options string into a list.
+	 */
+	public static List<String> parseSpaceSeparatedOptions(String options) {
+		return quotedStringToList(Q2TL_SPACES, options);
 	}
 
 	private static final Pattern Q2TL_SPACES = Pattern.compile("[^\\s\"']+|\"([^\"]*)\"|'([^']*)'");

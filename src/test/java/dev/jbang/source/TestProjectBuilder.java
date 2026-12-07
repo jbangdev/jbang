@@ -501,6 +501,21 @@ public class TestProjectBuilder extends BaseTest {
 	}
 
 	@Test
+	void testEnvJavaOptionsNotDuplicatedWithSources(@TempDir Path dir) throws IOException {
+		// issue #2361: JBANG_APP_JAVA_OPTIONS was appended once per //SOURCES file
+		Path main = dir.resolve("Main.java");
+		Path extra = dir.resolve("Extra.java");
+		Util.writeString(main, "//SOURCES Extra.java\npublic class Main { public static void main(String... a){} }\n");
+		Util.writeString(extra, "public class Extra {}\n");
+		environmentVariables.set("JBANG_APP_JAVA_OPTIONS", "-Xmx256m");
+		Project prj = Project.builder().build(main);
+		// env var must appear exactly once regardless of how many //SOURCES files there
+		// are
+		assertThat(prj.getRuntimeOptions(), iterableWithSize(1));
+		assertThat(prj.getRuntimeOptions(), contains("-Xmx256m"));
+	}
+
+	@Test
 	void testBuildWarFile() throws IOException {
 		Path warPath = Files.createTempFile("test", ".war");
 		try {
