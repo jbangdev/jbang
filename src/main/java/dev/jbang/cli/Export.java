@@ -449,6 +449,11 @@ public class Export extends BaseCommand {
 								Files.delete(entry);
 							}
 						}
+						Path ideDeps = metaInf.resolve("ide-deps");
+						if (Files.exists(ideDeps)) {
+							Util.verboseMsg("Removing ide-deps: " + ideDeps);
+							Util.deletePath(ideDeps, true);
+						}
 					}
 					Util.verboseMsg("Creating jar: " + outputPath);
 					JarUtil.createJar(outputPath, tmpDir, null, prj.getMainClass(),

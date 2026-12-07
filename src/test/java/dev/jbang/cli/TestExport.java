@@ -677,6 +677,40 @@ public class TestExport extends BaseTest {
 		assertThat(result.err, containsString("DUMMY.RSA"));
 	}
 
+	@Test
+	void testExportFatjarExcludesIdeDeps(@TempDir Path temp) throws Exception {
+		Path jar1 = temp.resolve("dep.jar");
+		try (JarOutputStream jos = new JarOutputStream(new FileOutputStream(jar1.toFile()))) {
+			jos.putNextEntry(new ZipEntry("META-INF/ide-deps/"));
+			jos.closeEntry();
+			jos.putNextEntry(new ZipEntry("META-INF/ide-deps/quarkus-ide-dep.jar"));
+			jos.write("fake ide dep content".getBytes(StandardCharsets.UTF_8));
+			jos.closeEntry();
+			jos.putNextEntry(new ZipEntry("com/example/Foo.class"));
+			jos.write(new byte[] { (byte) 0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE });
+			jos.closeEntry();
+		}
+
+		String code = "//DEPS " + jar1.toAbsolutePath() + "\n"
+				+ "public class idetest { public static void main(String... a) {} }\n";
+		Path src = temp.resolve("idetest.java");
+		Util.writeString(src, code);
+
+		CaptureResult<Integer> result = checkedRun("export", "fatjar", src.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+
+		Path fatjar = cwdDir.resolve("idetest-fatjar.jar");
+		assertThat(fatjar.toFile(), anExistingFile());
+
+		try (JarInputStream jis = new JarInputStream(new FileInputStream(fatjar.toFile()))) {
+			JarEntry entry;
+			while ((entry = jis.getNextJarEntry()) != null) {
+				assertThat("ide-deps should not be in fatjar: " + entry.getName(),
+						entry.getName(), not(startsWith("META-INF/ide-deps")));
+			}
+		}
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = { "", "\n", "\r\n", "\r" })
 	void testExportFatjarServiceFileMerging(String lineEnding, @TempDir Path temp) throws Exception {
