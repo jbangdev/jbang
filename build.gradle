@@ -617,6 +617,14 @@ tasks.register('karateExecute', JavaExec) {
 tasks.register('copyResources', Copy) {
 	from "${projectDir}/src/main/resources"
 	into layout.buildDirectory.dir("classes/java/main")
+	// Rename gradle-wrapper.jar so the Shadow plugin does not unpack it as a nested JAR.
+	// The file is stored as gradle-wrapper.jar in source so Renovate can track and update it.
+	rename(/gradle-wrapper\.jar/, 'gradle-wrapper-jar')
+}
+processResources {
+	// Shadow unpacks .jar files it finds in the classpath; exclude and let copyResources
+	// copy it renamed to gradle-wrapper-jar so Shadow treats it as a plain resource.
+	exclude '**/gradle-wrapper.jar'
 }
 processResources.dependsOn tasks.named('copyResources')
 
