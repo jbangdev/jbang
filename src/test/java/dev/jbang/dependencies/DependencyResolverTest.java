@@ -378,6 +378,20 @@ class DependencyResolverTest extends BaseTest {
 	void testRegularUrl() {
 		MavenRepo repo = toMavenRepo("https://example.com");
 		assertEquals("https://example.com", repo.getUrl());
+		// ID must not contain ':' (invalid in Windows file paths used by Maven local
+		// repo)
+		assertFalse(repo.getId().contains(":"), "Repo ID must not contain ':'  but was: " + repo.getId());
+	}
+
+	@Test
+	void testBareUrlHasSafeId() {
+		// Reproduces #2416: bare URL in catalog 'repositories' caused
+		// InvalidPathException on Windows
+		// because Maven uses the repo ID as a directory name in the local Maven repo.
+		MavenRepo repo = toMavenRepo("https://central.sonatype.com/repository/maven-snapshots/");
+		assertEquals("https://central.sonatype.com/repository/maven-snapshots/", repo.getUrl());
+		assertFalse(repo.getId().contains(":"), "Repo ID must not contain ':' but was: " + repo.getId());
+		assertFalse(repo.getId().isEmpty(), "Repo ID must not be empty");
 	}
 
 	@Test

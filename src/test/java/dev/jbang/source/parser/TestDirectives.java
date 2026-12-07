@@ -78,7 +78,7 @@ public class TestDirectives {
 		deps = new Directives.Extended("@GrabResolver(\"http://maven.restlet.org\")", null)
 			.repositories();
 
-		assertThat(deps, hasItem(new MavenRepo("http://maven.restlet.org", "http://maven.restlet.org")));
+		assertThat(deps, hasItem(new MavenRepo("maven.restlet.org", "http://maven.restlet.org")));
 
 	}
 }

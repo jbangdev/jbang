@@ -223,7 +223,7 @@ public class DependencyUtil {
 
 		if (split.length == 1) {
 			reporef = split[0];
-			repoid = reporef.toLowerCase();
+			repoid = toSafeRepoId(reporef);
 		} else if (split.length == 2) {
 			repoid = split[0];
 			reporef = split[1];
@@ -255,6 +255,21 @@ public class DependencyUtil {
 		} else {
 			return reporef;
 		}
+	}
+
+	/**
+	 * Generates a safe Maven repository ID from a URL. The ID must not contain
+	 * characters that are illegal in file paths (especially ':' on Windows),
+	 * because Maven uses the repository ID as part of the local repository
+	 * directory structure.
+	 */
+	static String toSafeRepoId(String reporef) {
+		String id = reporef.toLowerCase();
+		int protocolEnd = id.indexOf("://");
+		if (protocolEnd != -1) {
+			id = id.substring(protocolEnd + 3);
+		}
+		return id.replaceAll("[^a-z0-9._-]", "-").replaceAll("-+", "-").replaceAll("(^-|-$)", "");
 	}
 
 	private static boolean isRelativePathRepoReference(String reporef) {

@@ -293,6 +293,54 @@ Running `jbang tool:2.0.0` fails with an error explaining that version pinning c
 
 Aliases without version pinning work exactly as before. The version syntax is entirely optional and doesn't affect existing usage.
 
+== Maven Repositories in Catalog Aliases
+
+When a catalog alias resolves to a Maven GAV coordinate (`script-ref` contains `groupId:artifactId:version`), you can specify extra Maven repositories that JBang should use to resolve that artifact.
+This is useful for artifacts that are not published to Maven Central, such as snapshots or artifacts in private or project-specific repositories.
+
+The `repositories` field accepts a list of repository references. Each entry can be:
+
+* A *named repository shorthand* (e.g., `central`, `jitpack`) — see xref:dependencies.adoc#repositories[Repositories] for the full list.
+* A *bare URL* — JBang automatically generates a safe repository ID from the URL, so Maven can store metadata without issues on any platform (including Windows).
+* An *`id=url` pair* — explicitly sets both the repository ID and URL. Use this when you need a stable, predictable ID, for example to match a `<server>` entry in `~/.m2/settings.xml` for authenticated access.
+
+[source,json]
+----
+{
+  "aliases": {
+    "my-snapshot-tool": {
+      "script-ref": "com.example:my-tool:1.0-SNAPSHOT",
+      "repositories": [
+        "snapshots=https://central.sonatype.com/repository/maven-snapshots/"
+      ]
+    },
+    "my-other-tool": {
+      "script-ref": "com.example:other-tool:2.0-SNAPSHOT",
+      "repositories": [
+        "https://my-company.example.com/maven/snapshots/"
+      ]
+    }
+  }
+}
+----
+
+[WARNING]
+====
+When using authenticated repositories, prefer the `id=url` form so the ID matches the `<server>` entry in `~/.m2/settings.xml`:
+
+[source,json]
+----
+"repositories": ["my-nexus=https://nexus.example.com/repository/snapshots/"]
+----
+
+This allows Maven to look up credentials for the `my-nexus` server ID.
+====
+
+[TIP]
+====
+For a full description of the `//REPOS` directive syntax (which uses the same `id=url` format), see xref:dependencies.adoc#repositories[Repositories].
+====
+
 == Local Alias Catalogs
 
 JBang will also look in the current directory for a `jbang-catalog.json` file and if it exists it will look up any aliases

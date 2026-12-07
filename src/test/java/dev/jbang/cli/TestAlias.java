@@ -364,8 +364,8 @@ public class TestAlias extends BaseTest {
 		} catch (ExitException ex) {
 			StringWriter sw = new StringWriter();
 			ex.printStackTrace(new PrintWriter(sw));
-			assertThat(sw.toString(), containsString(
-					"Could not transfer artifact dummygroup:dummyart:pom:0.1 from/to https://dummyrepo"));
+			assertThat(sw.toString(), containsString("dummygroup:dummyart:pom:0.1"));
+			assertThat(sw.toString(), containsString("https://dummyrepo"));
 		}
 	}
 
