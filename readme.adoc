@@ -2,11 +2,7 @@
 :idprefix:
 :idseparator: -
 
-++++
-<p align="center">
-  <img src="images/jbang_typing_banner.svg" alt="Run anything with JBang" width="800">
-</p>
-++++
+image::images/jbang_typing_banner.svg[Run anything with JBang,800,align=center]
 
 **Run any JAR or Java source file directly.** JBang handles JDK downloads, dependency resolution, compilation, and caching so you can use the full Java ecosystem without the ceremony.
 
@@ -16,7 +12,7 @@ image:https://github.com/jbangdev/jbang/workflows/ci-build/badge.svg[Build Statu
 image:https://api.scorecard.dev/projects/github.com/jbangdev/jbang/badge[OpenSSF Scorecard,link=https://scorecard.dev/viewer/?uri=github.com/jbangdev/jbang]
 image:https://img.shields.io/badge/zulip-join_chat-brightgreen.svg[Chat,link=https://jbangdev.zulipchat.com/]
 
-image:images/jbang_logo.svg[JBang Logo, 400]
+image::images/jbang_logo.svg[JBang Logo,400,align=center]
 
 == Get started
 
