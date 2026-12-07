@@ -29,6 +29,9 @@ public class Settings {
 	public static final String ENV_DEFAULT_JAVA_VERSION = "JBANG_DEFAULT_JAVA_VERSION";
 	public static final String ENV_NO_VERSION_CHECK = "JBANG_NO_VERSION_CHECK";
 	public static final String ENV_USE_NATIVE = "JBANG_USE_NATIVE";
+	public static final String ENV_NO_SHELL_SETUP = "JBANG_NO_SHELL_SETUP";
+
+	public static final String CONFIG_NO_SHELL_SETUP = "no-shell-setup";
 
 	public static final int DEFAULT_JAVA_VERSION = 17;
 	public static final int DEFAULT_ALPINE_JAVA_VERSION = 16;

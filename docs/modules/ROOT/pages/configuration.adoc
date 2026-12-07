@@ -411,3 +411,28 @@ Finally JBang uses maven resolver to download dependencies. Maven resolver uses 
 </settings>
 ```
 
+
+
+== Opt out of automatic shell setup
+
+When `jbang app install` detects that JBang's bin directory is not yet on `PATH`, it automatically modifies your shell startup files (e.g., `.bashrc`, `.zshrc`, `.config/fish/conf.d/jbang.fish`) to add the directory.
+If you manage your own shell configuration or use a shell that JBang does not recognise, you can disable this behaviour.
+
+**Via environment variable:**
+
+[source,bash]
+----
+export JBANG_NO_SHELL_SETUP=true
+jbang app install myapp  # will not touch shell startup files
+----
+
+**Via config key:**
+
+[source,bash]
+----
+jbang config set no-shell-setup true
+----
+
+Setting `no-shell-setup=true` in `~/.jbang/jbang.properties` (or a local `jbang.properties`) has the same effect.
+
+NOTE: This only suppresses the *automatic* setup triggered by `jbang app install`. Running `jbang app setup` explicitly always proceeds regardless of this setting.

@@ -29,6 +29,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
 import dev.jbang.Cache;
+import dev.jbang.Configuration;
 import dev.jbang.ExitException;
 import dev.jbang.Settings;
 import dev.jbang.catalog.CatalogUtil;
@@ -119,7 +120,7 @@ public class App extends BaseCommand {
 					installed = install();
 				}
 				if (installed) {
-					if (AppSetup.needsSetup()) {
+					if (!AppSetup.isShellSetupDisabled() && AppSetup.needsSetup()) {
 						return AppSetup.setup(AppSetup.guessWithJava(), false, false);
 					}
 				}
@@ -497,6 +498,14 @@ public class App extends BaseCommand {
 			String envPath = System.getenv("PATH");
 			Path binDir = Settings.getConfigBinDir();
 			return !envPath.toLowerCase().contains(binDir.toString().toLowerCase());
+		}
+
+		public static boolean isShellSetupDisabled() {
+			String envVal = System.getenv(Settings.ENV_NO_SHELL_SETUP);
+			if (envVal != null) {
+				return !envVal.equalsIgnoreCase("false") && !envVal.equals("0");
+			}
+			return Configuration.instance().getBoolean(Settings.CONFIG_NO_SHELL_SETUP, false);
 		}
 
 		/**
