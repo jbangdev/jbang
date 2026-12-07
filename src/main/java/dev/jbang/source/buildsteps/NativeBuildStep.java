@@ -1,6 +1,5 @@
 package dev.jbang.source.buildsteps;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,7 +31,7 @@ public class NativeBuildStep implements Builder<Project> {
 	public Project build() throws IOException {
 		List<String> optionList = new ArrayList<>();
 		Project project = ctx.getProject();
-		optionList.add(resolveInGraalVMHome("native-image", project.projectJdk()));
+		optionList.add(resolveNativeImageCommand(project));
 
 		optionList.add("-H:+ReportExceptionStackTraces");
 		optionList.add("--enable-https");
@@ -93,15 +92,23 @@ public class NativeBuildStep implements Builder<Project> {
 		}
 	}
 
-	private static String resolveInGraalVMHome(String cmd, Jdk jdk) {
-		String newcmd = resolveInEnv("GRAALVM_HOME", cmd);
-
-		if (newcmd.equals(cmd) &&
-				!new File(newcmd).exists()) {
-			return JavaUtil.resolveInJavaHome(cmd, jdk);
-		} else {
-			return newcmd;
+	private String resolveNativeImageCommand(Project project) {
+		// 1. If GRAALVM_HOME is set, use it unconditionally (explicit user choice).
+		String cmd = resolveInEnv("GRAALVM_HOME", "native-image");
+		if (!cmd.equals("native-image")) {
+			return cmd;
 		}
+
+		// 2. Check if native-image is already present in the project JDK.
+		Jdk.InstalledJdk jdk = project.projectJdk();
+		if (JavaUtil.hasNativeImage(jdk)) {
+			return JavaUtil.resolveInJavaHome("native-image", jdk);
+		}
+
+		// 3. Find an already-installed GraalVM JDK or install one.
+		Jdk.InstalledJdk graalvmJdk = JavaUtil.findOrInstallGraalVmJdk(
+				project.projectJdkManager(), project.getJavaVersion());
+		return JavaUtil.resolveInJavaHome("native-image", graalvmJdk);
 	}
 
 	private static String resolveInEnv(String env, String cmd) {

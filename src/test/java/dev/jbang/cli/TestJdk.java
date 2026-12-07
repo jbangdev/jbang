@@ -683,6 +683,28 @@ public class TestJdk extends BaseTest {
 		}
 	}
 
+	public static void createMockGraalVmJdk(int jdkVersion) {
+		String fullVersion = jdkVersion + ".0.7";
+		createMockJdk(fullVersion, (path, ver) -> initMockGraalVmJdkDir(path, ver));
+	}
+
+	public static void initMockGraalVmJdkDir(Path jdkPath, String version) {
+		initMockJdkDir(jdkPath, version);
+		Path jdkBinPath = jdkPath.resolve("bin");
+		try {
+			Path niPath = jdkBinPath.resolve("native-image");
+			Util.writeString(niPath, "dummy");
+			niPath.toFile().setExecutable(true, true);
+			Util.writeString(jdkBinPath.resolve("native-image.cmd"), "dummy");
+			// Add GRAALVM_VERSION so devkitman assigns the Graalvm tag
+			Path release = jdkPath.resolve("release");
+			String existing = new String(Files.readAllBytes(release));
+			Util.writeString(release, existing + "\nGRAALVM_VERSION=\"" + version + "\"");
+		} catch (IOException e) {
+			throw new RuntimeException(e);
+		}
+	}
+
 	public static void initMockJdkDirRuntime(Path jdkPath, String version) {
 		initMockJdkDir(jdkPath, version, "JAVA_RUNTIME_VERSION");
 	}

@@ -14,6 +14,7 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.NonNull;
 
 import dev.jbang.Cache;
+import dev.jbang.ExitException;
 import dev.jbang.Settings;
 import dev.jbang.devkitman.*;
 import dev.jbang.devkitman.jdkinstallers.FoojayJdkInstaller;
@@ -272,6 +273,64 @@ public class JavaUtil {
 
 	public static int getCurrentMajorJavaVersion() {
 		return parseJavaVersion(System.getProperty("java.version"));
+	}
+
+	/**
+	 * Foojay distro name for GraalVM Community Edition.
+	 */
+	public static final String GRAALVM_CE_DISTRO = "graalvm_ce";
+
+	/**
+	 * Returns true if the given installed JDK has native-image support, either by
+	 * checking the filesystem or the JDK's tags.
+	 */
+	public static boolean hasNativeImage(Jdk.@NonNull InstalledJdk jdk) {
+		String niName = Util.isWindows() ? "native-image.cmd" : "native-image";
+		return Files.exists(jdk.home().resolve("bin").resolve(niName))
+				|| jdk.tags().contains(Jdk.Default.Tags.Native.name());
+	}
+
+	/**
+	 * Scans the given manager for an installed GraalVM JDK matching the requested
+	 * Java version, and installs one (using the graalvm_ce foojay distro) if none
+	 * is found.
+	 *
+	 * @param manager     the JDK manager to search and register into
+	 * @param javaVersion the requested Java version string ("21", "21+", or null
+	 *                    for default)
+	 * @return an installed JDK that has native-image
+	 */
+	public static Jdk.InstalledJdk findOrInstallGraalVmJdk(@NonNull JdkManager manager,
+			String javaVersion) {
+		int majorVersion = javaVersion != null ? minRequestedVersion(javaVersion)
+				: JdkManager.DEFAULT_JAVA_VERSION;
+		boolean open = javaVersion == null || isOpenVersion(javaVersion);
+
+		// First scan all installed JDKs from the manager for one with native-image.
+		Optional<Jdk.InstalledJdk> existing = manager.listInstalledJdks()
+			.stream()
+			.filter(jdk -> satisfiesRequestedVersion(majorVersion, open, jdk.majorVersion()))
+			.filter(jdk -> hasNativeImage(jdk))
+			.findFirst();
+		if (existing.isPresent()) {
+			Util.verboseMsg("Found GraalVM JDK with native-image: " + existing.get());
+			return existing.get();
+		}
+
+		// None found — install GraalVM CE via foojay.
+		Util.infoMsg("native-image not found. Installing GraalVM CE " + majorVersion + "...");
+		JBangJdkProvider graalvmProvider = new JBangJdkProvider();
+		FoojayJdkInstaller foojayInstaller = new FoojayJdkInstaller(graalvmProvider)
+			.distros(GRAALVM_CE_DISTRO)
+			.remoteAccessProvider(new JBangRemoteAccessProvider());
+		graalvmProvider.installer(foojayInstaller);
+
+		Jdk.AvailableJdk available = graalvmProvider.getAvailableByVersion(majorVersion, open);
+		if (available == null) {
+			throw new ExitException(1, "Could not find GraalVM CE " + majorVersion
+					+ " to install. Please set GRAALVM_HOME to point to an existing GraalVM JDK.");
+		}
+		return graalvmProvider.install(available);
 	}
 
 	public static String resolveInJavaHome(@NonNull String cmd, @NonNull Jdk jdk) {
