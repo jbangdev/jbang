@@ -317,6 +317,33 @@ public class TestJdk extends BaseTest {
 	}
 
 	@Test
+	void testJavaEnvWithScriptRef() throws Exception {
+		Arrays.asList(11, 14, 17).forEach(TestJdk::createMockJdk);
+
+		Path script = jbangTempDir.resolve("myapp.java");
+		Util.writeString(script, "//JAVA 17\nclass myapp { public static void main(String... a) {} }\n");
+
+		CaptureResult<Integer> result = checkedRun(withProviders("jdk", "java-env", script.toString()));
+
+		assertThat(result.result, equalTo(SUCCESS_EXIT));
+		assertThat(result.normalizedOut(), containsString("cache" + File.separator + "jdks" + File.separator + "17"));
+	}
+
+	@Test
+	void testJavaEnvWithScriptRefNoJavaDirective() throws Exception {
+		Arrays.asList(11, 14, 17).forEach(TestJdk::createMockJdk);
+
+		Path script = jbangTempDir.resolve("myapp.java");
+		Util.writeString(script, "class myapp { public static void main(String... a) {} }\n");
+
+		CaptureResult<Integer> result = checkedRun(withProviders("jdk", "java-env", script.toString()));
+
+		assertThat(result.result, equalTo(SUCCESS_EXIT));
+		assertThat(result.normalizedOut(),
+				containsString(File.separator + "currentjdk" + File.separator + "bin" + File.pathSeparator));
+	}
+
+	@Test
 	void testJdkExec() throws Exception {
 		Arrays.asList(11, 14, 17).forEach(TestJdk::createMockJdk);
 

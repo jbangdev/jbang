@@ -28,6 +28,7 @@ import dev.jbang.devkitman.JdkManager;
 import dev.jbang.devkitman.JdkProvider;
 import dev.jbang.devkitman.jdkproviders.JBangJdkProvider;
 import dev.jbang.devkitman.util.UnpackUtils;
+import dev.jbang.source.Project;
 import dev.jbang.util.CommandBuffer;
 import dev.jbang.util.JavaUtil;
 import dev.jbang.util.NetUtil;
@@ -462,18 +463,24 @@ public class Jdk extends BaseCommand {
 		@Mixin
 		JdkProvidersMixin jdkMixin;
 
-		@Argument(paramLabel = "versionOrId", description = "The version of the JDK to select")
+		@Argument(paramLabel = "versionOrIdOrScript", description = "A version, JDK id, or script/file whose //JAVA directive sets the version")
 		String versionOrId;
 
 		@Override
 		public Integer doCall() throws IOException {
 			JdkManager jdkMan = jdkMixin.getJdkManager();
+			String resolvedVersion = versionOrId;
+			if (versionOrId != null && !JavaUtil.isRequestedVersion(versionOrId)
+					&& !"default".equalsIgnoreCase(versionOrId)) {
+				Project prj = Project.builder().jdkManager(jdkMan).build(versionOrId);
+				resolvedVersion = prj.getJavaVersion();
+			}
 			dev.jbang.devkitman.Jdk jdk = null;
-			if (versionOrId != null && JavaUtil.isRequestedVersion(versionOrId)) {
-				jdk = jdkMan.getJdk(versionOrId, JdkProvider.Predicates.canInstall);
+			if (resolvedVersion != null && JavaUtil.isRequestedVersion(resolvedVersion)) {
+				jdk = jdkMan.getJdk(resolvedVersion, JdkProvider.Predicates.canInstall);
 			}
 			if (jdk == null || !jdk.isInstalled()) {
-				jdk = jdkMan.getOrInstallJdk(versionOrId);
+				jdk = jdkMan.getOrInstallJdk(resolvedVersion);
 			}
 			if (jdk.isInstalled()) {
 				Path home = ((dev.jbang.devkitman.Jdk.InstalledJdk) jdk).home();
@@ -517,14 +524,16 @@ public class Jdk extends BaseCommand {
 		@Override
 		public String prose() {
 			return "Prints the shell commands that put a jbang-managed JDK on PATH and set\n"
-					+ "JAVA_HOME. Evaluate the output to use that JDK in your current shell.";
+					+ "JAVA_HOME. Evaluate the output to use that JDK in your current shell.\n"
+					+ "Pass a script or source file to use the Java version that script requires.";
 		}
 
 		@Override
 		public List<String> examples() {
 			return Arrays.asList(
 					"eval $(${COMMAND-FULL-NAME} 21)",
-					"${COMMAND-FULL-NAME} 21");
+					"${COMMAND-FULL-NAME} 21",
+					"eval $(${COMMAND-FULL-NAME} myapp.java)");
 		}
 	}
 

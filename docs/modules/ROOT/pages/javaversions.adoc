@@ -164,6 +164,13 @@ eval $(jbang jdk java-env)
 
 To do this by default for all shells you start simply add the above line to your `~/.bashrc` file.
 
+You can also pass a script file. JBang reads the `//JAVA` directive from the script and selects the matching JDK:
+
+[source,bash]
+----
+eval $(jbang jdk java-env myapp.java)
+----
+
 Unfortunately on Windows using CMD things are not as easy as is show by the output of `jbang jdk java-env` on that  platform:
 
 [source,bat]
