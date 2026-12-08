@@ -9,6 +9,7 @@ import static org.hamcrest.io.FileMatchers.anExistingFileOrDirectory;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -769,6 +770,203 @@ public class TestExport extends BaseTest {
 		assertThat(build, containsString("implementation platform ('"));
 		assertThat(build, containsString("log4j-bom"));
 		assertThat(build, containsString("implementation 'org.apache.logging.log4j:log4j-api"));
+	}
+
+	@Test
+	void testExportMavenRepoWithSourceDep(@TempDir Path temp) throws Exception {
+		Path repo = temp.resolve("repo");
+		writeTestArtifact(repo, "real", "1.0");
+
+		Path sub = temp.resolve("Sub.java");
+		Util.writeString(sub, "public class Sub {}\n");
+
+		Path src = temp.resolve("mymain.java");
+		Util.writeString(src, "//REPOS testrepo=" + repo.toUri() + "\n"
+				+ "//DEPS Sub.java\n"
+				+ "//DEPS example:real:1.0\n"
+				+ "public class mymain { public static void main(String... args) {} }\n");
+
+		File outFile = temp.resolve("mavenrepo").toFile();
+		outFile.mkdirs();
+		CaptureResult<Integer> result = checkedRun("export", "mavenrepo", "--force",
+				"-O", outFile.toString(), "--group=test.group", src.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+
+		Path pomPath = outFile.toPath().resolve("test/group/mymain/999-SNAPSHOT/mymain-999-SNAPSHOT.pom");
+		assertThat(pomPath.toFile(), anExistingFile());
+		String pom = Util.readString(pomPath);
+		assertThat(pom, containsString("<artifactId>real</artifactId>"));
+		assertThat(pom, not(containsString("Sub")));
+	}
+
+	@Test
+	void testExportMavenRepoWithJitPackUrl(@TempDir Path temp) throws Exception {
+		Path repo = temp.resolve("repo");
+		writeTestArtifactWithGroup(repo, "com.github.testowner", "testrepo", "1.0");
+
+		Path src = temp.resolve("mymain.java");
+		Util.writeString(src, "//REPOS testrepo=" + repo.toUri() + "\n"
+				+ "//DEPS https://github.com/testowner/testrepo/tree/1.0\n"
+				+ "public class mymain { public static void main(String... args) {} }\n");
+
+		File outFile = temp.resolve("mavenrepo").toFile();
+		outFile.mkdirs();
+		CaptureResult<Integer> result = checkedRun("export", "mavenrepo", "--force",
+				"-O", outFile.toString(), "--group=test.group", src.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+
+		Path pomPath = outFile.toPath().resolve("test/group/mymain/999-SNAPSHOT/mymain-999-SNAPSHOT.pom");
+		assertThat(pomPath.toFile(), anExistingFile());
+		String pom = Util.readString(pomPath);
+		assertThat(pom, containsString("<groupId>com.github.testowner</groupId>"));
+		assertThat(pom, containsString("<artifactId>testrepo</artifactId>"));
+		assertThat(pom, containsString("<version>1.0</version>"));
+	}
+
+	@Test
+	void testExportMavenRepoWithFatjarType(@TempDir Path temp) throws Exception {
+		Path repo = temp.resolve("repo");
+		writeTestArtifact(repo, "direct", "1.0");
+
+		Path src = temp.resolve("mymain.java");
+		Util.writeString(src, "//REPOS testrepo=" + repo.toUri() + "\n"
+				+ "//DEPS example:direct:1.0@fatjar\n"
+				+ "public class mymain { public static void main(String... args) {} }\n");
+
+		File outFile = temp.resolve("mavenrepo").toFile();
+		outFile.mkdirs();
+		CaptureResult<Integer> result = checkedRun("export", "mavenrepo", "--force",
+				"-O", outFile.toString(), "--group=test.group", src.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+
+		Path pomPath = outFile.toPath().resolve("test/group/mymain/999-SNAPSHOT/mymain-999-SNAPSHOT.pom");
+		assertThat(pomPath.toFile(), anExistingFile());
+		String pom = Util.readString(pomPath);
+		assertThat(pom, containsString("<artifactId>direct</artifactId>"));
+		assertThat(pom, containsString("<version>1.0</version>"));
+	}
+
+	@Test
+	void testExportMavenRepoWithRelocatedArtifact(@TempDir Path temp) throws Exception {
+		Path repo = temp.resolve("repo");
+		writeTestArtifactWithGroup(repo, "example", "new-name", "1.0");
+		writeRelocatedArtifact(repo, "example", "old-name", "1.0", "example", "new-name");
+
+		Path src = temp.resolve("mymain.java");
+		Util.writeString(src, "//REPOS testrepo=" + repo.toUri() + "\n"
+				+ "//DEPS example:old-name:1.0\n"
+				+ "public class mymain { public static void main(String... args) {} }\n");
+
+		File outFile = temp.resolve("mavenrepo").toFile();
+		outFile.mkdirs();
+		CaptureResult<Integer> result = checkedRun("export", "mavenrepo", "--force",
+				"-O", outFile.toString(), "--group=test.group", src.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+
+		Path pomPath = outFile.toPath().resolve("test/group/mymain/999-SNAPSHOT/mymain-999-SNAPSHOT.pom");
+		assertThat(pomPath.toFile(), anExistingFile());
+		String pom = Util.readString(pomPath);
+		assertThat(pom, containsString("<artifactId>old-name</artifactId>"));
+	}
+
+	@Test
+	void testExportMavenRepoSubProjectBom(@TempDir Path temp) throws Exception {
+		Path repo = temp.resolve("repo");
+		writeTestBom(repo, "example", "sub-bom", "1.0", "example", "sub-dep", "1.0");
+		writeTestArtifactWithGroup(repo, "example", "sub-dep", "1.0");
+		writeTestArtifactWithGroup(repo, "example", "main-dep", "2.0");
+
+		Path sub = temp.resolve("Sub.java");
+		Util.writeString(sub, "//REPOS testrepo=" + repo.toUri() + "\n"
+				+ "//DEPS example:sub-bom:1.0@pom\n"
+				+ "//DEPS example:sub-dep\n"
+				+ "public class Sub {}\n");
+
+		Path src = temp.resolve("mymain.java");
+		Util.writeString(src, "//REPOS testrepo=" + repo.toUri() + "\n"
+				+ "//DEPS Sub.java\n"
+				+ "//DEPS example:main-dep:2.0\n"
+				+ "public class mymain { public static void main(String... args) {} }\n");
+
+		File outFile = temp.resolve("mavenrepo").toFile();
+		outFile.mkdirs();
+		CaptureResult<Integer> result = checkedRun("export", "mavenrepo", "--force",
+				"-O", outFile.toString(), "--group=test.group", src.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+
+		Path pomPath = outFile.toPath().resolve("test/group/mymain/999-SNAPSHOT/mymain-999-SNAPSHOT.pom");
+		assertThat(pomPath.toFile(), anExistingFile());
+		String pom = Util.readString(pomPath);
+		assertThat(pom, containsString("<artifactId>main-dep</artifactId>"));
+		assertThat(pom, not(containsString("sub-bom")));
+		assertThat(pom, not(containsString("sub-dep")));
+
+		Path jarPath = outFile.toPath().resolve("test/group/mymain/999-SNAPSHOT/mymain-999-SNAPSHOT.jar");
+		assertThat(jarPath.toFile(), anExistingFile());
+		try (JarInputStream jarStream = new JarInputStream(new FileInputStream(jarPath.toFile()))) {
+			JarEntry entry;
+			String jarPom = null;
+			while ((entry = jarStream.getNextJarEntry()) != null) {
+				if (entry.getName().endsWith("pom.xml")) {
+					jarPom = new String(jarStream.readAllBytes(), StandardCharsets.UTF_8);
+					break;
+				}
+			}
+			assertThat("jar must contain a pom.xml", jarPom, is(notNullValue()));
+			assertThat(jarPom, containsString("<artifactId>sub-bom</artifactId>"));
+			assertThat(jarPom, containsString("<type>pom</type>"));
+			assertThat(jarPom, containsString("<scope>import</scope>"));
+		}
+	}
+
+	private static void writeTestArtifactWithGroup(Path repo, String groupId, String artifactId, String version)
+			throws IOException {
+		Path dir = Files.createDirectories(repo.resolve(groupId.replace('.', '/')).resolve(artifactId));
+		Util.writeString(dir.resolve("maven-metadata.xml"),
+				"<metadata><groupId>" + groupId + "</groupId><artifactId>" + artifactId + "</artifactId><versioning>"
+						+ "<latest>" + version + "</latest><release>" + version + "</release>"
+						+ "<versions><version>" + version + "</version></versions></versioning></metadata>");
+		Path versionDir = Files.createDirectories(dir.resolve(version));
+		Util.writeString(versionDir.resolve(artifactId + "-" + version + ".pom"),
+				"<project><modelVersion>4.0.0</modelVersion><groupId>" + groupId + "</groupId><artifactId>"
+						+ artifactId + "</artifactId><version>" + version + "</version></project>");
+		try (JarOutputStream jar = new JarOutputStream(
+				Files.newOutputStream(versionDir.resolve(artifactId + "-" + version + ".jar")))) {
+		}
+	}
+
+	private static void writeRelocatedArtifact(Path repo, String groupId, String artifactId, String version,
+			String newGroupId, String newArtifactId) throws IOException {
+		Path dir = Files.createDirectories(repo.resolve(groupId.replace('.', '/')).resolve(artifactId));
+		Util.writeString(dir.resolve("maven-metadata.xml"),
+				"<metadata><groupId>" + groupId + "</groupId><artifactId>" + artifactId + "</artifactId><versioning>"
+						+ "<latest>" + version + "</latest><release>" + version + "</release>"
+						+ "<versions><version>" + version + "</version></versions></versioning></metadata>");
+		Path versionDir = Files.createDirectories(dir.resolve(version));
+		Util.writeString(versionDir.resolve(artifactId + "-" + version + ".pom"),
+				"<project><modelVersion>4.0.0</modelVersion><groupId>" + groupId + "</groupId><artifactId>"
+						+ artifactId + "</artifactId><version>" + version + "</version>"
+						+ "<distributionManagement><relocation><groupId>" + newGroupId + "</groupId><artifactId>"
+						+ newArtifactId + "</artifactId></relocation></distributionManagement></project>");
+		try (JarOutputStream jar = new JarOutputStream(
+				Files.newOutputStream(versionDir.resolve(artifactId + "-" + version + ".jar")))) {
+		}
+	}
+
+	private static void writeTestBom(Path repo, String groupId, String artifactId, String version,
+			String managedGroupId, String managedArtifactId, String managedVersion) throws IOException {
+		Path dir = Files.createDirectories(repo.resolve(groupId.replace('.', '/')).resolve(artifactId));
+		Util.writeString(dir.resolve("maven-metadata.xml"),
+				"<metadata><groupId>" + groupId + "</groupId><artifactId>" + artifactId + "</artifactId><versioning>"
+						+ "<latest>" + version + "</latest><release>" + version + "</release>"
+						+ "<versions><version>" + version + "</version></versions></versioning></metadata>");
+		Path versionDir = Files.createDirectories(dir.resolve(version));
+		Util.writeString(versionDir.resolve(artifactId + "-" + version + ".pom"),
+				"<project><modelVersion>4.0.0</modelVersion><groupId>" + groupId + "</groupId><artifactId>"
+						+ artifactId + "</artifactId><version>" + version + "</version><packaging>pom</packaging>"
+						+ "<dependencyManagement><dependencies><dependency><groupId>" + managedGroupId
+						+ "</groupId><artifactId>" + managedArtifactId + "</artifactId><version>" + managedVersion
+						+ "</version></dependency></dependencies></dependencyManagement></project>");
 	}
 
 	@ParameterizedTest

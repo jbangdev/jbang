@@ -1,8 +1,10 @@
 package dev.jbang.dependencies;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import dev.jbang.source.Project;
 
@@ -13,45 +15,54 @@ import dev.jbang.source.Project;
 public class DependencyData {
 
 	private final List<MavenCoordinate> boms;
-	private final List<ArtifactInfo> directArtifacts;
+	private final List<MavenCoordinate> directDependencies;
 
-	private DependencyData(List<MavenCoordinate> boms, List<ArtifactInfo> directArtifacts) {
+	private DependencyData(List<MavenCoordinate> boms, List<MavenCoordinate> directDependencies) {
 		this.boms = boms;
-		this.directArtifacts = directArtifacts;
+		this.directDependencies = directDependencies;
 	}
 
 	public List<MavenCoordinate> getBoms() {
 		return boms;
 	}
 
-	public List<ArtifactInfo> getDirectArtifacts() {
-		return directArtifacts;
+	public List<MavenCoordinate> getDirectDependencies() {
+		return directDependencies;
 	}
 
 	public static List<MavenCoordinate> extractBoms(Project project) {
-		return project.getMainSourceSet()
-			.getDependencies()
-			.stream()
+		return extractBoms(Stream.of(project));
+	}
+
+	public static List<MavenCoordinate> extractBoms(Project project, List<Project> subProjects) {
+		return extractBoms(Stream.concat(Stream.of(project), subProjects.stream()));
+	}
+
+	private static List<MavenCoordinate> extractBoms(Stream<Project> projects) {
+		Set<String> seen = new HashSet<>();
+		return projects
+			.flatMap(prj -> prj.getMainSourceSet().getDependencies().stream())
 			.filter(d -> d.endsWith("@pom"))
 			.map(MavenCoordinate::fromString)
 			.filter(c -> c.getVersion() != null && !c.getVersion().isEmpty())
+			.filter(c -> seen.add(c.getManagementKey()))
 			.collect(Collectors.toList());
 	}
 
-	public static List<ArtifactInfo> filterDirectArtifacts(Project project, List<ArtifactInfo> allArtifacts) {
-		List<String> deps = project.getMainSourceSet().getDependencies();
-		Set<String> directDepKeys = deps.stream()
+	public static List<MavenCoordinate> directDependencies(Project project) {
+		return project.getMainSourceSet()
+			.getDependencies()
+			.stream()
 			.filter(d -> !d.endsWith("@pom"))
-			.map(d -> MavenCoordinate.fromString(d).getManagementKey())
-			.collect(Collectors.toSet());
-		return allArtifacts.stream()
-			.filter(a -> directDepKeys.contains(a.getCoordinate().getManagementKey()))
+			.filter(d -> d.contains(":"))
+			.map(JitPackUtil::ensureGAV)
+			.map(MavenCoordinate::fromString)
 			.collect(Collectors.toList());
 	}
 
-	public static DependencyData forProject(Project project, List<ArtifactInfo> allArtifacts) {
+	public static DependencyData forProject(Project project) {
 		return new DependencyData(
 				extractBoms(project),
-				filterDirectArtifacts(project, allArtifacts));
+				directDependencies(project));
 	}
 }
