@@ -149,39 +149,59 @@ At the moment jbang supports only one bom pom; in future it should be expanded t
 For now you can workaround this by reusing a published pom that includes all the dependency management
 sections you need.
 
-== Dynamic (version range) dependencies
+== Version ranges
 
-JBang supports Gradle-style `+` notation and Maven version ranges to select the latest available version matching a prefix or constraint.
+JBang supports two ways to select a version range: Gradle prefix ranges and Maven bracket ranges.
 
-=== Gradle prefix ranges (`1.+`, `10.4.+`)
+=== Gradle prefix ranges (recommended)
 
-Appending `.+` to a version prefix selects the highest version that starts with that prefix:
+Append `.+` to a version prefix. JBang selects the highest version that starts with that prefix, excluding pre-release builds of the _next_ segment.
 
 [source,java]
 ----
 //DEPS org.eclipse.collections:eclipse-collections:10.4.+  // <.>
 //DEPS com.example:library:1.+                             // <.>
 ----
-<.> Resolves to the highest `10.4.x` release (e.g. `10.4.0`), **not** the overall latest.
+<.> Resolves to the highest `10.4.x` release. `10.5-SNAPSHOT` and `10.5.0` are excluded.
 <.> Resolves to the highest `1.x` release.
 
-TIP: A bare `+` (no prefix) resolves to the absolute latest available version.
+TIP: A bare `+` (no prefix, no dot) resolves to the absolute latest available version including snapshots.
 
-=== Maven version ranges
+==== `1.0+` vs `1.0.+`
 
-Maven bracket/parenthesis ranges are also supported:
+`1.0+` (no dot before `+`) is an open range `[1.0,)` — any version at or above `1.0`.
+This differs from Gradle behavior. Use `1.0.+` for Gradle-style prefix matching.
+
+=== Maven version ranges (advanced)
+
+Maven bracket/parenthesis ranges let you express exact bounds.
+*The range must be quoted* because the comma inside the range is also a dependency separator.
 
 [source,java]
 ----
-//DEPS org.eclipse.collections:eclipse-collections:[10.3.0,10.4.0)  // <.>
-//DEPS com.example:library:[1.0,2.0)                                 // <.>
-//DEPS com.example:library:[1.5,)                                    // <.>
+//DEPS "ch.qos.reload4j:reload4j:[1.2.18,1.2.19)"   // <.>
+//DEPS "com.example:library:[1.0,2.0)"               // <.>
+//DEPS "com.example:library:[1.5,)"                  // <.>
 ----
-<.> Any version `>= 10.3.0` and `< 10.4.0`.
+<.> Any version `>= 1.2.18` and `< 1.2.19`.
 <.> Any version `>= 1.0` and `< 2.0`.
 <.> Any version `>= 1.5` with no upper bound.
 
 See the https://maven.apache.org/enforcer/enforcer-rules/versionRanges.html[Maven version range reference] for the full syntax.
+
+`@Grab` annotations also accept Maven ranges in the `version` attribute without quoting:
+
+[source,java]
+----
+@Grab(group="ch.qos.reload4j", module="reload4j", version="[1.2.18,1.2.19)")
+----
+
+=== Not supported
+
+* Unquoted Maven ranges in `//DEPS` — the comma splits the token. Use quotes as shown above.
+* Maven ranges in `--deps` — the option parser splits on commas. Use `//DEPS` with quotes or use a Gradle prefix range instead.
+* Ivy ranges (`latest.release`, `latest.integration`) — use `RELEASE` or `+` instead.
+* Pre-release version prefixes in Gradle `.+` ranges (e.g. `1.0-beta.+`) — use a quoted Maven range instead.
 
 == Using links to Git sources
 

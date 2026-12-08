@@ -174,22 +174,36 @@ public class DependencyUtil {
 		if (version == null) {
 			return null;
 		}
-		// Gradle-style prefix range: "1.+" or "10.4.+" → bounded Maven range [prefix,
-		// nextPrefix)
+		// Detect a split Maven range: version starts with '[' or '(' but has no closing
+		// bracket. This means the user wrote an unquoted range like g:a:[1.0,2.0) and
+		// the comma split it into two tokens. The second token (e.g. '2.0)') will not
+		// reach here, but the first (e.g. '[1.0') will.
+		if ((version.startsWith("[") || version.startsWith("("))
+				&& !version.endsWith("]") && !version.endsWith(")")) {
+			throw new ExitException(1,
+					"Version '" + version + "' looks like a Maven range split by a comma separator. "
+							+ "Quote the dependency to protect the comma: //DEPS \"g:a:[1.0,2.0)\".");
+		}
+		// Gradle-style prefix range: "1.+" or "10.4.+" → bounded Maven range
+		// [prefix-alpha,nextPrefix-alpha) which correctly excludes pre-release builds
+		// of nextPrefix while including pre-release builds of prefix.
 		if (version.endsWith(".+")) {
 			String prefix = version.substring(0, version.length() - 2);
 			String next = incrementLastSegment(prefix);
-			// fall back to open range when the last segment is non-numeric
 			if (next == null) {
-				return "[" + prefix + ",)";
+				throw new ExitException(1,
+						"Version prefix '" + prefix + "' in '" + version + "' ends with a non-numeric segment. "
+								+ "Supported forms: '1.0.+', '10.4.+'. "
+								+ "For pre-release prefixes use a quoted Maven range: \"g:a:[1.0-beta,1.1-beta)\".");
 			}
-			return "[" + prefix + "," + next + ")";
+			return "[" + prefix + "-alpha," + next + "-alpha)";
 		}
-		// bare "+" means latest (no prefix to bound)
+		// bare "+" means latest available (open range, no upper bound)
 		if ("+".equals(version)) {
-			return "LATEST";
+			return "[,)";
 		}
 		// legacy: "1.0+" (no dot before +) → open range [1.0,)
+		// differs from "1.0.+" (Gradle prefix) which uses a bounded range
 		if (version.endsWith("+")) {
 			return "[" + removeLastCharOptional(version) + ",)";
 		}
@@ -215,10 +229,10 @@ public class DependencyUtil {
 	}
 
 	/**
-	 * Gradle doesn't know Maven's RELEASE and LATEST meta versions, it uses
-	 * latest.release and latest.integration instead. This returns the given
-	 * dependency with those versions replaced so it can be used in a build.gradle
-	 * file. Any other dependency is returned unchanged.
+	 * Converts a dependency GAV string to Gradle format: - RELEASE → latest.release
+	 * - LATEST → latest.integration - [X-alpha,Y-alpha) (from Gradle .+ prefix) →
+	 * X.+ (Gradle understands this natively) Any other dependency is returned
+	 * unchanged.
 	 */
 	public static String toGradleGav(String gav) {
 		Matcher m = lenientGavPattern.matcher(gav);
@@ -232,9 +246,40 @@ public class DependencyUtil {
 		} else if ("LATEST".equals(version)) {
 			gradleVersion = "latest.integration";
 		} else {
-			return gav;
+			String gradlePrefix = extractGradlePrefixRange(version);
+			if (gradlePrefix != null) {
+				gradleVersion = gradlePrefix + ".+";
+			} else {
+				return gav;
+			}
 		}
 		return gav.substring(0, m.start("version")) + gradleVersion + gav.substring(m.end("version"));
+	}
+
+	/**
+	 * Returns the prefix if version matches the [prefix-alpha,nextPrefix-alpha)
+	 * pattern produced by formatVersion for Gradle .+ ranges, otherwise null.
+	 */
+	static String extractGradlePrefixRange(String version) {
+		if (version == null || !version.startsWith("[") || !version.endsWith(")")) {
+			return null;
+		}
+		String inner = version.substring(1, version.length() - 1);
+		int comma = inner.indexOf(',');
+		if (comma == -1) {
+			return null;
+		}
+		String lower = inner.substring(0, comma);
+		String upper = inner.substring(comma + 1);
+		if (!lower.endsWith("-alpha") || !upper.endsWith("-alpha")) {
+			return null;
+		}
+		String prefix = lower.substring(0, lower.length() - 6);
+		String nextPrefix = upper.substring(0, upper.length() - 6);
+		if (nextPrefix.equals(incrementLastSegment(prefix))) {
+			return prefix;
+		}
+		return null;
 	}
 
 	public static String removeLastCharOptional(String s) {
