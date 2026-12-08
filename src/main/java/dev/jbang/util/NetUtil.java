@@ -912,10 +912,21 @@ public class NetUtil {
 		return "Basic " + Base64.getEncoder().encodeToString(id.getBytes(StandardCharsets.UTF_8));
 	}
 
+	private static String partialRedact(String value) {
+		if (value == null || value.length() < 5) {
+			return "[REDACTED]";
+		}
+		return value.substring(0, 2) + "****" + value.substring(value.length() - 2);
+	}
+
+	private static List<String> partialRedactValues(List<String> values) {
+		return values.stream().map(NetUtil::partialRedact).collect(Collectors.toList());
+	}
+
 	private static Map<String, List<String>> redactAuthHeaders(Map<String, List<String>> headers) {
 		LinkedHashMap<String, List<String>> redacted = new LinkedHashMap<>(headers);
 		if (redacted.containsKey("Authorization")) {
-			redacted.put("Authorization", Collections.singletonList("[REDACTED]"));
+			redacted.put("Authorization", partialRedactValues(redacted.get("Authorization")));
 		}
 		return redacted;
 	}
@@ -927,7 +938,7 @@ public class NetUtil {
 			if (key != null && (key.equalsIgnoreCase("Authorization")
 					|| key.equalsIgnoreCase("Cookie")
 					|| key.equalsIgnoreCase("Set-Cookie"))) {
-				redacted.put(key, Collections.singletonList("[REDACTED]"));
+				redacted.put(key, partialRedactValues(entry.getValue()));
 			} else {
 				redacted.put(key, entry.getValue());
 			}

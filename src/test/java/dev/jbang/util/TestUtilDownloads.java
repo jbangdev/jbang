@@ -743,7 +743,7 @@ public class TestUtilDownloads extends BaseTest {
 			assertThrows(IOException.class, () -> NetUtil.downloadFile(url, dir));
 			return null;
 		});
-		assertThat(result.err, containsString("[REDACTED]"));
+		assertThat(result.err, containsString("****"));
 		assertThat(result.err, not(containsString("supersecret")));
 	}
 
