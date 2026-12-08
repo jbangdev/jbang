@@ -107,8 +107,8 @@ public class TestDirectives extends BaseTest {
 	}
 
 	@Test
-	void testEnvOptionsDirectivesNotAppliedViaCollectDirective() {
-		// Options directives must NOT be applied in collectDirective (handled once at
+	void testEnvGlobalDirectivesNotAppliedViaCollectDirective() {
+		// Global directives must NOT be applied in collectDirective (handled once at
 		// project level)
 		environmentVariables.set("JBANG_APP_JAVA_OPTIONS", "-Xmx256m");
 		environmentVariables.set("JBANG_APP_RUNTIME_OPTIONS", "-Dfoo=bar");
