@@ -194,6 +194,8 @@ public class Edit extends BaseCommand {
 				throw new ExitException(ExitException.EXIT_INVALID_INPUT, "You can only edit source files");
 			}
 
+			warnIfShebangConflict(prj, scriptMixin.scriptOrFile);
+
 			Path project = createProjectForLinkedEdit(prj, Collections.emptyList(), false);
 			String projectPathString = pathToString(project.toAbsolutePath());
 
@@ -296,6 +298,24 @@ public class Edit extends BaseCommand {
 			new ProcessBuilder(cmd).start();
 		}
 		return true;
+	}
+
+	private void warnIfShebangConflict(Project prj, String scriptOrFile) {
+		try {
+			Path originalPath = Util.getCwd().resolve(scriptOrFile).normalize();
+			Path resolvedFile = prj.getResourceRef().getFile();
+			if (Files.isRegularFile(originalPath) && !Files.isSameFile(originalPath, resolvedFile)) {
+				String content = Util.readString(originalPath);
+				if (content.startsWith("#!")) {
+					warn("This script uses a '#!' shebang line. JBang strips it and creates a copy for the IDE.\n"
+							+ "  Edits in the IDE will NOT reach the original file.\n"
+							+ "  Replace '#!' with: ///usr/bin/env jbang \"$0\" \"$@\" ; exit $?\n"
+							+ "  If '#!' is required (e.g. Git/kubectl plugin), edit the original file directly.");
+				}
+			}
+		} catch (IOException e) {
+			Util.verboseMsg("Could not check script for shebang: " + e.getMessage());
+		}
 	}
 
 	ProjectBuilder createProjectBuilder() {
