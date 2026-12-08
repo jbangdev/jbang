@@ -130,6 +130,141 @@ public class TestBuilder extends BaseTest {
 	}
 
 	@Test
+	void testEnablePreviewWithExplicitTargetSkipsRelease() throws IOException {
+		TestJdk.createMockJdk(21);
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder()
+			.javaVersion("21")
+			.compileOptions(Arrays.asList("-target", "21"))
+			.build(foo.toString());
+		prj.setEnablePreviewRequested(true);
+		BuildContext ctx = BuildContext.forProject(prj);
+		AtomicReference<List<String>> captured = new AtomicReference<>();
+		new JavaSource.JavaAppBuilder(ctx) {
+			void capture() throws IOException {
+				new JavaCompileBuildStep() {
+					void run() throws IOException {
+						captured.set(getCompileCommandOptions());
+					}
+				}.run();
+			}
+		}.capture();
+		List<String> options = captured.get();
+		assertThat("--release must not be added when user passes -target", options, not(hasItem("--release")));
+		assertThat("-source must be added so --enable-preview has a source version", options, hasItem("-source"));
+		assertThat("--enable-preview must still be present", options, hasItem("--enable-preview"));
+		assertThat("user -target must still be present", options, hasItem("-target"));
+		long targetCount = options.stream().filter("-target"::equals).count();
+		assertThat("-target must appear exactly once (the user's copy, not duplicated)", targetCount, is(1L));
+	}
+
+	@Test
+	void testEnablePreviewWithExplicitSourceSkipsRelease() throws IOException {
+		TestJdk.createMockJdk(21);
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder()
+			.javaVersion("21")
+			.compileOptions(Arrays.asList("-source", "21"))
+			.build(foo.toString());
+		prj.setEnablePreviewRequested(true);
+		BuildContext ctx = BuildContext.forProject(prj);
+		AtomicReference<List<String>> captured = new AtomicReference<>();
+		new JavaSource.JavaAppBuilder(ctx) {
+			void capture() throws IOException {
+				new JavaCompileBuildStep() {
+					void run() throws IOException {
+						captured.set(getCompileCommandOptions());
+					}
+				}.run();
+			}
+		}.capture();
+		List<String> options = captured.get();
+		assertThat("--release must not be added when user passes -source", options, not(hasItem("--release")));
+		assertThat("--enable-preview must still be present", options, hasItem("--enable-preview"));
+		assertThat("user -source must still be present", options, hasItem("-source"));
+	}
+
+	@Test
+	void testEnablePreviewWithExplicitReleaseFlagSkipsRelease() throws IOException {
+		TestJdk.createMockJdk(21);
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder()
+			.javaVersion("21")
+			.compileOptions(Arrays.asList("--release", "21"))
+			.build(foo.toString());
+		prj.setEnablePreviewRequested(true);
+		BuildContext ctx = BuildContext.forProject(prj);
+		AtomicReference<List<String>> captured = new AtomicReference<>();
+		new JavaSource.JavaAppBuilder(ctx) {
+			void capture() throws IOException {
+				new JavaCompileBuildStep() {
+					void run() throws IOException {
+						captured.set(getCompileCommandOptions());
+					}
+				}.run();
+			}
+		}.capture();
+		List<String> options = captured.get();
+		long releaseCount = options.stream().filter("--release"::equals).count();
+		assertThat("--release must appear exactly once (the user's copy)", releaseCount, is(1L));
+		assertThat("--enable-preview must still be present", options, hasItem("--enable-preview"));
+	}
+
+	@Test
+	void testEnablePreviewWithAddExportsFallsBackToSource() throws IOException {
+		TestJdk.createMockJdk(21);
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder()
+			.javaVersion("21")
+			.compileOptions(Arrays.asList("--add-exports", "java.base/jdk.internal.misc=ALL-UNNAMED"))
+			.build(foo.toString());
+		prj.setEnablePreviewRequested(true);
+		BuildContext ctx = BuildContext.forProject(prj);
+		AtomicReference<List<String>> captured = new AtomicReference<>();
+		new JavaSource.JavaAppBuilder(ctx) {
+			void capture() throws IOException {
+				new JavaCompileBuildStep() {
+					void run() throws IOException {
+						captured.set(getCompileCommandOptions());
+					}
+				}.run();
+			}
+		}.capture();
+		List<String> options = captured.get();
+		assertThat("--release must not be added when user passes --add-exports", options, not(hasItem("--release")));
+		assertThat("-source fallback must be present", options, hasItem("-source"));
+		assertThat("-target fallback must be present for Java 9+", options, hasItem("-target"));
+		assertThat("--enable-preview must still be present", options, hasItem("--enable-preview"));
+	}
+
+	@Test
+	void testEnablePreviewWithAddOpensFallsBackToSource() throws IOException {
+		TestJdk.createMockJdk(21);
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder()
+			.javaVersion("21")
+			.compileOptions(Arrays.asList("--add-opens", "java.base/java.lang=ALL-UNNAMED"))
+			.build(foo.toString());
+		prj.setEnablePreviewRequested(true);
+		BuildContext ctx = BuildContext.forProject(prj);
+		AtomicReference<List<String>> captured = new AtomicReference<>();
+		new JavaSource.JavaAppBuilder(ctx) {
+			void capture() throws IOException {
+				new JavaCompileBuildStep() {
+					void run() throws IOException {
+						captured.set(getCompileCommandOptions());
+					}
+				}.run();
+			}
+		}.capture();
+		List<String> options = captured.get();
+		assertThat("--release must not be added when user passes --add-opens", options, not(hasItem("--release")));
+		assertThat("-source fallback must be present", options, hasItem("-source"));
+		assertThat("-target fallback must be present for Java 9+", options, hasItem("-target"));
+		assertThat("--enable-preview must still be present", options, hasItem("--enable-preview"));
+	}
+
+	@Test
 	void testDualHelloworld(@TempDir File out1, @TempDir File out2) throws IOException {
 		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
 		ProjectBuilder pb = Project.builder();
