@@ -90,6 +90,39 @@ public class TestEditWithPackage extends BaseTest {
 		assertTrue(Files.exists(helperLink), "src/com/example/Helper.java must exist");
 	}
 
+	/**
+	 * When a script adds a package after its sandbox was created without one,
+	 * re-running edit must remove the stale root-level link and keep only the
+	 * package-relative one. Fixes #843 (sandbox reuse path).
+	 */
+	@Test
+	void testEditSandboxReuseRemovesStaleRootLink(@TempDir Path tempDir) throws IOException {
+		// First run: no package → root link is created.
+		String noPackage = "public class Main {\n"
+				+ "    public static void main(String[] args) {}\n"
+				+ "}\n";
+		Path mainPath = TestSource.createTmpFileWithContent(tempDir, "", "Main.java", noPackage);
+		Project prj1 = Project.builder().build(mainPath.toString());
+		Path project1 = new Edit().createProjectForLinkedEdit(prj1, Collections.emptyList(), false);
+		Path rootLink = project1.resolve("src/Main.java");
+		Path pkgLink = project1.resolve("src/com/example/Main.java");
+		assertTrue(Files.exists(rootLink), "src/Main.java must exist for no-package script");
+		assertFalse(Files.exists(pkgLink), "src/com/example/Main.java must NOT exist yet");
+
+		// Second run: same file, now with a package → stale root link must be removed.
+		String withPackage = "package com.example;\n"
+				+ "public class Main {\n"
+				+ "    public static void main(String[] args) {}\n"
+				+ "}\n";
+		Files.write(mainPath, withPackage.getBytes());
+		Project prj2 = Project.builder().build(mainPath.toString());
+		Path project2 = new Edit().createProjectForLinkedEdit(prj2, Collections.emptyList(), false);
+		assertFalse(Files.exists(project2.resolve("src/Main.java")),
+				"src/Main.java must be removed after script gains a package");
+		assertTrue(Files.exists(project2.resolve("src/com/example/Main.java")),
+				"src/com/example/Main.java must exist after script gains a package");
+	}
+
 	@Test
 	void testEditPackage() throws IOException {
 		Path mainPath = TestSource.createTmpFileWithContent("", "A.java", classA);

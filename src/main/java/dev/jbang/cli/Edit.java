@@ -483,8 +483,15 @@ public class Edit extends BaseCommand {
 		// visible when `src` is on the compile path. Package scripts must NOT get
 		// this root link — the loop below already places them under the package dir,
 		// and a duplicate root link causes a duplicate-class compile error.
-		if (!packageName.isPresent()) {
-			Util.createLink(srcDir.resolve(name), originalFile);
+		// When a reused sandbox has a stale root link (script previously had no
+		// package), remove it now so there is no duplicate-class error.
+		Path rootLink = srcDir.resolve(name);
+		if (packageName.isPresent()) {
+			if (Files.isSymbolicLink(rootLink) || Files.exists(rootLink)) {
+				Files.delete(rootLink);
+			}
+		} else {
+			Util.createLink(rootLink, originalFile);
 		}
 
 		for (ResourceRef sourceRef : prj.getMainSourceSet().getSources()) {
