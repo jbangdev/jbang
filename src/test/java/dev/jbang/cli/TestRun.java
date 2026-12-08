@@ -2816,6 +2816,70 @@ public class TestRun extends BaseTest {
 		}
 	}
 
+	@Test
+	void testNativeWarnsOnIgnoredPropertiesAndRuntimeOptions() throws Exception {
+		Path src = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Run run = JBang.parseCommand("run", "--native", "-Dbaz=qux", "--runtime-option=-Xmx256m", src.toString());
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project prj = pb.build(src.toString());
+		BuildContext ctx = BuildContext.forProject(prj);
+		Path nativeImage = ctx.getNativeImageFile();
+		Files.createDirectories(nativeImage.getParent());
+		Files.write(nativeImage, new byte[0]);
+		try {
+			CaptureResult<String> cap = captureOutput(
+					() -> run.updateGeneratorForRun(CmdGenerator.builder(ctx)).build().generate());
+			assertThat(cap.result, containsString(nativeImage.toString()));
+			assertThat(cap.err,
+					containsString("Properties are not passed when running in native mode; ignoring: -Dbaz=qux"));
+			assertThat(cap.err,
+					containsString("Runtime options are not passed when running in native mode; ignoring:"));
+			assertThat(cap.err, containsString("-Xmx256m"));
+			assertThat(cap.err, containsString("-Dfoo=bar"));
+		} finally {
+			Files.deleteIfExists(nativeImage);
+		}
+	}
+
+	@Test
+	void testNativeWithoutOptionsProducesNoIgnoredOptionsWarning() throws Exception {
+		Path src = examplesTestFolder.resolve("foo.java").toAbsolutePath();
+		Run run = JBang.parseCommand("run", "--native", src.toString());
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project prj = pb.build(src.toString());
+		BuildContext ctx = BuildContext.forProject(prj);
+		Path nativeImage = ctx.getNativeImageFile();
+		Files.createDirectories(nativeImage.getParent());
+		Files.write(nativeImage, new byte[0]);
+		try {
+			CaptureResult<String> cap = captureOutput(
+					() -> run.updateGeneratorForRun(CmdGenerator.builder(ctx)).build().generate());
+			assertThat(cap.result, containsString(nativeImage.toString()));
+			assertThat(cap.err, not(containsString("Properties are not passed when running in native mode")));
+			assertThat(cap.err, not(containsString("Runtime options are not passed when running in native mode")));
+		} finally {
+			Files.deleteIfExists(nativeImage);
+		}
+	}
+
+	@Test
+	void testNativeFallbackToJavaDoesNotWarnAboutIgnoredOptions() throws Exception {
+		Path src = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Run run = JBang.parseCommand("run", "--native", "-Dbaz=qux", "--runtime-option=-Xmx256m", src.toString());
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project prj = pb.build(src.toString());
+		BuildContext ctx = BuildContext.forProject(prj);
+		Files.deleteIfExists(ctx.getNativeImageFile());
+
+		CaptureResult<String> cap = captureOutput(
+				() -> run.updateGeneratorForRun(CmdGenerator.builder(ctx)).mainClass("helloworld").build().generate());
+		assertThat(cap.result, containsString("-Dbaz=qux"));
+		assertThat(cap.result, containsString("-Xmx256m"));
+		assertThat(cap.err, containsString("native built image not found - running in java mode."));
+		assertThat(cap.err, not(containsString("Properties are not passed when running in native mode")));
+		assertThat(cap.err, not(containsString("Runtime options are not passed when running in native mode")));
+	}
+
 	private Path createJar(Path outputDir, String buildJdk, Map<String, String> manifestAttributes) throws IOException {
 		Path jar = outputDir.resolve("manifest-test.jar");
 		Manifest manifest = new Manifest();

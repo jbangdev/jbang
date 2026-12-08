@@ -31,22 +31,12 @@ import dev.jbang.util.ModuleUtil;
 import dev.jbang.util.Util;
 
 public class JarCmdGenerator extends BaseCmdGenerator<JarCmdGenerator> {
-	private List<String> runtimeOptions = Collections.emptyList();
 	private boolean assertions;
 	private boolean systemAssertions;
 	private boolean classDataSharing;
 	private String mainClass;
 	private boolean mainRequired;
 	private String moduleName;
-
-	public JarCmdGenerator runtimeOptions(List<String> runtimeOptions) {
-		if (runtimeOptions != null) {
-			this.runtimeOptions = runtimeOptions;
-		} else {
-			this.runtimeOptions = Collections.emptyList();
-		}
-		return this;
-	}
 
 	public JarCmdGenerator assertions(boolean assertions) {
 		this.assertions = assertions;

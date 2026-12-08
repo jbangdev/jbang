@@ -5,6 +5,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import dev.jbang.source.BuildContext;
 import dev.jbang.source.CmdGenerator;
@@ -34,9 +36,36 @@ public class NativeCmdGenerator extends BaseCmdGenerator<NativeCmdGenerator> {
 			return fallback.generate();
 		}
 
+		warnIgnoredNativeOptions();
+
 		fullArgs.addAll(arguments);
 
 		return generateCommandLineString(fullArgs);
+	}
+
+	private void warnIgnoredNativeOptions() {
+		Map<String, String> properties = ctx.getProject().getProperties();
+		if (!properties.isEmpty()) {
+			String ignoredProps = properties.entrySet()
+				.stream()
+				.map(e -> "-D" + e.getKey() + "=" + e.getValue())
+				.collect(Collectors.joining(" "));
+			Util.warnMsg("Properties are not passed when running in native mode; ignoring: " + ignoredProps);
+		}
+
+		List<String> ignoredRuntimeOptions = new ArrayList<>(ctx.getProject().getRuntimeOptions());
+		ignoredRuntimeOptions.addAll(runtimeOptions);
+		if (!ignoredRuntimeOptions.isEmpty()) {
+			Util.warnMsg("Runtime options are not passed when running in native mode; ignoring: "
+					+ String.join(" ", ignoredRuntimeOptions));
+		}
+
+		if (debugString != null) {
+			Util.warnMsg("debug not possible when running in native mode.");
+		}
+		if (flightRecorderString != null) {
+			Util.warnMsg("Java Flight Recording not possible when running in native mode.");
+		}
 	}
 
 	@Override
