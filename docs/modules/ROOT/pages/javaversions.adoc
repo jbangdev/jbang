@@ -164,12 +164,17 @@ eval $(jbang jdk java-env)
 
 To do this by default for all shells you start simply add the above line to your `~/.bashrc` file.
 
-You can also pass a script file. JBang reads the `//JAVA` directive from the script and selects the matching JDK:
+You can also pass any reference that `jbang run` accepts. JBang resolves the Java version that reference requires and selects the matching JDK. This works with scripts (reading `//JAVA`), aliases (reading the `java` field), JARs (reading `Build-Jdk` from the manifest), and GAV coordinates:
 
 [source,bash]
 ----
 eval $(jbang jdk java-env myapp.java)
+eval $(jbang jdk java-env myalias)
+eval $(jbang jdk java-env myapp.jar)
+eval $(jbang jdk java-env com.example:myapp:1.0)
 ----
+
+This is useful when another tool (outside JBang) must use the same JDK that a script or app requires.
 
 Unfortunately on Windows using CMD things are not as easy as is show by the output of `jbang jdk java-env` on that  platform:
 

@@ -463,7 +463,7 @@ public class Jdk extends BaseCommand {
 		@Mixin
 		JdkProvidersMixin jdkMixin;
 
-		@Argument(paramLabel = "versionOrIdOrScript", description = "A version, JDK id, or script/file whose //JAVA directive sets the version")
+		@Argument(paramLabel = "versionOrRef", description = "A version, JDK id, or any reference that 'jbang run' accepts (file, URL, alias, GAV, .jar)")
 		String versionOrId;
 
 		@Override
@@ -471,8 +471,7 @@ public class Jdk extends BaseCommand {
 			JdkManager jdkMan = jdkMixin.getJdkManager();
 			String resolvedVersion = versionOrId;
 			if (versionOrId != null && !JavaUtil.isRequestedVersion(versionOrId)
-					&& !"default".equalsIgnoreCase(versionOrId)
-					&& Files.isRegularFile(Paths.get(versionOrId))) {
+					&& !"default".equalsIgnoreCase(versionOrId)) {
 				Project prj = Project.builder().jdkManager(jdkMan).build(versionOrId);
 				resolvedVersion = prj.getJavaVersion();
 			}
@@ -526,7 +525,9 @@ public class Jdk extends BaseCommand {
 		public String prose() {
 			return "Prints the shell commands that put a jbang-managed JDK on PATH and set\n"
 					+ "JAVA_HOME. Evaluate the output to use that JDK in your current shell.\n"
-					+ "Pass a script or source file to use the Java version that script requires.";
+					+ "Pass any reference that 'jbang run' accepts — a script, alias, GAV, or .jar —\n"
+					+ "to use the Java version that reference requires (//JAVA directive, alias java field,\n"
+					+ "or Build-Jdk manifest entry).";
 		}
 
 		@Override
@@ -534,7 +535,10 @@ public class Jdk extends BaseCommand {
 			return Arrays.asList(
 					"eval $(${COMMAND-FULL-NAME} 21)",
 					"${COMMAND-FULL-NAME} 21",
-					"eval $(${COMMAND-FULL-NAME} myapp.java)");
+					"eval $(${COMMAND-FULL-NAME} myapp.java)",
+					"eval $(${COMMAND-FULL-NAME} myalias)",
+					"eval $(${COMMAND-FULL-NAME} myapp.jar)",
+					"eval $(${COMMAND-FULL-NAME} com.example:myapp:1.0)");
 		}
 	}
 
