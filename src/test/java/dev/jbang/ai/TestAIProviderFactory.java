@@ -130,8 +130,12 @@ public class TestAIProviderFactory {
 			boolean refused = false;
 			try {
 				provider.generateCode("test", "java", "hello", "25");
-			} catch (IllegalStateException | IOException e) {
-				// a refused redirect is fine, we only care about where the key went
+			} catch (IllegalStateException e) {
+				// only a redirect surfaced as a 3xx status counts as refused; any other
+				// failure (including I/O errors reaching the target) fails the test
+				if (e.getMessage() == null || !e.getMessage().contains("status: 302")) {
+					throw e;
+				}
 				refused = true;
 			}
 			assertThat(seen, contains("Bearer test-secret"));
