@@ -26,6 +26,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import dev.jbang.*;
 import dev.jbang.ExitException;
+import dev.jbang.resources.ResourceRef;
 import dev.jbang.source.Project;
 import dev.jbang.source.ProjectBuilder;
 import dev.jbang.util.Util;
@@ -355,11 +356,15 @@ public class TestEdit extends BaseTest {
 	}
 
 	@Test
-	void testShebangCheckIgnoresUrlAndInvalidPath() {
-		// On Windows a URL is an invalid local path. The check must not throw.
+	void testShebangCheckIgnoresUrlAndInvalidPath(@TempDir Path outputDir) throws Exception {
+		// A URL is not a local file. On Windows it is not even a valid path.
+		// The check must skip it and must not throw.
+		Path copy = outputDir.resolve("hello.java");
+		Util.writeString(copy, "class hello {}\n");
 		Edit edit = new Edit();
-		edit.warnIfShebangConflict(null, "https://example.com/hello.java");
-		edit.warnIfShebangConflict(null, "bad\u0000name");
+		edit.warnIfShebangConflict(
+				new Project(ResourceRef.forResolvedResource("https://example.com/hello", copy)));
+		edit.warnIfShebangConflict(new Project(ResourceRef.forResolvedResource("bad\u0000name", copy)));
 	}
 
 	@Test

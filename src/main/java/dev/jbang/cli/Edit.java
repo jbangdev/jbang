@@ -194,7 +194,7 @@ public class Edit extends BaseCommand {
 				throw new ExitException(ExitException.EXIT_INVALID_INPUT, "You can only edit source files");
 			}
 
-			warnIfShebangConflict(prj, scriptMixin.scriptOrFile);
+			warnIfShebangConflict(prj);
 
 			Path project = createProjectForLinkedEdit(prj, Collections.emptyList(), false);
 			String projectPathString = pathToString(project.toAbsolutePath());
@@ -300,12 +300,15 @@ public class Edit extends BaseCommand {
 		return true;
 	}
 
-	void warnIfShebangConflict(Project prj, String scriptOrFile) {
-		if (Util.isURL(scriptOrFile)) {
+	void warnIfShebangConflict(Project prj) {
+		// Only a local file can be a copy of something the user edits. Remote,
+		// classpath and stdin resources have no original file to write back to.
+		ResourceRef ref = prj.getResourceRef();
+		if (ref.getOriginalResource() == null || ref.isURL() || ref.isClasspath() || ref.isStdin()) {
 			return;
 		}
 		try {
-			Path originalPath = Util.getCwd().resolve(scriptOrFile).normalize();
+			Path originalPath = Util.getCwd().resolve(ref.getOriginalResource()).normalize();
 			if (!Files.isRegularFile(originalPath)) {
 				return;
 			}
