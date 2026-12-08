@@ -326,8 +326,8 @@ public class TestEdit extends BaseTest {
 	}
 
 	@Test
-	void testEditSandboxPortableHeaderNoWarning(@TempDir Path outputDir) throws Exception {
-		// A script using the portable '///' header should NOT warn.
+	void testEditSandboxExtensionlessPortableHeaderWarns(@TempDir Path outputDir) throws Exception {
+		// Without a known extension JBang edits a copy, also with the '///' header.
 		Path p = outputDir.resolve("hello");
 		Util.writeString(p,
 				"///usr/bin/env jbang \"$0\" \"$@\" ; exit $?\nclass hello { public static void main(String... args) {} }\n");
@@ -336,7 +336,30 @@ public class TestEdit extends BaseTest {
 				() -> JBang.execute("edit", "-b", "--no-open", p.toString()));
 
 		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(result.normalizedErr(), containsString("no known extension"));
+		assertThat(result.normalizedErr(), not(containsString("replace '#!'")));
+	}
+
+	@Test
+	void testEditSandboxJavaFileNoWarning(@TempDir Path outputDir) throws Exception {
+		// A '.java' file is edited in place, so there is no warning.
+		Path p = outputDir.resolve("hello.java");
+		Util.writeString(p,
+				"///usr/bin/env jbang \"$0\" \"$@\" ; exit $?\nclass hello { public static void main(String... args) {} }\n");
+
+		CaptureResult<Integer> result = captureOutput(
+				() -> JBang.execute("edit", "-b", "--no-open", p.toString()));
+
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
 		assertThat(result.normalizedErr(), not(containsString("[WARN]")));
+	}
+
+	@Test
+	void testShebangCheckIgnoresUrlAndInvalidPath() {
+		// On Windows a URL is an invalid local path. The check must not throw.
+		Edit edit = new Edit();
+		edit.warnIfShebangConflict(null, "https://example.com/hello.java");
+		edit.warnIfShebangConflict(null, "bad\u0000name");
 	}
 
 	@Test

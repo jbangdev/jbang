@@ -300,21 +300,31 @@ public class Edit extends BaseCommand {
 		return true;
 	}
 
-	private void warnIfShebangConflict(Project prj, String scriptOrFile) {
+	void warnIfShebangConflict(Project prj, String scriptOrFile) {
+		if (Util.isURL(scriptOrFile)) {
+			return;
+		}
 		try {
 			Path originalPath = Util.getCwd().resolve(scriptOrFile).normalize();
-			Path resolvedFile = prj.getResourceRef().getFile();
-			if (Files.isRegularFile(originalPath) && !Files.isSameFile(originalPath, resolvedFile)) {
-				String content = Util.readString(originalPath);
-				if (content.startsWith("#!")) {
-					warn("This script uses a '#!' shebang line. JBang strips it and creates a copy for the IDE.\n"
-							+ "  Edits in the IDE will NOT reach the original file.\n"
-							+ "  Replace '#!' with: ///usr/bin/env jbang \"$0\" \"$@\" ; exit $?\n"
-							+ "  If '#!' is required (e.g. Git/kubectl plugin), edit the original file directly.");
-				}
+			if (!Files.isRegularFile(originalPath)) {
+				return;
 			}
-		} catch (IOException e) {
-			Util.verboseMsg("Could not check script for shebang: " + e.getMessage());
+			Path resolvedFile = prj.getResourceRef().getFile();
+			if (resolvedFile == null || Files.isSameFile(originalPath, resolvedFile)) {
+				return;
+			}
+			// JBang copies a script without a known extension to the cache (and strips
+			// a '#!' line). The IDE then edits that copy, not the original file.
+			String msg = "JBang edits a copy of this script, because the file has no known extension.\n"
+					+ "  Edits in the IDE will NOT reach the original file.\n"
+					+ "  To edit the original, give it a known extension (for example '.java').";
+			if (Util.readString(originalPath).startsWith("#!")) {
+				msg += "\n  To keep it executable, replace '#!' with: ///usr/bin/env jbang \"$0\" \"$@\" ; exit $?"
+						+ "\n  If the file must stay without an extension (e.g. a Git/kubectl plugin), edit the original file directly.";
+			}
+			warn(msg);
+		} catch (IOException | InvalidPathException e) {
+			Util.verboseMsg("Could not check whether the edited script is a copy: " + e.getMessage());
 		}
 	}
 
