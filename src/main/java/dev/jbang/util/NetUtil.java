@@ -431,19 +431,8 @@ public class NetUtil {
 								}
 							}
 						}
-						String urlStr = conn.getURL().toString();
-						if (message != null) {
-							throw new IOException(
-									String.format("Server returned HTTP response code: %d for URL: %s with message: %s",
-											responseCode, urlStr, message));
-						} else if (bodySnippet != null && !bodySnippet.isEmpty()) {
-							throw new IOException(
-									String.format("Server returned HTTP response code: %d for URL: %s\n%s",
-											responseCode, urlStr, bodySnippet));
-						} else {
-							throw new IOException(String.format("Server returned HTTP response code: %d for URL: %s",
-									responseCode, urlStr));
-						}
+						String detail = message != null ? message : bodySnippet;
+						throw new HttpErrorException(responseCode, detail);
 					}
 				}
 				return okHandler.handle(conn);
@@ -1215,6 +1204,21 @@ public class NetUtil {
 			// Ignore
 		}
 		return downloadAndCacheFile(swizzleURL(filePathOrURL));
+	}
+
+	public static final class HttpErrorException extends IOException {
+		private final int statusCode;
+
+		public HttpErrorException(int statusCode, String body) {
+			super(body != null && !body.isEmpty()
+					? "HTTP " + statusCode + " - " + body
+					: "HTTP " + statusCode);
+			this.statusCode = statusCode;
+		}
+
+		public int getStatusCode() {
+			return statusCode;
+		}
 	}
 
 	public static Path getUrlCacheDir(String fileURL) {
