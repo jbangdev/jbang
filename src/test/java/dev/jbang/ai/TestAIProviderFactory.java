@@ -105,7 +105,9 @@ public class TestAIProviderFactory {
 		});
 		other.start();
 
-		HttpServer api = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+		// bound to the exact address used in the base URL below, so IPv6-preferred JVMs
+		// (where the loopback address is ::1) still reach it
+		HttpServer api = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
 		api.createContext("/", ex -> {
 			seen.add(ex.getRequestHeaders().getFirst("Authorization"));
 			drain(ex.getRequestBody());
