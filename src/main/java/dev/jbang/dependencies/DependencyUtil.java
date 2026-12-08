@@ -9,11 +9,8 @@ import static dev.jbang.util.Util.infoMsg;
 import static dev.jbang.util.Util.isWindows;
 import static dev.jbang.util.Util.verboseMsg;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -265,6 +262,9 @@ public class DependencyUtil {
 	 * characters that are illegal in file paths (especially ':' on Windows),
 	 * because Maven uses the repository ID as part of the local repository
 	 * directory structure.
+	 *
+	 * If two distinct bare URLs produce the same ID, addRepository detects the
+	 * collision and tells the user to supply an explicit id=url.
 	 */
 	static String toSafeRepoId(String reporef) {
 		int protocolEnd = reporef.indexOf("://");
@@ -272,27 +272,11 @@ public class DependencyUtil {
 			// Not a URL — alias or plain name; use as-is
 			return reporef.toLowerCase();
 		}
-		// Strip protocol, sanitize, then append a short hash to prevent collisions.
-		// Two URLs that sanitize to the same string (e.g. a/b vs a-b) must stay
-		// distinct
-		// because Maven throws on duplicate repo IDs with different URLs.
+		// Strip protocol and sanitize. Characters illegal in file paths (e.g. ':' on
+		// Windows) are replaced with '-'.
 		String id = reporef.toLowerCase().substring(protocolEnd + 3);
 		String sanitized = id.replaceAll("[^a-z0-9._-]", "-").replaceAll("-+", "-").replaceAll("(^-|-$)", "");
-		String hash = shortHash(reporef);
-		return sanitized.isEmpty() ? hash : sanitized + "-" + hash;
-	}
-
-	private static String shortHash(String input) {
-		try {
-			byte[] bytes = MessageDigest.getInstance("SHA-256").digest(input.getBytes(StandardCharsets.UTF_8));
-			StringBuilder sb = new StringBuilder(8);
-			for (int i = 0; i < 4; i++) {
-				sb.append(String.format("%02x", bytes[i]));
-			}
-			return sb.toString();
-		} catch (NoSuchAlgorithmException e) {
-			return String.format("%08x", (long) input.hashCode() & 0xFFFFFFFFL);
-		}
+		return sanitized.isEmpty() ? "repo" : sanitized;
 	}
 
 	private static boolean isRelativePathRepoReference(String reporef) {

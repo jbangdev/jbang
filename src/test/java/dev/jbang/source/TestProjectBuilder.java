@@ -69,7 +69,20 @@ public class TestProjectBuilder extends BaseTest {
 		pb.additionalRepositories(Arrays.asList("foo=http://foo", "foo=http://bar"));
 		Path src = examplesTestFolder.resolve("quote.java");
 		Project prj = pb.build(src);
-		assertThrows(IllegalArgumentException.class, () -> {
+		assertThrows(ExitException.class, () -> {
+			BuildContext.forProject(prj).resolveClassPath();
+		});
+	}
+
+	@Test
+	void testBareUrlsWithCollidingIds() {
+		// https://example.com/a/b and https://example.com/a-b both sanitize to
+		// example.com-a-b; the collision must produce a clear error.
+		ProjectBuilder pb = Project.builder();
+		pb.additionalRepositories(Arrays.asList("https://example.com/a/b", "https://example.com/a-b"));
+		Path src = examplesTestFolder.resolve("quote.java");
+		Project prj = pb.build(src);
+		assertThrows(ExitException.class, () -> {
 			BuildContext.forProject(prj).resolveClassPath();
 		});
 	}

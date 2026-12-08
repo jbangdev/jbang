@@ -392,8 +392,8 @@ class DependencyResolverTest extends BaseTest {
 
 	@Test
 	void testToSafeRepoId() {
-		assertEquals("example.com-100680ad", DependencyUtil.toSafeRepoId("https://example.com"));
-		assertEquals("example.com-token-x-key-y-2c170be5",
+		assertEquals("example.com", DependencyUtil.toSafeRepoId("https://example.com"));
+		assertEquals("example.com-token-x-key-y",
 				DependencyUtil.toSafeRepoId("https://example.com?token=x&key=y"));
 		assertEquals("central", DependencyUtil.toSafeRepoId("central"));
 		assertEquals("jitpack", DependencyUtil.toSafeRepoId("jitpack"));

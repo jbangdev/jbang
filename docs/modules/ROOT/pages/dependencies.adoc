@@ -211,7 +211,8 @@ state which repository URL to use.
 The `id=url` format is required when you need a specific ID, for example to match a `<server>` entry in `~/.m2/settings.xml` for authentication.
 If you omit the `id=` prefix and pass a bare URL, JBang generates a safe ID automatically.
 It strips the protocol prefix and replaces special characters with `-`.
-For example, `https://example.com/repo/` gets ID `example.com-repo-<hash>`.
+For example, `https://example.com/repo/` gets ID `example.com-repo`.
+If two different bare URLs produce the same generated ID, JBang exits with an error and asks you to add explicit IDs.
 The same behaviour applies to the `--repos` CLI flag, `@GrabResolver`, and the `repositories` field in catalog aliases.
 
 For ease of use there are also a few shorthands to use popular commonly available repositories.
