@@ -365,7 +365,7 @@ public class TestAlias extends BaseTest {
 			StringWriter sw = new StringWriter();
 			ex.printStackTrace(new PrintWriter(sw));
 			assertThat(sw.toString(),
-					containsString("dummygroup:dummyart:pom:0.1 from/to dummyrepo-63dfb17d (https://dummyrepo)"));
+					containsString("dummygroup:dummyart:pom:0.1 from/to dummyrepo (https://dummyrepo)"));
 		}
 	}
 
