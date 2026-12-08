@@ -145,13 +145,14 @@ public class JavaSource extends Source {
 				return false;
 			}
 
-			// --add-exports/--add-opens/--add-reads/--patch-module also conflict with
-			// --release
+			// --add-exports/--add-opens/--add-reads/--patch-module/--system/--upgrade-module-path
+			// all conflict with --release
 			private boolean hasReleaseIncompatibleFlag(List<String> opts) {
 				for (String opt : opts) {
 					String flag = opt.contains("=") ? opt.substring(0, opt.indexOf('=')) : opt;
 					if (flag.equals("--add-exports") || flag.equals("--add-opens")
-							|| flag.equals("--add-reads") || flag.equals("--patch-module")) {
+							|| flag.equals("--add-reads") || flag.equals("--patch-module")
+							|| flag.equals("--system") || flag.equals("--upgrade-module-path")) {
 						return true;
 					}
 				}

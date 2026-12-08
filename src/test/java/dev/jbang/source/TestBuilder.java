@@ -265,6 +265,61 @@ public class TestBuilder extends BaseTest {
 	}
 
 	@Test
+	void testEnablePreviewWithSystemFallsBackToSource() throws IOException {
+		TestJdk.createMockJdk(21);
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder()
+			.javaVersion("21")
+			.compileOptions(Arrays.asList("--system", "/path/to/jdk"))
+			.build(foo.toString());
+		prj.setEnablePreviewRequested(true);
+		BuildContext ctx = BuildContext.forProject(prj);
+		AtomicReference<List<String>> captured = new AtomicReference<>();
+		new JavaSource.JavaAppBuilder(ctx) {
+			void capture() throws IOException {
+				new JavaCompileBuildStep() {
+					void run() throws IOException {
+						captured.set(getCompileCommandOptions());
+					}
+				}.run();
+			}
+		}.capture();
+		List<String> options = captured.get();
+		assertThat("--release must not be added when user passes --system", options, not(hasItem("--release")));
+		assertThat("-source fallback must be present", options, hasItem("-source"));
+		assertThat("-target fallback must be present for Java 9+", options, hasItem("-target"));
+		assertThat("--enable-preview must still be present", options, hasItem("--enable-preview"));
+	}
+
+	@Test
+	void testEnablePreviewWithUpgradeModulePathFallsBackToSource() throws IOException {
+		TestJdk.createMockJdk(21);
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder()
+			.javaVersion("21")
+			.compileOptions(Arrays.asList("--upgrade-module-path", "/path/to/modules"))
+			.build(foo.toString());
+		prj.setEnablePreviewRequested(true);
+		BuildContext ctx = BuildContext.forProject(prj);
+		AtomicReference<List<String>> captured = new AtomicReference<>();
+		new JavaSource.JavaAppBuilder(ctx) {
+			void capture() throws IOException {
+				new JavaCompileBuildStep() {
+					void run() throws IOException {
+						captured.set(getCompileCommandOptions());
+					}
+				}.run();
+			}
+		}.capture();
+		List<String> options = captured.get();
+		assertThat("--release must not be added when user passes --upgrade-module-path", options,
+				not(hasItem("--release")));
+		assertThat("-source fallback must be present", options, hasItem("-source"));
+		assertThat("-target fallback must be present for Java 9+", options, hasItem("-target"));
+		assertThat("--enable-preview must still be present", options, hasItem("--enable-preview"));
+	}
+
+	@Test
 	void testDualHelloworld(@TempDir File out1, @TempDir File out2) throws IOException {
 		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
 		ProjectBuilder pb = Project.builder();
