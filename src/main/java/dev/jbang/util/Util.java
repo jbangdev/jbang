@@ -88,6 +88,7 @@ public class Util {
 	public static final String JBANG_LAUNCH_CMD = "JBANG_LAUNCH_CMD";
 	public static final String JBANG_STDIN_NOTTY = "JBANG_STDIN_NOTTY";
 	public static final String JBANG_PREFER_GUI = "JBANG_PREFER_GUI";
+	public static final String JBANG_NO_GUI = "JBANG_NO_GUI";
 	private static final String JBANG_DOWNLOAD_SOURCES = "JBANG_DOWNLOAD_SOURCES";
 
 	private static final List<String> EXECUTABLE_EXTENSIONS = Arrays.asList(".jar", ".war");
@@ -1504,7 +1505,7 @@ public class Util {
 					errorMsg("Could not parse answer as a number. Canceling");
 				}
 			}
-		} else if (!GraphicsEnvironment.isHeadless()) {
+		} else if (!GraphicsEnvironment.isHeadless() && !"true".equalsIgnoreCase(System.getenv(JBANG_NO_GUI))) {
 			infoMsg("Please make your selection in the pop-up dialog.");
 			String defOpt = defaultValue > 0 ? options[defaultValue - 1] : "";
 			setupApplicationIcon();

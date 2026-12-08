@@ -65,6 +65,7 @@ public class TestRemoteResourceResolver extends BaseTest {
 		assumeTrue(Util.isWindows() || !Files.isReadable(Paths.get("/dev/tty")),
 				"/dev/tty is available; TTY fallback path covers this scenario");
 		environmentVariables.set(Util.JBANG_STDIN_NOTTY, "true");
+		environmentVariables.set(Util.JBANG_NO_GUI, "true");
 		Util.setAskInputTimeout(1);
 		var result = captureOutput(() -> Util.askInput("pick one", 1, 0, "Option A"));
 		assertThat(result.result, equalTo(-1));
