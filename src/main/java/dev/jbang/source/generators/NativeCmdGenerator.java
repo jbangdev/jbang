@@ -46,9 +46,9 @@ public class NativeCmdGenerator extends BaseCmdGenerator<NativeCmdGenerator> {
 	private void warnIgnoredNativeOptions() {
 		Map<String, String> properties = ctx.getProject().getProperties();
 		if (!properties.isEmpty()) {
-			String ignoredProps = properties.entrySet()
+			String ignoredProps = properties.keySet()
 				.stream()
-				.map(e -> "-D" + e.getKey() + "=" + e.getValue())
+				.map(k -> "-D" + k)
 				.collect(Collectors.joining(" "));
 			Util.warnMsg("Properties are not passed when running in native mode; ignoring: " + ignoredProps);
 		}
@@ -56,8 +56,11 @@ public class NativeCmdGenerator extends BaseCmdGenerator<NativeCmdGenerator> {
 		List<String> ignoredRuntimeOptions = new ArrayList<>(ctx.getProject().getRuntimeOptions());
 		ignoredRuntimeOptions.addAll(runtimeOptions);
 		if (!ignoredRuntimeOptions.isEmpty()) {
+			String sanitizedOptions = ignoredRuntimeOptions.stream()
+				.map(NativeCmdGenerator::redactOption)
+				.collect(Collectors.joining(" "));
 			Util.warnMsg("Runtime options are not passed when running in native mode; ignoring: "
-					+ String.join(" ", ignoredRuntimeOptions));
+					+ sanitizedOptions);
 		}
 
 		if (debugString != null) {
@@ -66,6 +69,17 @@ public class NativeCmdGenerator extends BaseCmdGenerator<NativeCmdGenerator> {
 		if (flightRecorderString != null) {
 			Util.warnMsg("Java Flight Recording not possible when running in native mode.");
 		}
+	}
+
+	private static String redactOption(String option) {
+		if (!option.startsWith("-")) {
+			return "<arg>";
+		}
+		int eqIdx = option.indexOf('=');
+		if (eqIdx >= 0) {
+			return option.substring(0, eqIdx);
+		}
+		return option;
 	}
 
 	@Override

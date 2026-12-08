@@ -2819,7 +2819,8 @@ public class TestRun extends BaseTest {
 	@Test
 	void testNativeWarnsOnIgnoredPropertiesAndRuntimeOptions() throws Exception {
 		Path src = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
-		Run run = JBang.parseCommand("run", "--native", "-Dbaz=qux", "--runtime-option=-Xmx256m", src.toString());
+		Run run = JBang.parseCommand("run", "--native", "-Dapi.token=secretValue", "--runtime-option=-Xmx256m",
+				"--runtime-option=-Druntime.token=runtimeSecret", src.toString());
 		ProjectBuilder pb = run.createProjectBuilderForRun();
 		Project prj = pb.build(src.toString());
 		BuildContext ctx = BuildContext.forProject(prj);
@@ -2831,11 +2832,17 @@ public class TestRun extends BaseTest {
 					() -> run.updateGeneratorForRun(CmdGenerator.builder(ctx)).build().generate());
 			assertThat(cap.result, containsString(nativeImage.toString()));
 			assertThat(cap.err,
-					containsString("Properties are not passed when running in native mode; ignoring: -Dbaz=qux"));
+					containsString("Properties are not passed when running in native mode; ignoring: -Dapi.token"));
+			assertThat(cap.err, not(containsString("secretValue")));
 			assertThat(cap.err,
 					containsString("Runtime options are not passed when running in native mode; ignoring:"));
 			assertThat(cap.err, containsString("-Xmx256m"));
-			assertThat(cap.err, containsString("-Dfoo=bar"));
+			assertThat(cap.err, containsString("-Dfoo"));
+			assertThat(cap.err, containsString("-Dbar"));
+			assertThat(cap.err, containsString("-Druntime.token"));
+			assertThat(cap.err, not(containsString("runtimeSecret")));
+			assertThat(cap.err, not(containsString("=bar")));
+			assertThat(cap.err, not(containsString("aap noot mies")));
 		} finally {
 			Files.deleteIfExists(nativeImage);
 		}
