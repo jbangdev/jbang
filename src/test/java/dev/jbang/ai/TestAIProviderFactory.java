@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
@@ -89,9 +90,13 @@ public class TestAIProviderFactory {
 	void testAuthorizationNotForwardedOnCrossHostRedirect() throws IOException {
 		List<String> leaked = Collections.synchronizedList(new ArrayList<>());
 		List<String> seen = Collections.synchronizedList(new ArrayList<>());
+		AtomicInteger reached = new AtomicInteger();
 
-		HttpServer other = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+		// bound to whatever "localhost" resolves to (may be ::1), so the redirect
+		// below can always reach it
+		HttpServer other = HttpServer.create(new InetSocketAddress(InetAddress.getByName("localhost"), 0), 0);
 		other.createContext("/", ex -> {
+			reached.incrementAndGet();
 			String auth = ex.getRequestHeaders().getFirst("Authorization");
 			if (auth != null) {
 				leaked.add(auth);
@@ -122,12 +127,16 @@ public class TestAIProviderFactory {
 		try {
 			OpenAIProvider provider = new OpenAIProvider("aimlapi", "test-secret",
 					"http://127.0.0.1:" + api.getAddress().getPort() + "/v1", "m");
+			boolean refused = false;
 			try {
 				provider.generateCode("test", "java", "hello", "25");
 			} catch (IllegalStateException | IOException e) {
 				// a refused redirect is fine, we only care about where the key went
+				refused = true;
 			}
 			assertThat(seen, contains("Bearer test-secret"));
+			// the redirect must have been either followed or refused
+			assertThat("redirect target was neither reached nor refused", reached.get() > 0 || refused, is(true));
 			assertThat(leaked, is(empty()));
 		} finally {
 			api.stop(0);
