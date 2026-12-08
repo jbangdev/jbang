@@ -677,6 +677,100 @@ public class TestExport extends BaseTest {
 		assertThat(result.err, containsString("DUMMY.RSA"));
 	}
 
+	@Test
+	void testExportMavenRepoWithBOM(@TempDir Path temp) throws Exception {
+		Path src = temp.resolve("bommain.java");
+		Util.writeString(src, "//DEPS org.apache.logging.log4j:log4j-bom:2.24.3@pom\n"
+				+ "//DEPS org.apache.logging.log4j:log4j-api\n"
+				+ "public class bommain { public static void main(String... args) {} }\n");
+
+		File outFile = temp.resolve("mavenrepo").toFile();
+		outFile.mkdirs();
+		CaptureResult<Integer> result = checkedRun("export", "mavenrepo", "--force",
+				"-O", outFile.toString(), "--group=test.group", src.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+
+		Path pomPath = outFile.toPath().resolve("test/group/bommain/999-SNAPSHOT/bommain-999-SNAPSHOT.pom");
+		assertThat(pomPath.toFile(), anExistingFile());
+		String pom = Util.readString(pomPath);
+		assertThat(pom, containsString("<dependencyManagement>"));
+		assertThat(pom, containsString("<artifactId>log4j-bom</artifactId>"));
+		assertThat(pom, containsString("<version>2.24.3</version>"));
+		assertThat(pom, containsString("<type>pom</type>"));
+		assertThat(pom, containsString("<scope>import</scope>"));
+		assertThat(pom, containsString("<artifactId>log4j-api</artifactId>"));
+	}
+
+	@Test
+	void testExportMavenRepoOnlyDirectDependencies(@TempDir Path temp) throws Exception {
+		Path repo = temp.resolve("repo");
+		writeTestArtifact(repo, "direct", "1.0", "example", "transitive", "1.0");
+		writeTestArtifact(repo, "transitive", "1.0");
+
+		Path src = temp.resolve("mymain.java");
+		Util.writeString(src, "//REPOS testrepo=" + repo.toUri() + "\n"
+				+ "//DEPS example:direct:1.0\n"
+				+ "public class mymain { public static void main(String... args) {} }\n");
+
+		File outFile = temp.resolve("mavenrepo").toFile();
+		outFile.mkdirs();
+		CaptureResult<Integer> result = checkedRun("export", "mavenrepo", "--force",
+				"-O", outFile.toString(), "--group=test.group", src.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+
+		Path pomPath = outFile.toPath().resolve("test/group/mymain/999-SNAPSHOT/mymain-999-SNAPSHOT.pom");
+		assertThat(pomPath.toFile(), anExistingFile());
+		String pom = Util.readString(pomPath);
+		assertThat(pom, containsString("<artifactId>direct</artifactId>"));
+		assertThat(pom, not(containsString("<artifactId>transitive</artifactId>")));
+	}
+
+	@Test
+	void testExportMavenProjectWithBOM(@TempDir Path temp) throws Exception {
+		Path src = temp.resolve("bommaven.java");
+		Util.writeString(src, "//DEPS org.apache.logging.log4j:log4j-bom:2.24.3@pom\n"
+				+ "//DEPS org.apache.logging.log4j:log4j-api\n"
+				+ "public class bommaven { public static void main(String... args) {} }\n");
+
+		File outFile = temp.resolve("target").toFile();
+		outFile.mkdirs();
+		CaptureResult<Integer> result = checkedRun("export", "maven", "--force", "-O", outFile.toString(),
+				src.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+
+		Path pomPath = outFile.toPath().resolve("pom.xml");
+		assertThat(pomPath.toFile(), anExistingFile());
+		String pom = Util.readString(pomPath);
+		assertThat(pom, containsString("<dependencyManagement>"));
+		assertThat(pom, containsString("<artifactId>log4j-bom</artifactId>"));
+		assertThat(pom, containsString("<type>pom</type>"));
+		assertThat(pom, containsString("<scope>import</scope>"));
+		assertThat(pom, containsString("<artifactId>log4j-api</artifactId>"));
+		assertThat(pom, not(containsString("log4j-bom</artifactId>\n"
+				+ "\t\t\t<scope>compile")));
+	}
+
+	@Test
+	void testExportGradleProjectWithBOM(@TempDir Path temp) throws Exception {
+		Path src = temp.resolve("bomgradle.java");
+		Util.writeString(src, "//DEPS org.apache.logging.log4j:log4j-bom:2.24.3@pom\n"
+				+ "//DEPS org.apache.logging.log4j:log4j-api\n"
+				+ "public class bomgradle { public static void main(String... args) {} }\n");
+
+		File outFile = temp.resolve("target").toFile();
+		outFile.mkdirs();
+		CaptureResult<Integer> result = checkedRun("export", "gradle", "--force", "-O", outFile.toString(),
+				src.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+
+		Path buildPath = outFile.toPath().resolve("build.gradle");
+		assertThat(buildPath.toFile(), anExistingFile());
+		String build = Util.readString(buildPath);
+		assertThat(build, containsString("implementation platform ('"));
+		assertThat(build, containsString("log4j-bom"));
+		assertThat(build, containsString("implementation 'org.apache.logging.log4j:log4j-api"));
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = { "", "\n", "\r\n", "\r" })
 	void testExportFatjarServiceFileMerging(String lineEnding, @TempDir Path temp) throws Exception {

@@ -206,15 +206,25 @@ public abstract class BaseTest {
 	 * a file based Maven repository so tests can resolve it without network access.
 	 */
 	protected static void writeTestArtifact(Path repo, String artifactId, String version) throws IOException {
+		writeTestArtifact(repo, artifactId, version, null, null, null);
+	}
+
+	protected static void writeTestArtifact(Path repo, String artifactId, String version,
+			String depGroupId, String depArtifactId, String depVersion) throws IOException {
 		Path dir = Files.createDirectories(repo.resolve("example").resolve(artifactId));
 		Util.writeString(dir.resolve("maven-metadata.xml"),
 				"<metadata><groupId>example</groupId><artifactId>" + artifactId + "</artifactId><versioning>"
 						+ "<latest>" + version + "</latest><release>" + version + "</release>"
 						+ "<versions><version>" + version + "</version></versions></versioning></metadata>");
 		Path versionDir = Files.createDirectories(dir.resolve(version));
+		String depXml = depGroupId != null
+				? "<dependencies><dependency><groupId>" + depGroupId + "</groupId><artifactId>"
+						+ depArtifactId + "</artifactId><version>" + depVersion
+						+ "</version></dependency></dependencies>"
+				: "";
 		Util.writeString(versionDir.resolve(artifactId + "-" + version + ".pom"),
 				"<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>" + artifactId
-						+ "</artifactId><version>" + version + "</version></project>");
+						+ "</artifactId><version>" + version + "</version>" + depXml + "</project>");
 		try (JarOutputStream jar = new JarOutputStream(
 				Files.newOutputStream(versionDir.resolve(artifactId + "-" + version + ".jar")))) {
 			// empty jar

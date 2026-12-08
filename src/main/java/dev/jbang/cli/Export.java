@@ -323,6 +323,7 @@ public class Export extends BaseCommand {
 			if (pomTemplate == null) {
 				Util.warnMsg("Could not locate pom.xml template");
 			} else {
+				DependencyData dependencyData = DependencyData.forProject(prj, ctx.resolveClassPath().getArtifacts());
 				String pomfile = pomTemplate
 					.data("baseName",
 							Util.getBaseName(
@@ -331,7 +332,8 @@ public class Export extends BaseCommand {
 					.data("artifact", artifact)
 					.data("version", version)
 					.data("description", prj.getDescription().orElse(""))
-					.data("dependencies", ctx.resolveClassPath().getArtifacts())
+					.data("boms", dependencyData.getBoms())
+					.data("dependencies", dependencyData.getDirectArtifacts())
 					.render();
 				Util.infoMsg("Writing " + pomPath);
 				Util.writeString(pomPath, pomfile);

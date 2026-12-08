@@ -8,6 +8,7 @@ import static org.hamcrest.Matchers.*;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -21,6 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.jar.Attributes;
+import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Collectors;
 
@@ -601,13 +603,13 @@ public class TestBuilder extends BaseTest {
 		Project.codeBuilder(ctx).build();
 
 		try (JarFile jf = new JarFile(ctx.getJarFile().toFile())) {
-			java.util.jar.JarEntry pomEntry = jf.stream()
+			JarEntry pomEntry = jf.stream()
 				.filter(e -> e.getName().endsWith("pom.xml"))
 				.findFirst()
 				.orElseThrow(() -> new AssertionError("No pom.xml found in jar"));
 
 			String pomContent;
-			try (java.io.InputStream is = jf.getInputStream(pomEntry)) {
+			try (InputStream is = jf.getInputStream(pomEntry)) {
 				pomContent = new String(is.readAllBytes());
 			}
 
@@ -632,7 +634,7 @@ public class TestBuilder extends BaseTest {
 			.data("artifact", "test")
 			.data("version", "999-SNAPSHOT")
 			.data("description", "")
-			.data("dependencies", java.util.Collections.emptyList())
+			.data("dependencies", Collections.emptyList())
 			.data("boms", boms)
 			.render();
 
@@ -655,8 +657,8 @@ public class TestBuilder extends BaseTest {
 			.data("artifact", "test")
 			.data("version", "999-SNAPSHOT")
 			.data("description", "")
-			.data("dependencies", java.util.Collections.emptyList())
-			.data("boms", java.util.Collections.emptyList())
+			.data("dependencies", Collections.emptyList())
+			.data("boms", Collections.emptyList())
 			.render();
 
 		assertThat(pomContent, not(containsString("<dependencyManagement>")));
@@ -677,7 +679,7 @@ public class TestBuilder extends BaseTest {
 			.data("artifact", "test")
 			.data("version", "999-SNAPSHOT")
 			.data("description", "")
-			.data("dependencies", java.util.Collections.emptyList())
+			.data("dependencies", Collections.emptyList())
 			.data("boms", boms)
 			.render();
 
