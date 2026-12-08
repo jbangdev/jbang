@@ -92,7 +92,7 @@ public class NativeBuildStep implements Builder<Project> {
 		}
 	}
 
-	private String resolveNativeImageCommand(Project project) {
+	protected String resolveNativeImageCommand(Project project) {
 		// 1. If GRAALVM_HOME is set, use it unconditionally (explicit user choice).
 		String cmd = resolveInEnv("GRAALVM_HOME", "native-image");
 		if (!cmd.equals("native-image")) {
@@ -106,9 +106,16 @@ public class NativeBuildStep implements Builder<Project> {
 		}
 
 		// 3. Find an already-installed GraalVM JDK or install one.
-		Jdk.InstalledJdk graalvmJdk = JavaUtil.findOrInstallGraalVmJdk(
-				project.projectJdkManager(), project.getJavaVersion());
+		Jdk.InstalledJdk graalvmJdk = findOrInstallGraalVmJdk(project);
 		return JavaUtil.resolveInJavaHome("native-image", graalvmJdk);
+	}
+
+	/**
+	 * Finds or installs a GraalVM JDK for the given project. Override in tests to
+	 * inject a mock or simulate failures without network access.
+	 */
+	protected Jdk.InstalledJdk findOrInstallGraalVmJdk(Project project) {
+		return JavaUtil.findOrInstallGraalVmJdk(project.projectJdkManager(), project.getJavaVersion());
 	}
 
 	private static String resolveInEnv(String env, String cmd) {

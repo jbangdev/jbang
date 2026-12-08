@@ -285,8 +285,8 @@ public class JavaUtil {
 	 * checking the filesystem or the JDK's tags.
 	 */
 	public static boolean hasNativeImage(Jdk.@NonNull InstalledJdk jdk) {
-		String niName = Util.isWindows() ? "native-image.cmd" : "native-image";
-		return Files.exists(jdk.home().resolve("bin").resolve(niName))
+		Path binDir = jdk.home().resolve("bin");
+		return Util.searchPath("native-image", binDir.toString()) != null
 				|| jdk.tags().contains(Jdk.Default.Tags.Native.name());
 	}
 
