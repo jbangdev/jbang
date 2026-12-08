@@ -678,6 +678,35 @@ public class TestExport extends BaseTest {
 	}
 
 	@Test
+	void testExportMavenRepoWithBOM(@TempDir Path temp) throws Exception {
+		Path repo = temp.resolve("repo");
+		Path src = temp.resolve("bommain.java");
+		Util.writeString(src, "//DEPS org.apache.logging.log4j:log4j-bom:2.24.3@pom\n"
+				+ "//DEPS org.apache.logging.log4j:log4j-api\n"
+				+ "public class bommain { public static void main(String... args) {} }\n");
+
+		File outFile = temp.resolve("mavenrepo").toFile();
+		outFile.mkdirs();
+		CaptureResult<Integer> result = checkedRun("export", "mavenrepo", "--force",
+				"-O", outFile.toString(), "--group=test.group", src.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+
+		Path pomPath = outFile.toPath().resolve("test/group/bommain/999-SNAPSHOT/bommain-999-SNAPSHOT.pom");
+		assertThat(pomPath.toFile(), anExistingFile());
+		String pom = Util.readString(pomPath);
+		assertThat(pom, containsString("<dependencyManagement>"));
+		assertThat(pom, containsString("<groupId>org.apache.logging.log4j</groupId>"));
+		assertThat(pom, containsString("<artifactId>log4j-bom</artifactId>"));
+		assertThat(pom, containsString("<version>2.24.3</version>"));
+		assertThat(pom, containsString("<type>pom</type>"));
+		assertThat(pom, containsString("<scope>import</scope>"));
+		// direct dep version comes from the BOM so no version needed in <dependencies>
+		assertThat(pom, containsString("<artifactId>log4j-api</artifactId>"));
+		assertThat(pom, not(containsString("log4j-bom</artifactId>\n"
+				+ "			<scope>compile</scope>")));
+	}
+
+	@Test
 	void testExportMavenRepoOnlyDirectDependencies(@TempDir Path temp) throws Exception {
 		// Set up a local repo with a 'direct' artifact that depends on 'transitive'
 		Path repo = temp.resolve("repo");

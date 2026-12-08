@@ -148,12 +148,20 @@ public abstract class CompileBuildStep implements Builder<Project> {
 			Project project = ctx.getProject();
 			String baseName = Util.getBaseName(project.getResourceRef().getFile().getFileName().toString());
 			MavenCoordinate gav = getPomGav(project);
+			List<MavenCoordinate> boms = project.getMainSourceSet()
+				.getDependencies()
+				.stream()
+				.filter(d -> d.endsWith("@pom"))
+				.map(MavenCoordinate::fromString)
+				.filter(c -> c.getVersion() != null && !c.getVersion().isEmpty())
+				.collect(Collectors.toList());
 			String pomfile = pomTemplate
 				.data("baseName", baseName)
 				.data("group", gav.getGroupId())
 				.data("artifact", gav.getArtifactId())
 				.data("version", gav.getVersion())
 				.data("description", project.getDescription().orElse(""))
+				.data("boms", boms)
 				.data("dependencies", ctx.resolveClassPath().getArtifacts())
 				.render();
 

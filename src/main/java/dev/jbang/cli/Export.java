@@ -323,9 +323,13 @@ public class Export extends BaseCommand {
 			if (pomTemplate == null) {
 				Util.warnMsg("Could not locate pom.xml template");
 			} else {
-				Set<String> directDepKeys = prj.getMainSourceSet()
-					.getDependencies()
-					.stream()
+				List<String> deps = prj.getMainSourceSet().getDependencies();
+				List<MavenCoordinate> boms = deps.stream()
+					.filter(d -> d.endsWith("@pom"))
+					.map(MavenCoordinate::fromString)
+					.filter(c -> c.getVersion() != null && !c.getVersion().isEmpty())
+					.collect(Collectors.toList());
+				Set<String> directDepKeys = deps.stream()
 					.filter(d -> !d.endsWith("@pom"))
 					.map(d -> MavenCoordinate.fromString(d).getManagementKey())
 					.collect(Collectors.toSet());
@@ -342,6 +346,7 @@ public class Export extends BaseCommand {
 					.data("artifact", artifact)
 					.data("version", version)
 					.data("description", prj.getDescription().orElse(""))
+					.data("boms", boms)
 					.data("dependencies", directArtifacts)
 					.render();
 				Util.infoMsg("Writing " + pomPath);
