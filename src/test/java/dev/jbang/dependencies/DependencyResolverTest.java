@@ -180,6 +180,66 @@ class DependencyResolverTest extends BaseTest {
 				hasItem("example:c:jar:1.0"));
 	}
 
+	/**
+	 * Reproduces #1938: a dependency whose POM has <packaging>pom</packaging> (no
+	 * jar artifact) must contribute its transitive dependencies to the classpath —
+	 * not itself (which is only a POM).
+	 */
+	@Test
+	void testPomPackagedDependencyContributesTransitivesToClasspath(@TempDir Path tmp) throws IOException {
+		Path repo = tmp.resolve("repo");
+		// aggregator: packaging=pom, no jar, depends on lib
+		writePomOnly(repo, "aggregator", "1.0", dep("lib", "1.0"));
+		// lib: regular jar
+		writePom(repo, "lib", "1.0", "");
+
+		List<ArtifactInfo> artifacts = ArtifactResolver.Builder.create()
+			.localFolder(tmp.resolve("local"))
+			.repositories(Collections.singletonList(new MavenRepo("testrepo", repo.toUri().toString())))
+			.build()
+			.resolve(Arrays.asList("example:aggregator:1.0"));
+
+		List<String> artifactIds = artifacts.stream()
+			.map(a -> a.getCoordinate().getArtifactId())
+			.collect(Collectors.toList());
+		// aggregator itself has no jar; only lib should be on classpath
+		assertThat(artifactIds, hasItem("lib"));
+		assertThat(artifactIds, not(hasItem("aggregator")));
+	}
+
+	/**
+	 * A pure BOM declares no dependencies. With @pom it gives only the managed
+	 * versions, as before (#1683).
+	 */
+	@Test
+	void testPomOfPureBomAddsOnlyManagedVersions(@TempDir Path tmp) throws IOException {
+		Path repo = tmp.resolve("repo");
+		// bom: packaging=pom, has dependencyManagement but no deps
+		writePomWithBom(repo, "bom", "1.0", dep("lib", "2.0"));
+		// lib jars for two versions
+		writePom(repo, "lib", "1.0", "");
+		writePom(repo, "lib", "2.0", "");
+
+		List<ArtifactInfo> artifacts = ArtifactResolver.Builder.create()
+			.localFolder(tmp.resolve("local"))
+			.repositories(Collections.singletonList(new MavenRepo("testrepo", repo.toUri().toString())))
+			.build()
+			.resolve(Arrays.asList("example:bom:1.0@pom", "example:lib"));
+
+		List<String> artifactIds = artifacts.stream()
+			.map(a -> a.getCoordinate().getArtifactId())
+			.collect(Collectors.toList());
+		// bom itself must NOT be on classpath; only lib (at version 2.0 from BOM)
+		assertThat(artifactIds, not(hasItem("bom")));
+		assertThat(artifactIds, hasItem("lib"));
+		String libVersion = artifacts.stream()
+			.filter(a -> "lib".equals(a.getCoordinate().getArtifactId()))
+			.map(a -> a.getCoordinate().getVersion())
+			.findFirst()
+			.orElse(null);
+		assertThat(libVersion, equalTo("2.0"));
+	}
+
 	private static String dep(String artifactId, String version) {
 		return "<dependency><groupId>example</groupId><artifactId>" + artifactId + "</artifactId><version>" + version
 				+ "</version></dependency>";
@@ -195,6 +255,112 @@ class DependencyResolverTest extends BaseTest {
 				Files.newOutputStream(dir.resolve(artifactId + "-" + version + ".jar")))) {
 			// empty jar
 		}
+	}
+
+	/**
+	 * #1683: @pom is a dependency of type pom, as in Maven. The dependencies that
+	 * the POM declares go on the classpath. The POM file itself does not.
+	 */
+	@Test
+	void testPomDependencyAddsDependenciesOfPom(@TempDir Path tmp) throws IOException {
+		Path repo = tmp.resolve("repo");
+		writePomOnly(repo, "aggregator", "1.0", dep("lib", "1.0"));
+		writePom(repo, "lib", "1.0", "");
+
+		List<ArtifactInfo> artifacts = ArtifactResolver.Builder.create()
+			.localFolder(tmp.resolve("local"))
+			.repositories(Collections.singletonList(new MavenRepo("testrepo", repo.toUri().toString())))
+			.build()
+			.resolve(Arrays.asList("example:aggregator:1.0@pom"));
+
+		List<String> artifactIds = artifacts.stream()
+			.map(a -> a.getCoordinate().getArtifactId())
+			.collect(Collectors.toList());
+		assertThat(artifactIds, hasItem("lib"));
+		assertThat(artifactIds, not(hasItem("aggregator")));
+		for (ArtifactInfo a : artifacts) {
+			assertThat(a.getFile().toString(), not(endsWith(".pom")));
+		}
+	}
+
+	/**
+	 * A POM can have managed versions and dependencies. @pom uses both.
+	 */
+	@Test
+	void testPomDependencyWithManagedVersionsAndDependencies(@TempDir Path tmp) throws IOException {
+		Path repo = tmp.resolve("repo");
+		Path dir = Files.createDirectories(repo.resolve("example").resolve("both").resolve("1.0"));
+		Files.write(dir.resolve("both-1.0.pom"), Collections.singletonList(
+				"<project xmlns=\"http://maven.apache.org/POM/4.0.0\"><modelVersion>4.0.0</modelVersion>"
+						+ "<packaging>pom</packaging>"
+						+ "<groupId>example</groupId><artifactId>both</artifactId><version>1.0</version>"
+						+ "<dependencyManagement><dependencies>" + dep("managed", "2.0")
+						+ "</dependencies></dependencyManagement>"
+						+ "<dependencies>" + dep("lib", "1.0") + "</dependencies></project>"));
+		writePom(repo, "lib", "1.0", "");
+		writePom(repo, "managed", "2.0", "");
+
+		List<ArtifactInfo> artifacts = ArtifactResolver.Builder.create()
+			.localFolder(tmp.resolve("local"))
+			.repositories(Collections.singletonList(new MavenRepo("testrepo", repo.toUri().toString())))
+			.build()
+			.resolve(Arrays.asList("example:both:1.0@pom", "example:managed"));
+
+		List<String> coords = artifacts.stream()
+			.map(a -> a.getCoordinate().getArtifactId() + ":" + a.getCoordinate().getVersion())
+			.collect(Collectors.toList());
+		assertThat(coords, hasItem("lib:1.0"));
+		assertThat(coords, hasItem("managed:2.0"));
+		assertThat(coords, not(hasItem("both:1.0")));
+	}
+
+	/**
+	 * The fallback to type pom is only for an artifact with packaging pom. A
+	 * missing jar of a normal artifact is still an error.
+	 */
+	@Test
+	void testMissingJarOfJarPackagedDependencyStillFails(@TempDir Path tmp) throws IOException {
+		Path repo = tmp.resolve("repo");
+		Path dir = Files.createDirectories(repo.resolve("example").resolve("nojar").resolve("1.0"));
+		Files.write(dir.resolve("nojar-1.0.pom"), Collections.singletonList(
+				"<project xmlns=\"http://maven.apache.org/POM/4.0.0\"><modelVersion>4.0.0</modelVersion>"
+						+ "<groupId>example</groupId><artifactId>nojar</artifactId><version>1.0</version>"
+						+ "<dependencies>" + dep("lib", "1.0") + "</dependencies></project>"));
+		writePom(repo, "lib", "1.0", "");
+
+		ArtifactResolver resolver = ArtifactResolver.Builder.create()
+			.localFolder(tmp.resolve("local"))
+			.repositories(Collections.singletonList(new MavenRepo("testrepo", repo.toUri().toString())))
+			.build();
+		ExitException e = assertThrows(ExitException.class,
+				() -> resolver.resolve(Arrays.asList("example:nojar:1.0")));
+		assertThat(e.getMessage(), containsString("example:nojar"));
+	}
+
+	/** Creates a POM-packaged artifact (no jar file — the artifact IS the pom). */
+	private static void writePomOnly(Path repo, String artifactId, String version, String deps) throws IOException {
+		Path dir = Files.createDirectories(repo.resolve("example").resolve(artifactId).resolve(version));
+		Files.write(dir.resolve(artifactId + "-" + version + ".pom"), Collections.singletonList(
+				"<project xmlns=\"http://maven.apache.org/POM/4.0.0\"><modelVersion>4.0.0</modelVersion>"
+						+ "<packaging>pom</packaging>"
+						+ "<groupId>example</groupId><artifactId>" + artifactId + "</artifactId><version>" + version
+						+ "</version><dependencies>" + deps + "</dependencies></project>"));
+		// No jar — this is intentional for pom-packaging artifacts
+	}
+
+	/**
+	 * Creates a POM-packaged BOM artifact (packaging=pom, dependencyManagement
+	 * entries, no jar).
+	 */
+	private static void writePomWithBom(Path repo, String artifactId, String version, String managedDeps)
+			throws IOException {
+		Path dir = Files.createDirectories(repo.resolve("example").resolve(artifactId).resolve(version));
+		Files.write(dir.resolve(artifactId + "-" + version + ".pom"), Collections.singletonList(
+				"<project xmlns=\"http://maven.apache.org/POM/4.0.0\"><modelVersion>4.0.0</modelVersion>"
+						+ "<packaging>pom</packaging>"
+						+ "<groupId>example</groupId><artifactId>" + artifactId + "</artifactId><version>" + version
+						+ "</version><dependencyManagement><dependencies>" + managedDeps
+						+ "</dependencies></dependencyManagement></project>"));
 	}
 
 	@Test

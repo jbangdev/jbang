@@ -353,10 +353,33 @@ public class TestExport extends BaseTest {
 		assertThat(buildPath.toFile(), anExistingFile());
 		String build = Util.readString(buildPath);
 		assertThat(build, containsString("implementation platform ('org.apache.logging.log4j:log4j-bom:2.24.3')"));
+		// @pom is also a dependency of type pom: the dependencies of the POM
+		assertThat(build, containsString("implementation 'org.apache.logging.log4j:log4j-bom:2.24.3'"));
 		assertThat(build, containsString("implementation 'org.apache.logging.log4j:log4j-api'"));
 		assertThat(build, containsString("implementation 'org.apache.logging.log4j:log4j-core'"));
 		assertThat(build, not(containsString("languageVersion = JavaLanguageVersion.of")));
 		assertThat(build, containsString("mainClass = 'classpath_log_bom'"));
+	}
+
+	@Test
+	void testExportMavenProjectPomIsImportAndDependency() throws Exception {
+		String src = examplesTestFolder.resolve("classpath_log_bom.java").toString();
+		File outFile = jbangTempDir.resolve("target").toFile();
+		outFile.mkdirs();
+		CaptureResult<Integer> result = checkedRun("export", "maven", "--force", "-O", outFile.toString(), src);
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		String pom = Util.readString(outFile.toPath().resolve("pom.xml"));
+		String bom = "<artifactId>log4j-bom</artifactId>";
+		// once as an import of the managed versions ...
+		String management = pom.substring(pom.indexOf("<dependencyManagement>"),
+				pom.indexOf("</dependencyManagement>"));
+		assertThat(management, containsString(bom));
+		assertThat(management, containsString("<scope>import</scope>"));
+		// ... and once as a dependency of type pom, for the dependencies of the POM
+		String dependencies = pom.substring(pom.indexOf("</dependencyManagement>"));
+		assertThat(dependencies, containsString(bom));
+		assertThat(dependencies, containsString("<type>pom</type>"));
+		assertThat(dependencies, not(containsString("<scope>import</scope>")));
 	}
 
 	@Test
