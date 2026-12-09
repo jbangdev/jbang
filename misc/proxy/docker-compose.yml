@@ -12,7 +12,7 @@ services:
     restart: unless-stopped
 
   jbang:
-    image: jbangdev/jbang-action@sha256:4cf988622b897ab6ce32d62ab85f8f10171ad836610644d381e09e8205c4cc47
+    image: jbangdev/jbang-action@sha256:5ac630d62629abe2e23c349a5a3597a27771042d3fe93eff184802781a4f06db
     stdin_open: true
     tty: true
     entrypoint: /bin/bash
