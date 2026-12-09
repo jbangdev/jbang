@@ -187,7 +187,7 @@ public class JarCmdGenerator extends BaseCmdGenerator<JarCmdGenerator> {
 		if (ctx.getJarFile() != null) {
 			if (Util.isBlankString(classpath)) {
 				classpath = ctx.getJarFile().toAbsolutePath().toString();
-			} else {
+			} else if (!isOnClassPath(ctx.getJarFile(), classpath)) {
 				classpath = ctx.getJarFile().toAbsolutePath() + Settings.CP_SEPARATOR + classpath.trim();
 			}
 		}
@@ -325,4 +325,18 @@ public class JarCmdGenerator extends BaseCmdGenerator<JarCmdGenerator> {
 		properties.forEach((k, e) -> result.add(def + k + "=" + e));
 	}
 
+	/**
+	 * Whether the jar is already an entry of the class path: the jar of a GAV is
+	 * also the first of its resolved dependencies.
+	 */
+	static boolean isOnClassPath(Path jar, String classpath) {
+		Path jarPath = jar.toAbsolutePath().normalize();
+		for (String entry : classpath.split(java.util.regex.Pattern.quote(Settings.CP_SEPARATOR))) {
+			if (!entry.trim().isEmpty()
+					&& jarPath.equals(java.nio.file.Paths.get(entry.trim()).toAbsolutePath().normalize())) {
+				return true;
+			}
+		}
+		return false;
+	}
 }
