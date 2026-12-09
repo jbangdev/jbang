@@ -914,6 +914,27 @@ public class TestRun extends BaseTest {
 	}
 
 	@Test
+	void testGenArgsEscapesProperties() {
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("dir", "C:\\temp\\new")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"dir\",\"C:\\\\temp\\\\new\");"));
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("msg", "say \"hi\"")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"msg\",\"say \\\"hi\\\"\");"));
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("a\\b", "x")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"a\\\\b\",\"x\");"));
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("plain.key", "plain value")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"plain.key\",\"plain value\");"));
+
+	}
+
+	@Test
 	void testBuildPom(@TempDir File output) throws IOException, ParserConfigurationException, SAXException {
 
 		String base = "///usr/bin/env jbang \"$0\" \"$@\" ; exit $?\n" +
