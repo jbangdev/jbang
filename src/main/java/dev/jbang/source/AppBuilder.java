@@ -106,6 +106,8 @@ public abstract class AppBuilder implements Builder<CmdGeneratorBuilder> {
 					// clean up temporary folders
 					Util.deletePath(compileDir, true);
 					Util.deletePath(generatedDir, true);
+				} else {
+					Util.infoMsg("Build files kept in: " + compileDir.toAbsolutePath());
 				}
 			}
 		}
@@ -126,7 +128,7 @@ public abstract class AppBuilder implements Builder<CmdGeneratorBuilder> {
 	}
 
 	public static boolean keepClasses() {
-		return "true".equals(System.getProperty("jbang.build.keepclasses"));
+		return Util.isKeepBuild() || "true".equals(System.getProperty("jbang.build.keepclasses"));
 	}
 
 	protected abstract Builder<Project> getCompileBuildStep();

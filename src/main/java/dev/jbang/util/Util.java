@@ -116,6 +116,7 @@ public class Util {
 	private static boolean fresh;
 	private static boolean ignoreTransitiveRepositories;
 	private static boolean preview;
+	private static boolean keepBuild;
 
 	private static Path cwd;
 	private static Boolean downloadSources;
@@ -213,6 +214,14 @@ public class Util {
 
 	public static boolean isFresh() {
 		return fresh;
+	}
+
+	public static void setKeepBuild(boolean keepBuild) {
+		Util.keepBuild = keepBuild;
+	}
+
+	public static boolean isKeepBuild() {
+		return keepBuild;
 	}
 
 	public static Path getCwd() {
