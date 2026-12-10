@@ -91,6 +91,8 @@ public abstract class AppBuilder implements Builder<CmdGeneratorBuilder> {
 			Path generatedDir = ctx.getGeneratedSourcesDir();
 			Util.deletePath(generatedDir, true);
 			generatedDir.toFile().mkdirs();
+			// a CDS archive is tied to the jar's timestamp, so a new jar invalidates it
+			Util.deletePath(ctx.getJsaFile(), true);
 
 			// do the actual building
 			try {
@@ -109,8 +111,10 @@ public abstract class AppBuilder implements Builder<CmdGeneratorBuilder> {
 		}
 
 		if (nativeBuildRequired) {
-			if (integrationResult.nativeImagePath != null) {
-				Files.move(integrationResult.nativeImagePath, ctx.getNativeImageFile());
+			Path outputDir = ctx.getNativeImageFile().getParent();
+			outputDir.toFile().mkdirs();
+			if (integrationResult.nativeImagePath() != null) {
+				Files.move(integrationResult.nativeImagePath(), ctx.getNativeImageFile());
 			} else {
 				getNativeBuildStep().build();
 			}

@@ -28,6 +28,14 @@ Examples:
 
 In case no matching `java` is found `jbang` will fail.
 
+When several `//JAVA` lines apply, for example in the main script and in files it includes with `//SOURCES`, JBang combines them into a version that satisfies all of them:
+
+* `//JAVA 17+` and `//JAVA 21+` give `21+`
+* `//JAVA 17+` and `//JAVA 21` give `21`
+* `//JAVA 17` and `//JAVA 21` conflict: the main script's version (`17`) is used and JBang prints a warning.
+
+If you get such a warning and newer versions are fine, add a `+` to the `//JAVA` line, i.e. `//JAVA 17+`.
+
 You can always force running with specific version of `java` using `--java` command line option, i.e.
 `jbang --java 8 hello.java`
 

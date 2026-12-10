@@ -3,8 +3,6 @@ package dev.jbang.dependencies;
 import static dev.jbang.util.Util.infoMsg;
 
 import java.io.Closeable;
-import java.net.MalformedURLException;
-import java.net.URL;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -22,7 +20,7 @@ import org.eclipse.aether.artifact.DefaultArtifactType;
 import org.eclipse.aether.collection.CollectRequest;
 import org.eclipse.aether.graph.Dependency;
 import org.eclipse.aether.metadata.Metadata;
-import org.eclipse.aether.repository.Authentication;
+import org.eclipse.aether.repository.MirrorSelector;
 import org.eclipse.aether.repository.RemoteRepository;
 import org.eclipse.aether.resolution.ArtifactDescriptorException;
 import org.eclipse.aether.resolution.ArtifactDescriptorRequest;
@@ -36,14 +34,16 @@ import org.eclipse.aether.resolution.DependencyResult;
 import org.eclipse.aether.resolution.VersionRangeRequest;
 import org.eclipse.aether.resolution.VersionRangeResolutionException;
 import org.eclipse.aether.resolution.VersionRangeResult;
+import org.eclipse.aether.transfer.ArtifactTransferException;
+import org.eclipse.aether.transfer.MetadataTransferException;
 import org.eclipse.aether.util.artifact.JavaScopes;
 import org.eclipse.aether.util.artifact.SubArtifact;
-import org.eclipse.aether.util.repository.AuthenticationBuilder;
+import org.eclipse.aether.util.repository.DefaultMirrorSelector;
 import org.eclipse.aether.util.repository.SimpleArtifactDescriptorPolicy;
+import org.jspecify.annotations.Nullable;
 
+import dev.jbang.ExitException;
 import dev.jbang.Settings;
-import dev.jbang.cli.ExitException;
-import dev.jbang.util.NetUtil;
 import dev.jbang.util.Util;
 
 import eu.maveniverse.maven.mima.context.Context;
@@ -62,6 +62,8 @@ public class ArtifactResolver implements Closeable {
 		private boolean withUserSettings;
 		private Path localFolder;
 		private Path settingsXml;
+		private Path settingsSecurityXml;
+		private Map<String, String> mirrors = Collections.emptyMap();
 		private boolean updateCache;
 		private boolean loggingEnabled;
 
@@ -96,6 +98,26 @@ public class ArtifactResolver implements Closeable {
 
 		public Builder settingsXml(Path settingsXml) {
 			this.settingsXml = settingsXml;
+			return this;
+		}
+
+		/**
+		 * Overrides MIMA's default {@code ~/.m2/settings-security.xml}. MIMA captures
+		 * {@code user.home} once per JVM, so tests that switch it must pass the file
+		 * explicitly.
+		 */
+		Builder settingsSecurityXml(Path settingsSecurityXml) {
+			this.settingsSecurityXml = settingsSecurityXml;
+			return this;
+		}
+
+		/**
+		 * Mirrors as id to {@code [<mirrorOf>=]<url>}, tried in the given order and
+		 * taking precedence over the mirrors in settings.xml. Without
+		 * {@code <mirrorOf>} a mirror mirrors {@code external:*}.
+		 */
+		public Builder mirrors(Map<String, String> mirrors) {
+			this.mirrors = mirrors;
 			return this;
 		}
 
@@ -139,9 +161,15 @@ public class ArtifactResolver implements Closeable {
 		// because of the word "Java" in the User-Agent
 		userProperties.put("aether.connector.userAgent", Util.getAgentString());
 
+		// the "path" conflict resolver is faster than the classic one and fixes long
+		// standing issues with version ranges (apache/maven-resolver#2325)
+		userProperties.put("aether.conflictResolver.impl", "path");
+
 		final List<RemoteRepository> partialRepos; // always have reposes, at least Central if no user defined ones
 		if (builder.repositories != null) {
-			partialRepos = builder.repositories.stream().map(this::toRemoteRepo).collect(Collectors.toList());
+			partialRepos = builder.repositories.stream()
+				.map(r -> new RemoteRepository.Builder(r.getId(), "default", r.getUrl()).build())
+				.collect(Collectors.toList());
 		} else {
 			partialRepos = Collections.singletonList(ContextOverrides.CENTRAL);
 		}
@@ -156,6 +184,7 @@ public class ArtifactResolver implements Closeable {
 					builder.ignoreTransitiveRepositories)
 			.withUserSettings(builder.withUserSettings)
 			.withUserSettingsXmlOverride(builder.settingsXml)
+			.withUserSettingsSecurityXmlOverride(builder.settingsSecurityXml)
 			.withLocalRepositoryOverride(builder.localFolder)
 			.repositories(partialRepos) // set reposes
 										// explicitly, jbang
@@ -164,8 +193,16 @@ public class ArtifactResolver implements Closeable {
 					ContextOverrides.AddRepositoriesOp.REPLACE) // ignore
 																// settings.xml
 																// reposes
-			.snapshotUpdatePolicy(builder.updateCache
-					? ContextOverrides.SnapshotUpdatePolicy.ALWAYS
+			// layer the JBang credential chain and repos-mirror on top of what
+			// settings.xml gives (<server> by id, <mirrors>)
+			.authenticationSelectorCustomizer(settings -> new RepositoryAuthenticationSelector(settings, partialRepos))
+			.mirrorSelectorCustomizer(settings -> mirrorSelector(
+					builder.mirrors.isEmpty() ? null : toMirrorSelector(builder.mirrors), settings))
+			.artifactUpdatePolicy(builder.updateCache
+					? ContextOverrides.UpdatePolicy.ALWAYS
+					: null)
+			.metadataUpdatePolicy(builder.updateCache
+					? ContextOverrides.UpdatePolicy.ALWAYS
 					: null)
 			.repositoryListener(listener);
 
@@ -173,6 +210,16 @@ public class ArtifactResolver implements Closeable {
 				Collections.singletonList(new DefaultArtifactType("fatjar", "jar", null, "java", true, true)));
 
 		this.context = Runtimes.INSTANCE.getRuntime().create(overridesBuilder.build());
+		for (RemoteRepository repo : context.remoteRepositories()) {
+			if (!repo.getMirroredRepositories().isEmpty()) {
+				Util.verboseMsg(
+						String.format("Using mirror %s (%s) for %s", repo.getId(), withoutUserInfo(repo.getUrl()),
+								repo.getMirroredRepositories()
+									.stream()
+									.map(RemoteRepository::getId)
+									.collect(Collectors.joining(", "))));
+			}
+		}
 	}
 
 	@Override
@@ -192,7 +239,7 @@ public class ArtifactResolver implements Closeable {
 					.setRepositories(
 							context.remoteRepositories()));
 		} catch (ArtifactResolutionException e) {
-			Util.verboseMsg("Could not resolve sources for " + artifact.toString());
+			Util.verboseMsg("Could not resolve sources for " + artifact);
 		}
 	}
 
@@ -300,7 +347,7 @@ public class ArtifactResolver implements Closeable {
 				Set<String> ids = (Set<String>) session.getData()
 					.computeIfAbsent("ids", () -> new HashSet<>(depIds));
 				Set<String> printed = (Set<String>) session.getData()
-					.computeIfAbsent("printed", () -> new HashSet<>());
+					.computeIfAbsent("printed", HashSet::new);
 
 				String id = coord(groupId, artId, null, null, classifier);
 				if (!printed.contains(id)) {
@@ -322,7 +369,7 @@ public class ArtifactResolver implements Closeable {
 				if (version != null && !version.isEmpty()) {
 					res += ":" + version;
 				}
-				if (classifier != null && classifier.length() > 0) {
+				if (classifier != null && !classifier.isEmpty()) {
 					res += "-" + classifier;
 				}
 				if ("pom".equals(type)) {
@@ -367,7 +414,14 @@ public class ArtifactResolver implements Closeable {
 			VersionRangeResult versionRangeResult = context.repositorySystem()
 				.resolveVersionRange(session, versionRangeRequest);
 			if (versionRangeResult.getVersions().isEmpty()) {
-				throw new ExitException(1, "Could not resolve version range: " + artifact);
+				List<Exception> errors = versionRangeResult.getExceptions();
+				String why = errors.stream()
+					.map(ArtifactResolver::transferFailure)
+					.filter(Objects::nonNull)
+					.findFirst()
+					.orElse(errors.isEmpty() ? null : errors.get(0).getMessage());
+				why = why != null ? ": " + why : "";
+				throw new ExitException(1, "Could not resolve version range: " + artifact + why);
 			}
 			String version = versionRangeResult.getVersions()
 				.get(versionRangeResult.getVersions().size() - 1)
@@ -381,33 +435,98 @@ public class ArtifactResolver implements Closeable {
 			return context.repositorySystem()
 				.readArtifactDescriptor(session, descriptorRequest);
 		} catch (VersionRangeResolutionException | ArtifactDescriptorException ex) {
-			throw new ExitException(1, "Could not read artifact descriptor for " + artifact, ex);
+			throw new ExitException(1,
+					"Could not read artifact descriptor for " + artifact + ": " + describeFailure(ex),
+					ex);
 		}
 	}
 
-	private RemoteRepository toRemoteRepo(MavenRepo repo) {
-		RemoteRepository.Builder builder = new RemoteRepository.Builder(repo.getId(), "default", repo.getUrl());
+	/**
+	 * The JBang mirrors win over the settings.xml mirrors.
+	 */
+	static MirrorSelector mirrorSelector(@Nullable MirrorSelector jbangMirror, MirrorSelector settingsMirrors) {
+		return repo -> {
+			RemoteRepository mirror = jbangMirror != null ? jbangMirror.getMirror(repo) : null;
+			return mirror != null ? mirror : settingsMirrors.getMirror(repo);
+		};
+	}
 
-		// Apply credentials from .netrc / env vars as a baseline.
-		// If ~/.m2/settings.xml also has a <server> entry whose ID matches
-		// this repository's ID, MIMA's AuthenticationSelector will override
-		// the netrc auth during newResolutionRepositories() — which is the
-		// correct precedence (Maven-native config wins).
-		try {
-			URL url = new URL(repo.getUrl());
-			String[] creds = NetUtil.getCredentialsForHost(url.getHost());
-			if (creds != null) {
-				Authentication auth = new AuthenticationBuilder()
-					.addUsername(creds[0])
-					.addPassword(creds[1])
-					.build();
-				builder.setAuthentication(auth);
-			}
-		} catch (MalformedURLException e) {
-			Util.verboseMsg("Could not parse repository URL for auth lookup: " + repo.getUrl());
+	/**
+	 * Builds a selector for mirrors given as id to {@code [<mirrorOf>=]<url>}. Like
+	 * Maven it first looks for a mirror whose {@code <mirrorOf>} is exactly the
+	 * repository id, then takes the first matching mirror in the given order.
+	 */
+	static DefaultMirrorSelector toMirrorSelector(Map<String, String> mirrors) {
+		DefaultMirrorSelector selector = new DefaultMirrorSelector();
+		mirrors.forEach((id, spec) -> addMirror(selector, id, spec));
+		return selector;
+	}
+
+	/**
+	 * Parses {@code [<mirrorOf>=]<url>}, where the URL can also be a repository
+	 * alias or relative path like for {@code --repos}. {@code <mirrorOf>} uses
+	 * Maven's syntax and can't contain '=', so the first '=' separates it from the
+	 * URL unless it is part of the URL itself (no scope given).
+	 */
+	private static void addMirror(DefaultMirrorSelector selector, String id, String spec) {
+		String key = Settings.REPOS_MIRROR_ID.equals(id) ? Settings.CONFIG_REPOS_MIRROR
+				: Settings.CONFIG_REPOS_MIRROR + "." + id;
+		// same rules as Maven applies to mirror ids in settings.xml
+		if (id.isEmpty() || id.equals("local") || id.matches(".*[\\\\/:\"<>|?*].*")) {
+			throw ExitException.invalidInput("Invalid mirror id '" + id + "' in '" + key
+					+ "', it must not be empty or 'local' and must not contain any of \\/:\"<>|?*");
 		}
+		String mirrorOf = "external:*";
+		String url = spec.trim();
+		int eq = url.indexOf('=');
+		if (eq >= 0 && !url.substring(0, eq).contains("://")) {
+			// unlike Maven, ignore whitespace around the comma separated tokens
+			mirrorOf = Arrays.stream(url.substring(0, eq).split(","))
+				.map(String::trim)
+				.filter(t -> !t.isEmpty())
+				.collect(Collectors.joining(","));
+			url = url.substring(eq + 1).trim();
+		}
+		if (!url.isEmpty() && !url.contains("://")) {
+			// a repository alias or relative path, like for --repos
+			url = DependencyUtil.toRepoUrl(url);
+		}
+		if (mirrorOf.isEmpty() || !url.contains("://")) {
+			throw ExitException.invalidInput(
+					"Invalid " + key + " '" + spec + "', expected [<mirrorOf>=]<url, repository alias or path>");
+		}
+		selector.add(id, url, "default", false, false, mirrorOf, null);
+	}
 
-		return builder.build();
+	/**
+	 * The resolver's top-level messages don't say which repository (or mirror)
+	 * failed and why, the underlying transfer error does.
+	 */
+	private static String describeFailure(Exception ex) {
+		String failure = transferFailure(ex);
+		return failure != null ? failure : ex.getMessage();
+	}
+
+	/**
+	 * The message of the first failed transfer from a remote repository, which
+	 * names the repository (or mirror) and why it failed.
+	 */
+	private static @Nullable String transferFailure(Throwable ex) {
+		for (Throwable t = ex; t != null; t = t.getCause()) {
+			if ((t instanceof ArtifactTransferException && ((ArtifactTransferException) t).getRepository() != null)
+					|| (t instanceof MetadataTransferException
+							&& ((MetadataTransferException) t).getRepository() != null)) {
+				return t.getMessage();
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Drops {@code user:password@} from a URL, so it can be logged.
+	 */
+	static String withoutUserInfo(String url) {
+		return url.replaceFirst("(?<=://)[^/@]+@", "");
 	}
 
 	private static Dependency toDependency(Artifact artifact) {
@@ -437,16 +556,19 @@ public class ArtifactResolver implements Closeable {
 	private static ArtifactInfo toArtifactInfo(Artifact artifact) {
 		MavenCoordinate coord = new MavenCoordinate(artifact.getGroupId(), artifact.getArtifactId(),
 				artifact.getVersion(), artifact.getClassifier(), artifact.getExtension());
-		return new ArtifactInfo(coord, artifact.getFile().toPath());
+		return new ArtifactInfo(coord, artifact.getPath());
 	}
 
 	public static Path getLocalMavenRepo() {
-		try (ArtifactResolver ar = Builder.create().localFolder(Settings.getJBangLocalMavenRepoOverride()).build()) {
+		try (ArtifactResolver ar = Builder.create()
+			.withUserSettings(true)
+			.settingsXml(Settings.getMavenSettingsXmlOverride())
+			.localFolder(Settings.getJBangLocalMavenRepoOverride())
+			.build()) {
 			return ar.context
 				.repositorySystemSession()
 				.getLocalRepository()
-				.getBasedir()
-				.toPath();
+				.getBasePath();
 		}
 	}
 }

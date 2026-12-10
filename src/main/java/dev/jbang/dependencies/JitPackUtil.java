@@ -64,9 +64,10 @@ public class JitPackUtil {
 
 						// Override GAV coords with values from the #part of the URL
 						Pgamv pgamv = coords.get().module(module);
+						// a trailing ':' (e.g. "#:" or "#module:") opts out of SNAPSHOT for master/main
 						if ((snapshot != null && pgamv.version != null) ||
-								(!hash.endsWith(":") && ("master".equals(pgamv.version))
-										|| "main".equals(pgamv.version))) {
+								(!hash.endsWith(":")
+										&& ("master".equals(pgamv.version) || "main".equals(pgamv.version)))) {
 							pgamv = pgamv.version(pgamv.version + "-SNAPSHOT");
 						}
 						ref = pgamv.toGav();

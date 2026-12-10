@@ -133,7 +133,7 @@ setup_java_exec() {
         # Activate the downloaded JDK giving it its proper name
         mv "$TDIR/jdks/$javaVersion.tmp" "$TDIR/jdks/$javaVersion"
         # Set the current JDK
-        "${JAVA_EXEC}" -classpath "${jarPath}" dev.jbang.Main jdk default "$javaVersion"
+        "${JAVA_EXEC}" -jar "${jarPath}" jdk default "$javaVersion"
       fi
     fi
   fi
@@ -149,14 +149,22 @@ execute_jbang() {
   export JBANG_STDIN_NOTTY
   export JBANG_LAUNCH_CMD=$0
   
+  ## jbang's output is captured below so it never sees a terminal itself. Force
+  ## colors only when our own stdout is a terminal, so pipes and redirects stay
+  ## plain. Passed via env so it does not leak into the user's process.
+  colorEnv=""
+  if [ -t 1 ]; then
+    colorEnv="CLICOLOR_FORCE=${CLICOLOR_FORCE:-1}"
+  fi
+
   ## run it using command substitution to have just the user process once jbang is done
   if [[ -n "$binaryPath" ]]; then
     # Run native binary
-    output=$(CLICOLOR_FORCE=1 "$binaryPath" "$@")
+    output=$(env $colorEnv "$binaryPath" "$@")
     err=$?
   else
     # Run JAR
-    output=$(CLICOLOR_FORCE=1 "${JAVA_EXEC}" ${JBANG_JAVA_OPTIONS} -classpath "${jarPath}" dev.jbang.Main "$@")
+    output=$(env $colorEnv "${JAVA_EXEC}" ${JBANG_JAVA_OPTIONS} -jar "${jarPath}" "$@")
     err=$?
   fi
   
@@ -247,6 +255,14 @@ if [[ -z "$JBANG_DIR" ]]; then JBDIR="$HOME/.jbang"; else JBDIR="$JBANG_DIR"; fi
 if [[ -z "$JBANG_CACHE_DIR" ]]; then TDIR="$JBDIR/cache"; else TDIR="$JBANG_CACHE_DIR"; fi
 if [[ -z "$JBANG_USE_NATIVE" ]]; then JBANG_USE_NATIVE="false"; fi
 
+## apply a staged native binary update (Windows can't overwrite the running exe,
+## so `jbang version --update` stages it as .exe.new). mv keeps .new on failure
+## so the update is retried on the next run.
+if [[ "$os" == "windows" && -f "$abs_jbang_dir/jbang.bin-${os}-${arch}.exe.new" ]]; then
+  mv -f "$abs_jbang_dir/jbang.bin-${os}-${arch}.exe.new" "$abs_jbang_dir/jbang.bin-${os}-${arch}.exe" \
+    || echo "WARNING: could not apply staged JBang native update, will retry next time" 1>&2
+fi
+
 ## resolve native binary or jar path from script location
 binaryPath=""
 jarPath=""
@@ -305,7 +321,8 @@ if [[ -z "$binaryPath" && -z "$jarPath" ]]; then
     if [ $retval -ne 0 ]; then echo "Error downloading JBang from $jburl" 1>&2; exit $retval; fi
     echo "Installing JBang..." 1>&2
     rm -rf "$TDIR/urls/jbang"
-    tar xf "$TDIR/urls/jbang.tar" -C "$TDIR/urls"
+    # read from stdin, GNU tar takes a file name like C:\... for a remote archive
+    tar xf - -C "$TDIR/urls" < "$TDIR/urls/jbang.tar"
     if [ $retval -ne 0 ]; then echo "Error installing JBang" 1>&2; exit $retval; fi
     mkdir -p "$JBDIR/bin"
     rm -f "$JBDIR/bin/jbang" "$JBDIR/bin"/jbang.*

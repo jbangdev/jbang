@@ -1,65 +1,154 @@
 name: publish-pr-build
 
-# Triggered when ci-build completes. Runs in base-branch context so it has
-# access to secrets, which lets us push artifacts to the jbang-pr-builds repo.
+# Publishes a PR build to the jbang-pr-builds repo and keeps one comment on
+# the PR up to date. Runs on workflow_run, in base-branch context, so it has
+# access to secrets also for PRs from forks.
+#
+# - requested: ci-build started for a new commit. Mark the comment as outdated.
+# - completed: publish the build when the jar was built, also when a test job
+#   failed. The comment shows the CI result, so a build from a red run is
+#   visibly not fully tested. If the jar was not built, the comment says so.
+#
+# pull_request_target is not used: GitHub blocks it on public repositories by
+# default (see cleanup-pr-builds.yml).
 on:
   workflow_run:
     workflows: [ci-build]
-    types: [completed]
+    types: [requested, completed]
 
 permissions:
-  actions: read          # to download artifacts from the triggering run
+  actions: read          # to read jobs and download artifacts of the triggering run
   pull-requests: write   # to comment on the PR
+
+concurrency:
+  # One run at a time per PR branch, in order. Do not cancel: a "requested"
+  # run must not cancel the "completed" run of the previous commit.
+  group: publish-pr-build-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
 
 jobs:
   publish:
-    # Only publish for successful PR builds (not workflow_dispatch or pushes)
     if: >
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'pull_request'
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion != 'cancelled' &&
+      github.event.workflow_run.conclusion != 'skipped'
     runs-on: ubuntu-latest
     steps:
-      - name: Get PR number
-        id: pr
-        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7
+      - name: Inspect PR and CI run
+        id: info
+        uses: actions/github-script@v7.1.0
         with:
           script: |
-            // workflow_run.pull_requests may be empty for cross-fork PRs,
-            // so fall back to searching by head SHA
-            const prs = context.payload.workflow_run.pull_requests;
-            if (prs && prs.length > 0) {
-              core.setOutput('number', prs[0].number);
+            const run = context.payload.workflow_run;
+            const { owner, repo } = context.repo;
+            core.setOutput('action', context.payload.action);
+            core.setOutput('sha', run.head_sha);
+            core.setOutput('short_sha', run.head_sha.substring(0, 7));
+            core.setOutput('run_url', run.html_url);
+
+            // workflow_run.pull_requests is empty for PRs from forks,
+            // so fall back to searching by head SHA.
+            let prNumber;
+            if (run.pull_requests && run.pull_requests.length > 0) {
+              prNumber = run.pull_requests[0].number;
+            } else {
+              const { data: { items } } = await github.rest.search.issuesAndPullRequests({
+                q: `repo:${owner}/${repo} is:pr ${run.head_sha}`,
+                per_page: 1,
+              });
+              if (items.length === 0) {
+                core.setFailed(`Could not determine PR number for SHA ${run.head_sha}`);
+                return;
+              }
+              prNumber = items[0].number;
+            }
+            core.setOutput('number', prNumber);
+
+            // A run for an older commit can finish after a newer commit was
+            // pushed. Never let it overwrite the build or comment of the newer one.
+            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
+            const current = pr.head.sha === run.head_sha;
+            core.setOutput('current', current ? 'true' : 'false');
+            if (!current) {
+              core.info(`Run is for ${run.head_sha}, PR head is ${pr.head.sha}. Nothing to do.`);
               return;
             }
-            // Fallback: search for PR by head SHA
-            const headSha = context.payload.workflow_run.head_sha;
-            const { data: pulls } = await github.rest.pulls.list({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              sort: 'updated',
-              direction: 'desc',
-              per_page: 10,
-            });
-            const match = pulls.find(p => p.head.sha === headSha);
-            if (match) {
-              core.setOutput('number', match.number);
-            } else {
-              core.setFailed(`Could not determine PR number for SHA ${headSha}`);
+            if (context.payload.action !== 'completed') {
+              return;
             }
 
+            // Was the jar built? The shared build uploads it as *-shared-build-jbang.
+            const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts,
+              { owner, repo, run_id: run.id, per_page: 100 });
+            const hasArtifact = artifacts.some(a => a.name.endsWith('-shared-build-jbang') && !a.expired);
+            core.setOutput('has_artifact', hasArtifact ? 'true' : 'false');
+
+            // Which jobs failed? ci-ok only summarizes the others, so leave it out.
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun,
+              { owner, repo, run_id: run.id, per_page: 100 });
+            const failed = jobs
+              .filter(j => ['failure', 'timed_out'].includes(j.conclusion))
+              .map(j => j.name.replace(/^ci-build \/ /, ''))
+              .filter(n => n !== 'ci-ok');
+            let status;
+            if (run.conclusion === 'success') {
+              status = '✅ CI passed';
+            } else if (failed.length > 0) {
+              status = `❌ CI failed: ${failed.length} job(s): ${failed.slice(0, 5).join(', ')}` +
+                (failed.length > 5 ? ', ...' : '');
+            } else {
+              status = `⚠️ CI ${run.conclusion}`;
+            }
+            core.setOutput('ci_status', status);
+            core.setOutput('ci_passed', run.conclusion === 'success' ? 'true' : 'false');
+
+      - name: Mark PR build comment as outdated
+        if: steps.info.outputs.action == 'requested' && steps.info.outputs.current == 'true'
+        uses: actions/github-script@v7.1.0
+        env:
+          PR_NUMBER: ${{ steps.info.outputs.number }}
+          SHORT_SHA: ${{ steps.info.outputs.short_sha }}
+          RUN_URL: ${{ steps.info.outputs.run_url }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const marker = '<!-- jbang-pr-build -->';
+            const outdated = '<!-- jbang-pr-build-outdated -->';
+            const comments = await github.paginate(github.rest.issues.listComments,
+              { owner, repo, issue_number: parseInt(process.env.PR_NUMBER), per_page: 100 });
+            const existing = comments.find(c => c.body.includes(marker));
+            if (!existing) {
+              core.info('No PR build comment yet. Nothing to mark.');
+              return;
+            }
+            // Drop an older outdated note, then add the new one on top.
+            const rest = existing.body.split(outdated).pop();
+            const body = [
+              marker,
+              outdated,
+              `> ⏳ **Outdated.** Commit ${process.env.SHORT_SHA} is building ([CI run](${process.env.RUN_URL})). ` +
+                'The build below is from an older commit. This comment updates when CI completes.',
+              outdated,
+            ].join('\n') + rest.replace(marker, '');
+            await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+
       - name: Download jbang artifact from CI run
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        if: steps.info.outputs.action == 'completed' && steps.info.outputs.current == 'true' && steps.info.outputs.has_artifact == 'true'
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: '*-shared-build-jbang'
           path: jbang-artifact
           run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           merge-multiple: true
 
       - name: Package as jbang.tar and jbang.zip
+        if: steps.info.outputs.action == 'completed' && steps.info.outputs.current == 'true' && steps.info.outputs.has_artifact == 'true'
         run: |
-          # The artifact contains the jbang install directory contents.
-          # We need to wrap it in a jbang/ directory for the tar/zip.
+          if [ ! -d jbang-artifact ] || [ -z "$(ls -A jbang-artifact)" ]; then
+            echo "::error::No artifact files found in jbang-artifact/. The download step likely failed silently."
+            exit 1
+          fi
           mkdir -p staging/jbang
           cp -r jbang-artifact/* staging/jbang/
           chmod +x staging/jbang/bin/jbang
@@ -67,13 +156,24 @@ jobs:
           tar cf ../jbang.tar jbang
           zip -r ../jbang.zip jbang
 
-      - name: Create or update release in jbang-pr-builds
-        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7
-        env:
-          PR_NUMBER: ${{ steps.pr.outputs.number }}
-          PR_BUILDS_TOKEN: ${{ secrets.PR_BUILDS_TOKEN }}
+      - name: Get token for jbang-pr-builds
+        if: steps.info.outputs.action == 'completed' && steps.info.outputs.current == 'true' && steps.info.outputs.has_artifact == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@v3.4.0
         with:
-          github-token: ${{ secrets.PR_BUILDS_TOKEN }}
+          client-id: ${{ vars.PR_BUILDS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PR_BUILDS_APP_KEY }}
+          repositories: jbang-pr-builds
+
+      - name: Create or update release in jbang-pr-builds
+        if: steps.info.outputs.action == 'completed' && steps.info.outputs.current == 'true' && steps.info.outputs.has_artifact == 'true'
+        uses: actions/github-script@v7.1.0
+        env:
+          PR_NUMBER: ${{ steps.info.outputs.number }}
+          CI_STATUS: ${{ steps.info.outputs.ci_status }}
+          RUN_URL: ${{ steps.info.outputs.run_url }}
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
           script: |
             const fs = require('fs');
             const owner = context.repo.owner;
@@ -88,10 +188,11 @@ jobs:
               `Build from ${prUrl}`,
               `Commit: ${headSha}`,
               `Built: ${new Date().toISOString()}`,
+              `${process.env.CI_STATUS} ([CI run](${process.env.RUN_URL}))`,
               '',
               '### Install',
               '```bash',
-              `JBANG_DOWNLOAD_URL=https://github.com/${owner}/${repo}/releases/download/${tag}/jbang.tar jbang version`,
+              `curl -sL https://github.com/${owner}/${repo}/releases/download/${tag}/jbang.tar | tar xf - && ./jbang/bin/jbang version`,
               '```',
             ].join('\n');
 
@@ -139,9 +240,15 @@ jobs:
             core.info(`Published ${tag} to ${owner}/${repo}`);
 
       - name: Comment on PR
-        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7
+        if: steps.info.outputs.action == 'completed' && steps.info.outputs.current == 'true'
+        uses: actions/github-script@v7.1.0
         env:
-          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          PR_NUMBER: ${{ steps.info.outputs.number }}
+          HAS_ARTIFACT: ${{ steps.info.outputs.has_artifact }}
+          CI_STATUS: ${{ steps.info.outputs.ci_status }}
+          RUN_URL: ${{ steps.info.outputs.run_url }}
+          SHORT_SHA: ${{ steps.info.outputs.short_sha }}
+          CI_PASSED: ${{ steps.info.outputs.ci_passed }}
         with:
           script: |
             const prNumber = parseInt(process.env.PR_NUMBER);
@@ -151,24 +258,41 @@ jobs:
             const tag = `pr-${prNumber}`;
             const downloadUrl = `https://github.com/${owner}/${buildsRepo}/releases/download/${tag}/jbang.tar`;
             const marker = '<!-- jbang-pr-build -->';
+            const ciLine = `${process.env.CI_STATUS} ([CI run](${process.env.RUN_URL}))`;
 
-            const body = [
-              marker,
-              `### 📦 PR Build Available`,
-              '',
-              'Install this PR build:',
-              '```bash',
-              `JBANG_DOWNLOAD_URL=${downloadUrl} jbang version`,
-              '```',
-              '',
-              `[Release](https://github.com/${owner}/${buildsRepo}/releases/tag/${tag})`,
-              `| Built from ${context.payload.workflow_run.head_sha.substring(0, 7)}`,
-            ].join('\n');
+            let body;
+            if (process.env.HAS_ARTIFACT === 'true') {
+              body = [
+                marker,
+                process.env.CI_PASSED === 'true'
+                  ? '### 📦 PR Build Available'
+                  : '### 📦 PR Build Available (⚠️ CI failed: not all tests passed for this build)',
+                '',
+                'Install this PR build:',
+                '```bash',
+                `curl -sL ${downloadUrl} | tar xf - && ./jbang/bin/jbang version`,
+                '```',
+                '',
+                `[Release](https://github.com/${owner}/${buildsRepo}/releases/tag/${tag})`,
+                `| Built from ${process.env.SHORT_SHA}`,
+                '',
+                ciLine,
+              ].join('\n');
+            } else {
+              body = [
+                marker,
+                `### ❌ No PR Build for ${process.env.SHORT_SHA}`,
+                '',
+                'The jar was not built for this commit, so there is no new PR build.',
+                `The [release](https://github.com/${owner}/${buildsRepo}/releases/tag/${tag}) still has the build of an older commit, if there was one.`,
+                '',
+                ciLine,
+              ].join('\n');
+            }
 
             // Update existing comment or create new one
-            const { data: comments } = await github.rest.issues.listComments({
-              owner, repo, issue_number: prNumber,
-            });
+            const comments = await github.paginate(github.rest.issues.listComments,
+              { owner, repo, issue_number: prNumber, per_page: 100 });
             const existing = comments.find(c => c.body.includes(marker));
             if (existing) {
               await github.rest.issues.updateComment({

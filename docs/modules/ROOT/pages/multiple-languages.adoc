@@ -101,7 +101,14 @@ JBang supports Kotlin scripts using the Kotlin compiler.
 
 === Basic Kotlin Usage
 
-Create a file called `hello.kt`:
+Initialize a Kotlin script:
+
+[source,bash]
+----
+jbang init hello.kt
+----
+
+This creates `hello.kt` using the built-in Kotlin Hello World template. You can also create the file manually:
 
 [source,kotlin]
 ----
@@ -156,6 +163,21 @@ Control the Kotlin version used:
 //KOTLIN 2.0.21
 ----
 
+The Kotlin compiler runs on the same JDK as the script, the one chosen with `--java` or `//JAVA`.
+
+Not every Kotlin version runs on every Java version. When you do not ask for a Java version and the default JDK cannot run the requested Kotlin, JBang picks one that can and tells you:
+
+* Kotlin older than 2.1.10 does not run on Java 25 or newer; JBang uses Java 21.
+* Kotlin 2.5.0 and newer needs Java 17 or newer.
+
+To choose yourself, pin both:
+
+[source,kotlin]
+----
+//KOTLIN 2.1.0
+//JAVA 21
+----
+
 == Groovy Scripts (.groovy) [EXPERIMENTAL]
 
 JBang supports Groovy scripts using the Groovy compiler.
@@ -205,6 +227,8 @@ Control the Groovy version used:
 ----
 //GROOVY 3.0.19
 ----
+
+The Groovy compiler runs on the JDK chosen with `--java` or `//JAVA`. Groovy 5 needs Java 11 or newer and Groovy 6 needs Java 17 or newer; when you do not ask for a Java version and the default JDK is older, JBang uses a newer one and tells you.
 
 == Markdown Scripts (.md) [EXPERIMENTAL]
 

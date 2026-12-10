@@ -9,7 +9,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -303,11 +302,25 @@ public abstract class Directives {
 		return matchList;
 	}
 
+	/**
+	 * The combination of all //JAVA lines (see
+	 * {@link JavaUtil#combineRequestedVersions(String, String)}), conflicting later
+	 * ones are ignored.
+	 */
 	public String javaVersion() {
-		Optional<String> version = collectJavaVersions().stream()
+		String version = null;
+		for (String v : javaVersions()) {
+			String combined = JavaUtil.combineRequestedVersions(version, v);
+			version = combined != null ? combined : version;
+		}
+		return version;
+	}
+
+	/** All //JAVA lines, in order. */
+	public List<String> javaVersions() {
+		return collectJavaVersions().stream()
 			.filter(JavaUtil::checkRequestedVersion)
-			.max(new JavaUtil.RequestedVersionComparator());
-		return version.orElse(null);
+			.collect(Collectors.toList());
 	}
 
 	private List<String> collectJavaVersions() {

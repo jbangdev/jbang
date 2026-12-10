@@ -15,27 +15,29 @@ import static dev.jbang.util.Util.writeString;
 
 import java.io.BufferedReader;
 import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.UnsupportedEncodingException;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLConnection;
 import java.net.URLDecoder;
-import java.nio.channels.Channels;
-import java.nio.channels.ReadableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -90,9 +92,12 @@ public class NetUtil {
 	public static Path downloadAndCacheFile(String fileURL) throws IOException {
 		Path saveDir = getUrlCacheDir(fileURL);
 		Path metaSaveDir = getCacheMetaDir(saveDir);
+		// taken before looking at the cache, so that a download that another process
+		// puts in place after this point is never replaced by this one
+		Object cachedVersion = folderVersion(saveDir);
 		Path cachedFile = getCachedFile(saveDir);
 		if (cachedFile == null || isEvicted(cachedFile)) {
-			return downloadFileAndCache(fileURL, saveDir, metaSaveDir, cachedFile);
+			return downloadFileAndCache(fileURL, saveDir, metaSaveDir, cachedFile, cachedVersion);
 		} else {
 			verboseMsg(String.format("Using cached file %s for remote %s", cachedFile, fileURL));
 			return saveDir.resolve(cachedFile);
@@ -129,8 +134,8 @@ public class NetUtil {
 		}
 	}
 
-	private static Path downloadFileAndCache(String fileURL, Path saveDir, Path metaSaveDir, Path cachedFile)
-			throws IOException {
+	private static Path downloadFileAndCache(String fileURL, Path saveDir, Path metaSaveDir, Path cachedFile,
+			Object cachedVersion) throws IOException {
 		ConnectionConfigurator cfg = ConnectionConfigurator.all(
 				ConnectionConfigurator.userAgent(),
 				ConnectionConfigurator.authentication(),
@@ -140,7 +145,7 @@ public class NetUtil {
 		ResultHandler handler = ResultHandler.redirects(cfg,
 				ResultHandler.handleUnmodified(cachedFile,
 						ResultHandler.throwOnError(
-								ResultHandler.downloadToTempDir(saveDir, metaSaveDir,
+								ResultHandler.downloadToTempDir(saveDir, metaSaveDir, cachedVersion,
 										ResultHandler::downloadTo))));
 		return connect(fileURL, cfg, handler);
 	}
@@ -290,7 +295,14 @@ public class NetUtil {
 		static ConnectionConfigurator cacheControl(Path cachedFile, Path metaSaveDir) throws IOException {
 			if (cachedFile != null && !isFresh()) {
 				String cachedETag = safeReadEtagFile(cachedFile, metaSaveDir);
-				Instant lmt = Files.getLastModifiedTime(cachedFile).toInstant();
+				Instant lmt;
+				try {
+					lmt = Files.getLastModifiedTime(cachedFile).toInstant();
+				} catch (NoSuchFileException e) {
+					// another download is replacing it right now, so download it again
+					return conn -> {
+					};
+				}
 				ZonedDateTime zlmt = ZonedDateTime.ofInstant(lmt, ZoneId.of("GMT"));
 				String cachedLastModified = DateTimeFormatter.RFC_1123_DATE_TIME.format(zlmt);
 				return conn -> {
@@ -303,6 +315,67 @@ public class NetUtil {
 				return conn -> {
 				};
 			}
+		}
+	}
+
+	/**
+	 * Moves {@code tmpDir} to {@code dir}, first moving the current content of
+	 * {@code dir} to {@code oldDir}. Other processes may be doing the same with
+	 * their download of the same URL, and may be reading the files in {@code dir}.
+	 * So when another download has put its directory in place since this one
+	 * started, that one is kept and {@code tmpDir} is deleted. The same happens
+	 * when {@code dir} can't be moved, which on Windows is the case while one of
+	 * its files is open.
+	 *
+	 * @param replaces the {@code folderVersion} of {@code dir} when this download
+	 *                 started, or null if it didn't exist then
+	 * @return true if {@code tmpDir} was put in place, false if another download's
+	 *         directory was kept instead
+	 */
+	private static boolean replaceDir(Path dir, Path tmpDir, Path oldDir, Object replaces) throws IOException {
+		for (int attempt = 1;; attempt++) {
+			Object current = folderVersion(dir);
+			if (current != null) {
+				if (!current.equals(replaces)) {
+					// another process put its download in place after this one started
+					deletePath(tmpDir, true);
+					return false;
+				}
+				try {
+					Files.move(dir, oldDir);
+				} catch (IOException e) {
+					if (Files.exists(dir)) {
+						// it's in use, so keep it
+						verboseMsg("Keeping " + dir + " as it is in use, discarding this download");
+						deletePath(tmpDir, true);
+						return false;
+					}
+					// another process moved it away first
+				}
+			}
+			try {
+				Files.move(tmpDir, dir);
+				return true;
+			} catch (IOException e) {
+				// Depending on the platform a directory that is already there gives a
+				// FileAlreadyExistsException or a "Directory not empty" error, so look
+				// at what is there again
+				if (attempt == 3) {
+					throw e;
+				}
+			}
+		}
+	}
+
+	// Identifies a cache folder by its inode (Linux/macOS) and its modification
+	// time, since inode numbers get reused once a folder is deleted. On Windows
+	// fileKey() is null, so there it's the modification time only.
+	private static Object folderVersion(Path path) {
+		try {
+			BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class);
+			return Arrays.asList(attrs.fileKey(), attrs.lastModifiedTime());
+		} catch (IOException e) {
+			return null;
 		}
 	}
 
@@ -376,9 +449,45 @@ public class NetUtil {
 				Path file = saveDir.resolve(fileName);
 				Files.createDirectories(saveDir);
 				Files.createDirectories(metaSaveDir);
-				try (ReadableByteChannel readableByteChannel = Channels.newChannel(conn.getInputStream());
-						FileOutputStream fileOutputStream = new FileOutputStream(file.toFile())) {
-					fileOutputStream.getChannel().transferFrom(readableByteChannel, 0, Long.MAX_VALUE);
+				// A connection that drops early can also just look like the end of the
+				// stream, so check against the announced length to not keep (or cache) a
+				// partial file. The JDK decodes only "chunked", in which case
+				// Transfer-Encoding takes precedence over Content-Length (RFC 9112 6.3). The
+				// count is of the raw (undecoded) stream, so if transparent decompression is
+				// ever added, count before decoding.
+				boolean chunked = "chunked".equalsIgnoreCase(conn.getHeaderField("Transfer-Encoding"));
+				long expected = chunked ? -1 : conn.getContentLengthLong();
+				// Plain copy loop on purpose: FileChannel.transferFrom() swallows errors once
+				// some bytes were written and returns the short count, so a stream that fails
+				// half-way (e.g. a truncated chunked response) would look complete
+				long received = 0;
+				boolean opened = false;
+				try (InputStream in = conn.getInputStream();
+						OutputStream out = Files.newOutputStream(file)) {
+					opened = true;
+					byte[] buf = new byte[64 * 1024];
+					int n;
+					while ((n = in.read(buf)) != -1) {
+						out.write(buf, 0, n);
+						received += n;
+					}
+				} catch (IOException e) {
+					// not every caller downloads into a temp dir that gets cleaned up, but only
+					// remove what this attempt wrote: if it failed before opening the target,
+					// an existing file is still intact
+					if (opened) {
+						deleteQuietly(file, e);
+					}
+					// JDK 24+ (JDK-8335135) throws "Premature EOF" for a body shorter than its
+					// Content-Length instead of ending the stream, report it the same way
+					if (opened && expected >= 0 && received < expected) {
+						throw incompleteDownload(conn, received, expected, e);
+					}
+					throw e;
+				}
+				if (expected >= 0 && received != expected) {
+					Files.deleteIfExists(file);
+					throw incompleteDownload(conn, received, expected, null);
 				}
 				// create an .etag file if the information is present in the response headers
 				String etag = conn.getHeaderField("ETag");
@@ -390,32 +499,58 @@ public class NetUtil {
 			};
 		}
 
-		static ResultHandler downloadToTempDir(Path saveDir, Path metaSaveDir,
+		static IOException incompleteDownload(URLConnection conn, long received, long expected, IOException cause) {
+			return new IOException(String.format("Incomplete download of %s: received %d of %d bytes",
+					conn.getURL().toExternalForm(), received, expected), cause);
+		}
+
+		static void deleteQuietly(Path file, IOException cause) {
+			try {
+				Files.deleteIfExists(file);
+			} catch (IOException e) {
+				cause.addSuppressed(e);
+			}
+		}
+
+		/**
+		 * @param cachedVersion the {@code folderVersion} of {@code saveDir} before this
+		 *                      download looked at the cache, or null if it didn't exist
+		 */
+		static ResultHandler downloadToTempDir(Path saveDir, Path metaSaveDir, Object cachedVersion,
 				BiFunction<Path, Path, ResultHandler> downloader) {
 			return (conn) -> {
-				// create a temp directory for the downloaded content
-				Path saveTmpDir = saveDir.getParent().resolve(saveDir.getFileName() + ".tmp");
-				Path saveOldDir = saveDir.getParent().resolve(saveDir.getFileName() + ".old");
-				Path metaTmpDir = metaSaveDir.getParent().resolve(metaSaveDir.getFileName() + ".tmp");
-				Path metaOldDir = metaSaveDir.getParent().resolve(metaSaveDir.getFileName() + ".old");
+				// Create temp directories for the downloaded content. Other jbang processes
+				// can be downloading the same URL into the same cache at the same time, so
+				// each download gets its own directories instead of fixed ".tmp" and ".old"
+				// ones that the others would delete or write into.
+				Files.createDirectories(saveDir.getParent());
+				Files.createDirectories(metaSaveDir.getParent());
+				Path saveTmpDir = Files.createTempDirectory(saveDir.getParent(), saveDir.getFileName() + ".tmp");
+				Path saveOldDir = saveTmpDir.resolveSibling(saveTmpDir.getFileName() + ".old");
+				Path metaTmpDir = Files.createTempDirectory(metaSaveDir.getParent(),
+						metaSaveDir.getFileName() + ".tmp");
+				Path metaOldDir = metaTmpDir.resolveSibling(metaTmpDir.getFileName() + ".old");
 				try {
-					deletePath(saveTmpDir, true);
-					deletePath(saveOldDir, true);
-					deletePath(metaTmpDir, true);
-					deletePath(metaOldDir, true);
-
 					Path saveFilePath = downloader.apply(saveTmpDir, metaTmpDir).handle(conn);
 
-					// temporarily save the old content
-					if (Files.isDirectory(saveDir)) {
-						Files.move(saveDir, saveOldDir);
+					// rename the folders to their final names, keeping the old content
+					// until that is done. The metadata (ETag) must belong to the content
+					// that is cached, so it is only put in place with this download's
+					// content.
+					if (replaceDir(saveDir, saveTmpDir, saveOldDir, cachedVersion)) {
+						if (!replaceDir(metaSaveDir, metaTmpDir, metaOldDir, folderVersion(metaSaveDir))) {
+							// the old metadata was kept (e.g. in use on Windows), but its ETag
+							// belongs to the old content, so make sure it isn't sent for this one
+							Path etag = etagFile(saveFilePath, metaSaveDir);
+							try {
+								Files.deleteIfExists(etag);
+							} catch (IOException e) {
+								verboseMsg("Could not delete " + etag + ": " + e);
+							}
+						}
+					} else {
+						deletePath(metaTmpDir, true);
 					}
-					if (Files.isDirectory(metaSaveDir)) {
-						Files.move(metaSaveDir, metaOldDir);
-					}
-					// rename the folder to its final name
-					Files.move(saveTmpDir, saveDir);
-					Files.move(metaTmpDir, metaSaveDir);
 					// remove any old content
 					deletePath(saveOldDir, true);
 					deletePath(metaOldDir, true);
@@ -425,15 +560,20 @@ public class NetUtil {
 					// remove the temp folder if anything went wrong
 					deletePath(saveTmpDir, true);
 					deletePath(metaTmpDir, true);
-					// and move the old content back if it exists
-					if (!Files.isDirectory(saveDir) && Files.isDirectory(saveOldDir)) {
+					// and move the old content back if nothing replaced it, otherwise
+					// remove it
+					if (Files.isDirectory(saveDir)) {
+						deletePath(saveOldDir, true);
+					} else if (Files.isDirectory(saveOldDir)) {
 						try {
 							Files.move(saveOldDir, saveDir);
 						} catch (IOException ex) {
 							// Ignore
 						}
 					}
-					if (!Files.isDirectory(metaSaveDir) && Files.isDirectory(metaOldDir)) {
+					if (Files.isDirectory(metaSaveDir)) {
+						deletePath(metaOldDir, true);
+					} else if (Files.isDirectory(metaOldDir)) {
 						try {
 							Files.move(metaOldDir, metaSaveDir);
 						} catch (IOException ex) {
@@ -559,7 +699,7 @@ public class NetUtil {
 		}
 		if (cachedNetrc == null) {
 			if (netrcFile != null) {
-				cachedNetrc = NetrcParser.parse(netrcFile);
+				cachedNetrc = NetrcParser.parseWithCompanion(netrcFile);
 			} else {
 				cachedNetrc = NetrcParser.parseDefault();
 			}
@@ -1010,6 +1150,9 @@ public class NetUtil {
 		if (Files.isDirectory(dir)) {
 			try (Stream<Path> files = Files.list(dir)) {
 				return files.findFirst().orElse(null);
+			} catch (NoSuchFileException e) {
+				// another download is replacing it right now
+				return null;
 			}
 		} else {
 			return null;

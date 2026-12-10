@@ -16,18 +16,23 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.jar.JarOutputStream;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import dev.jbang.BaseTest;
+import dev.jbang.ExitException;
 import dev.jbang.Settings;
 import dev.jbang.devkitman.Jdk;
 import dev.jbang.util.PropertiesValueResolver;
@@ -38,6 +43,23 @@ class DependencyResolverTest extends BaseTest {
 	@Test
 	void testFormatVersion() {
 		assertEquals("[1.0,)", DependencyUtil.formatVersion("1.0+"));
+	}
+
+	@Test
+	void testToGradleGav() {
+		assertEquals("g:a:latest.release", DependencyUtil.toGradleGav("g:a:RELEASE"));
+		assertEquals("g:a:latest.integration", DependencyUtil.toGradleGav("g:a:LATEST"));
+		assertEquals("g:a:latest.release:linux@zip", DependencyUtil.toGradleGav("g:a:RELEASE:linux@zip"));
+		assertEquals("g:a:latest.integration:linux@zip", DependencyUtil.toGradleGav("g:a:LATEST:linux@zip"));
+		assertEquals("g:a:latest.release@pom", DependencyUtil.toGradleGav("g:a:RELEASE@pom"));
+		assertEquals("g:a:latest.integration@pom", DependencyUtil.toGradleGav("g:a:LATEST@pom"));
+		// anything else is left alone, including versions that only contain RELEASE
+		assertEquals("g:a:1.0", DependencyUtil.toGradleGav("g:a:1.0"));
+		assertEquals("g:a:1.0+", DependencyUtil.toGradleGav("g:a:1.0+"));
+		assertEquals("g:a:5.3.0.RELEASE", DependencyUtil.toGradleGav("g:a:5.3.0.RELEASE"));
+		assertEquals("g:a:1.0.RELEASE@pom", DependencyUtil.toGradleGav("g:a:1.0.RELEASE@pom"));
+		assertEquals("g:a:1.0:RELEASE", DependencyUtil.toGradleGav("g:a:1.0:RELEASE"));
+		assertEquals("g:a", DependencyUtil.toGradleGav("g:a"));
 	}
 
 	@BeforeEach
@@ -126,7 +148,53 @@ class DependencyResolverTest extends BaseTest {
 			.build()
 			.resolve(deps);
 		assertEquals(2, artifacts.size());
-		assertThat(altrepo.listFiles(), arrayWithSize(4));
+		assertThat(altrepo.listFiles(), arrayWithSize(6)); // +1 is prefix file
+	}
+
+	/**
+	 * apache/maven-resolver#2325: b declares a hard range c:[1.0,2.0) inside the a
+	 * <-> b cycle while c:2.0 is nearer to the root. The classic conflict resolver
+	 * ignores the range and picks c:2.0, the path conflict resolver we use honors
+	 * it.
+	 */
+	@Test
+	void testHardVersionRangeInsideCycleIsHonored(@TempDir Path tmp) throws IOException {
+		Path repo = tmp.resolve("repo");
+		writePom(repo, "p", "1.0", dep("a", "1.0"));
+		writePom(repo, "a", "1.0", dep("b", "1.0"));
+		writePom(repo, "b", "1.0", dep("a", "1.0") + dep("c", "[1.0,2.0)"));
+		writePom(repo, "c", "1.0", "");
+		writePom(repo, "c", "2.0", "");
+		Files.write(repo.resolve("example/c/maven-metadata.xml"), Collections.singletonList(
+				"<metadata><groupId>example</groupId><artifactId>c</artifactId><versioning><versions>"
+						+ "<version>1.0</version><version>2.0</version></versions></versioning></metadata>"));
+
+		List<ArtifactInfo> artifacts = ArtifactResolver.Builder
+			.create()
+			.localFolder(tmp.resolve("local"))
+			.repositories(Collections.singletonList(new MavenRepo("testrepo", repo.toUri().toString())))
+			.build()
+			.resolve(Arrays.asList("example:p:1.0", "example:c:2.0"));
+
+		assertThat(artifacts.stream().map(a -> a.getCoordinate().toCanonicalForm()).collect(Collectors.toList()),
+				hasItem("example:c:jar:1.0"));
+	}
+
+	private static String dep(String artifactId, String version) {
+		return "<dependency><groupId>example</groupId><artifactId>" + artifactId + "</artifactId><version>" + version
+				+ "</version></dependency>";
+	}
+
+	private static void writePom(Path repo, String artifactId, String version, String deps) throws IOException {
+		Path dir = Files.createDirectories(repo.resolve("example").resolve(artifactId).resolve(version));
+		Files.write(dir.resolve(artifactId + "-" + version + ".pom"), Collections.singletonList(
+				"<project xmlns=\"http://maven.apache.org/POM/4.0.0\"><modelVersion>4.0.0</modelVersion>"
+						+ "<groupId>example</groupId><artifactId>" + artifactId + "</artifactId><version>" + version
+						+ "</version><dependencies>" + deps + "</dependencies></project>"));
+		try (JarOutputStream jar = new JarOutputStream(
+				Files.newOutputStream(dir.resolve(artifactId + "-" + version + ".jar")))) {
+			// empty jar
+		}
 	}
 
 	@Test
@@ -297,6 +365,73 @@ class DependencyResolverTest extends BaseTest {
 				equalTo("org.infinispan:infinispan-commons:tests:jar:13.0.5.Final"));
 		assertThat(ai.getFile().toString(),
 				endsWith("infinispan-commons-13.0.5.Final-tests.jar"));
+	}
+
+	@Test
+	void testUrlWithEquals() {
+		MavenRepo repo = toMavenRepo("https://example.com?token=x");
+
+		assertEquals("https://example.com?token=x", repo.getUrl());
+	}
+
+	@Test
+	void testRegularUrl() {
+		MavenRepo repo = toMavenRepo("https://example.com");
+		assertEquals("https://example.com", repo.getUrl());
+	}
+
+	@Test
+	void testNamedRepo() {
+		MavenRepo repo = toMavenRepo("acme=https://example.com");
+
+		assertEquals("acme", repo.getId());
+		assertEquals("https://example.com", repo.getUrl());
+	}
+
+	@Test
+	void testNamedRepoWithEquals() {
+		MavenRepo repo = toMavenRepo("acme=https://example.com?token=x&key=y");
+
+		assertEquals("acme", repo.getId());
+		assertEquals("https://example.com?token=x&key=y", repo.getUrl());
+	}
+
+	@Test
+	void testHttpUrlWithEquals() {
+		MavenRepo repo = toMavenRepo("http://example.com?token=x");
+
+		assertEquals("http://example.com?token=x", repo.getUrl());
+	}
+
+	@Test
+	void testFileUrlWithEquals() {
+		MavenRepo repo = toMavenRepo("file:///tmp/repo?token=x");
+
+		assertEquals("file:///tmp/repo?token=x", repo.getUrl());
+	}
+
+	@Test
+	void testRepoAlias() {
+		MavenRepo repo = toMavenRepo("central");
+
+		assertEquals("central", repo.getId());
+		assertEquals("https://repo.maven.apache.org/maven2/", repo.getUrl());
+	}
+
+	@Test
+	void testNamedRepoAlias() {
+		MavenRepo repo = toMavenRepo("acme=central");
+
+		assertEquals("acme", repo.getId());
+		assertEquals("https://repo.maven.apache.org/maven2/", repo.getUrl());
+	}
+
+	@Test
+	void testInvalidRepoReference() {
+		assertThrows(ExitException.class, () -> toMavenRepo(""));
+		assertThrows(ExitException.class, () -> toMavenRepo("="));
+		assertThrows(ExitException.class, () -> toMavenRepo("acme="));
+		assertThrows(ExitException.class, () -> toMavenRepo("=https://example.com"));
 	}
 
 }
