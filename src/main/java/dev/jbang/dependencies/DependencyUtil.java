@@ -209,7 +209,46 @@ public class DependencyUtil {
 			.orElse(s);
 	}
 
+	/**
+	 * Turns a repository reference string into a MavenRepo. Relative file paths are
+	 * resolved against the current working directory.
+	 */
 	public static MavenRepo toMavenRepo(String repoReference) {
+		return toMavenRepo(repoReference, Paths.get(".").toAbsolutePath().normalize());
+	}
+
+	/**
+	 * Turns a repository alias or relative path into its URL, anything else is
+	 * returned as is. Relative paths are resolved against the current working
+	 * directory.
+	 */
+	public static String toRepoUrl(String reporef) {
+		return toRepoUrl(reporef, Paths.get(".").toAbsolutePath().normalize());
+	}
+
+	/**
+	 * Turns a repository alias or relative path into its URL, anything else is
+	 * returned as is. Relative paths are resolved against <code>baseDir</code>.
+	 */
+	public static String toRepoUrl(String reporef, Path baseDir) {
+		String repo = aliasToRepos.get(reporef.toLowerCase());
+		if (repo != null) {
+			return repo;
+		} else if (isRelativePathRepoReference(reporef)) {
+			Path resolved = baseDir.resolve(reporef).normalize();
+			String resolvedUrl = resolved.toUri().toString();
+			verboseMsg("Maven local path resolved: " + reporef + " -> " + resolvedUrl);
+			return resolvedUrl;
+		} else {
+			return reporef;
+		}
+	}
+
+	/**
+	 * Turns a repository reference string into a MavenRepo. Relative file paths are
+	 * resolved against <code>baseDir</code>.
+	 */
+	public static MavenRepo toMavenRepo(String repoReference, Path baseDir) {
 		String[] split = { repoReference };
 		int equalsIndex = repoReference.indexOf("=");
 		int protocolIndex = repoReference.indexOf("://");
@@ -233,37 +272,24 @@ public class DependencyUtil {
 					"Invalid Maven repository reference: " + repoReference);
 		}
 
-		return new MavenRepo(repoid, toRepoUrl(reporef));
+		return new MavenRepo(repoid, toRepoUrl(reporef, baseDir));
 	}
 
-	/**
-	 * Turns a repository alias or relative path into its URL, anything else is
-	 * returned as is.
-	 */
-	public static String toRepoUrl(String reporef) {
-		String repo = aliasToRepos.get(reporef.toLowerCase());
-		if (repo != null) {
-			return repo;
-		} else if (isRelativePathRepoReference(reporef)) {
-			Path base = Paths.get(".").toAbsolutePath().normalize();
-			Path resolved = base.resolve(reporef).normalize();
-			String resolvedUrl = resolved.toUri().toString();
-			verboseMsg("Maven local path resolved: " + reporef + " -> " + resolvedUrl);
-			// TODO: should we throw an error if the resolved path is not a child of the
-			// base path?
-			return resolvedUrl;
-		} else {
-			return reporef;
-		}
-	}
-
-	private static boolean isRelativePathRepoReference(String reporef) {
+	static boolean isRelativePathRepoReference(String reporef) {
 		if (reporef.startsWith("./") || reporef.startsWith("../")) {
 			return true;
 		}
 		// On Windows, relative paths can use \ but on linux that will fail.
 		// to be nice to windows we accept it but if users want to be portable best to
 		// use /
-		return isWindows() && (reporef.startsWith(".\\") || reporef.startsWith("..\\"));
+		if (isWindows() && (reporef.startsWith(".\\") || reporef.startsWith("..\\")))
+			return true;
+		// bare relative path: contains / (or \ on Windows) but no protocol (://)
+		// and is not absolute (doesn't start with / or contain :)
+		if (reporef.contains("://") || reporef.startsWith("/"))
+			return false;
+		if (reporef.contains(":"))
+			return false;
+		return reporef.contains("/") || (isWindows() && reporef.contains("\\"));
 	}
 }
