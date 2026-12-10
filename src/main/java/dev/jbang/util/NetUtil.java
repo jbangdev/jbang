@@ -398,20 +398,24 @@ public class NetUtil {
 					HttpURLConnection httpConn = (HttpURLConnection) conn;
 					int responseCode = httpConn.getResponseCode();
 					if (responseCode == HttpURLConnection.HTTP_NOT_FOUND) {
+						verboseMsg("Response headers: " + redactResponseHeaders(httpConn.getHeaderFields()));
 						String fileURL = conn.getURL().toExternalForm();
 						throw new FileNotFoundException(
 								"No file to download at " + fileURL + ". Server replied HTTP code: " + responseCode);
 					} else if (responseCode >= 400) {
+						verboseMsg("Response headers: " + redactResponseHeaders(httpConn.getHeaderFields()));
 						String message = null;
+						String bodySnippet = null;
 						if (httpConn.getErrorStream() != null) {
 							String err;
 							try (BufferedReader reader = new BufferedReader(
-									new InputStreamReader(httpConn.getErrorStream()))) {
+									new InputStreamReader(httpConn.getErrorStream(), StandardCharsets.UTF_8))) {
 								err = reader.lines()
 									.collect(Collectors.joining("\n"))
 									.trim();
 							}
 							verboseMsg("HTTP: " + responseCode + " - " + err);
+							bodySnippet = truncateBody(err);
 							if (err.startsWith("{") && err.endsWith("}")) {
 								// Could be JSON, let's try to parse it
 								try {
@@ -421,21 +425,14 @@ public class NetUtil {
 											}.getType());
 									// GitHub returns useful information in `message`,
 									// if it's there we use it.
-									// TODO add support for other known sites
-									message = Objects.toString(json.get("message"));
+									message = Objects.toString(json.get("message"), null);
 								} catch (JsonSyntaxException ex) {
 									// Not JSON it seems
 								}
 							}
 						}
-						if (message != null) {
-							throw new IOException(
-									String.format("Server returned HTTP response code: %d for URL: %s with message: %s",
-											responseCode, conn.getURL().toString(), message));
-						} else {
-							throw new IOException(String.format("Server returned HTTP response code: %d for URL: %s",
-									responseCode, conn.getURL().toString()));
-						}
+						String detail = message != null ? message : bodySnippet;
+						throw new HttpErrorException(responseCode, detail);
 					}
 				}
 				return okHandler.handle(conn);
@@ -915,12 +912,50 @@ public class NetUtil {
 		return "Basic " + Base64.getEncoder().encodeToString(id.getBytes(StandardCharsets.UTF_8));
 	}
 
+	private static String partialRedact(String value) {
+		if (value == null || value.length() < 5) {
+			return "[REDACTED]";
+		}
+		return value.substring(0, 2) + "****" + value.substring(value.length() - 2);
+	}
+
+	private static List<String> partialRedactValues(List<String> values) {
+		return values.stream().map(NetUtil::partialRedact).collect(Collectors.toList());
+	}
+
 	private static Map<String, List<String>> redactAuthHeaders(Map<String, List<String>> headers) {
 		LinkedHashMap<String, List<String>> redacted = new LinkedHashMap<>(headers);
 		if (redacted.containsKey("Authorization")) {
-			redacted.put("Authorization", Collections.singletonList("[REDACTED]"));
+			redacted.put("Authorization", partialRedactValues(redacted.get("Authorization")));
 		}
 		return redacted;
+	}
+
+	private static Map<String, List<String>> redactResponseHeaders(Map<String, List<String>> headers) {
+		LinkedHashMap<String, List<String>> redacted = new LinkedHashMap<>();
+		for (Map.Entry<String, List<String>> entry : headers.entrySet()) {
+			String key = entry.getKey();
+			if (key != null && (key.equalsIgnoreCase("Authorization")
+					|| key.equalsIgnoreCase("Cookie")
+					|| key.equalsIgnoreCase("Set-Cookie"))) {
+				redacted.put(key, partialRedactValues(entry.getValue()));
+			} else {
+				redacted.put(key, entry.getValue());
+			}
+		}
+		return redacted;
+	}
+
+	private static final int BODY_SNIPPET_MAX = 200;
+
+	private static String truncateBody(String body) {
+		if (body == null || body.isEmpty()) {
+			return null;
+		}
+		if (body.length() > BODY_SNIPPET_MAX) {
+			return body.substring(0, BODY_SNIPPET_MAX) + "...";
+		}
+		return body;
 	}
 
 	private static boolean isAGithubUrl(URLConnection urlConnection) {
@@ -1180,6 +1215,21 @@ public class NetUtil {
 			// Ignore
 		}
 		return downloadAndCacheFile(swizzleURL(filePathOrURL));
+	}
+
+	public static final class HttpErrorException extends IOException {
+		private final int statusCode;
+
+		public HttpErrorException(int statusCode, String body) {
+			super(body != null && !body.isEmpty()
+					? "HTTP " + statusCode + " - " + body
+					: "HTTP " + statusCode);
+			this.statusCode = statusCode;
+		}
+
+		public int getStatusCode() {
+			return statusCode;
+		}
 	}
 
 	public static Path getUrlCacheDir(String fileURL) {
