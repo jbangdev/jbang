@@ -149,7 +149,7 @@ public class CommandBuffer {
 	}
 
 	private static String escapeBashArgument(String arg) {
-		if (!shellSafeChars.matcher(arg).matches()) {
+		if (arg.isEmpty() || !shellSafeChars.matcher(arg).matches()) {
 			// We need to use single quoting to prevent any form of expansion.
 			// But to be able to use single quotes inside the argument we need
 			// to escape them with a backslash. But if we are already using
@@ -163,7 +163,7 @@ public class CommandBuffer {
 	}
 
 	private static String escapeCmdArgument(String arg) {
-		if (!cmdSafeChars.matcher(arg).matches()) {
+		if (arg.isEmpty() || !cmdSafeChars.matcher(arg).matches()) {
 			// Windows quoting is just weird
 			arg = arg.replaceAll("([()!^<>&|% ])", "^$1");
 			arg = arg.replaceAll("([\"])", "\\\\^$1");
@@ -173,7 +173,7 @@ public class CommandBuffer {
 	}
 
 	private static String escapePowershellArgument(String arg) {
-		if (!pwrSafeChars.matcher(arg).matches()) {
+		if (arg.isEmpty() || !pwrSafeChars.matcher(arg).matches()) {
 			arg = arg.replaceAll("(['])", "''");
 			arg = "'" + arg + "'";
 		}
@@ -181,7 +181,7 @@ public class CommandBuffer {
 	}
 
 	private static String escapeArgsFileArgument(String arg) {
-		if (!shellSafeChars.matcher(arg).matches()) {
+		if (arg.isEmpty() || !shellSafeChars.matcher(arg).matches()) {
 			arg = arg.replaceAll("([\"'\\\\])", "\\\\$1");
 			arg = "\"" + arg + "\"";
 		}

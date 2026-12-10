@@ -5,6 +5,9 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -173,6 +176,21 @@ public class TestCommandBuffer extends BaseTest {
 		ProcessBuilder pb = CommandBuffer.of("abc", "def", "ghi").usingArgsFile().asProcessBuilder();
 		assertThat(pb.command().size(), equalTo(2));
 		assertThat(pb.command().get(1), anyOf(startsWith("@"), startsWith("\"@")));
+	}
+
+	@Test
+	void testEmptyArgumentIsKept() {
+		assertThat(CommandBuffer.of("java", "", "x").shell(Util.Shell.bash).asCommandLine(), equalTo("java '' x"));
+		assertThat(CommandBuffer.of("java", "", "x").shell(Util.Shell.cmd).asCommandLine(), equalTo("java ^\"^\" x"));
+		assertThat(CommandBuffer.of("java", "", "x").shell(Util.Shell.powershell).asCommandLine(),
+				equalTo("java '' x"));
+	}
+
+	@Test
+	void testUsingArgsFileKeepsEmptyArgument() throws IOException {
+		ProcessBuilder pb = CommandBuffer.of("java", "", "x").usingArgsFile().asProcessBuilder();
+		Path argsFile = Paths.get(pb.command().get(1).replace("\"", "").substring(1));
+		assertThat(Files.readAllLines(argsFile), contains("\"\"", "x"));
 	}
 
 	@Test
