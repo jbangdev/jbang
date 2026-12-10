@@ -194,6 +194,8 @@ public class Edit extends BaseCommand {
 				throw new ExitException(ExitException.EXIT_INVALID_INPUT, "You can only edit source files");
 			}
 
+			warnIfShebangConflict(prj, scriptMixin.scriptOrFile);
+
 			Path project = createProjectForLinkedEdit(prj, Collections.emptyList(), false);
 			String projectPathString = pathToString(project.toAbsolutePath());
 
@@ -296,6 +298,24 @@ public class Edit extends BaseCommand {
 			new ProcessBuilder(cmd).start();
 		}
 		return true;
+	}
+
+	private void warnIfShebangConflict(Project prj, String scriptOrFile) {
+		try {
+			Path originalPath = Util.getCwd().resolve(scriptOrFile).normalize();
+			Path resolvedFile = prj.getResourceRef().getFile();
+			if (Files.isRegularFile(originalPath) && !Files.isSameFile(originalPath, resolvedFile)) {
+				String content = Util.readString(originalPath);
+				if (content.startsWith("#!")) {
+					warn("This script uses a '#!' shebang line. JBang strips it and creates a copy for the IDE.\n"
+							+ "  Edits in the IDE will NOT reach the original file.\n"
+							+ "  Replace '#!' with: ///usr/bin/env jbang \"$0\" \"$@\" ; exit $?\n"
+							+ "  If '#!' is required (e.g. Git/kubectl plugin), edit the original file directly.");
+				}
+			}
+		} catch (IOException e) {
+			Util.verboseMsg("Could not check script for shebang: " + e.getMessage());
+		}
 	}
 
 	ProjectBuilder createProjectBuilder() {
@@ -454,8 +474,25 @@ public class Edit extends BaseCommand {
 		Path srcDir = tmpProjectDir.resolve("src");
 		Util.mkdirs(srcDir);
 
-		Path link = srcDir.resolve(name);
-		Util.createLink(link, originalFile);
+		// Read the package once; used to decide the root link and to generate
+		// build.gradle.
+		Optional<String> packageName = Util.getSourcePackage(
+				new String(Files.readAllBytes(originalFile), Charset.defaultCharset()));
+
+		// No-package scripts get a root-level link (src/<name>) so the class is
+		// visible when `src` is on the compile path. Package scripts must NOT get
+		// this root link — the loop below already places them under the package dir,
+		// and a duplicate root link causes a duplicate-class compile error.
+		// When a reused sandbox has a stale root link (script previously had no
+		// package), remove it now so there is no duplicate-class error.
+		Path rootLink = srcDir.resolve(name);
+		if (packageName.isPresent()) {
+			if (Files.isSymbolicLink(rootLink) || Files.exists(rootLink)) {
+				Files.delete(rootLink);
+			}
+		} else {
+			Util.createLink(rootLink, originalFile);
+		}
 
 		for (ResourceRef sourceRef : prj.getMainSourceSet().getSources()) {
 			Path linkFile;
@@ -478,8 +515,6 @@ public class Edit extends BaseCommand {
 		}
 
 		// create build gradle
-		Optional<String> packageName = Util.getSourcePackage(
-				new String(Files.readAllBytes(link), Charset.defaultCharset()));
 		String baseName = Util.getBaseName(name);
 		String fullClassName;
 		fullClassName = packageName.map(s -> s + "." + baseName).orElse(baseName);

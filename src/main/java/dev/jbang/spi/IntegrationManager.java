@@ -28,6 +28,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -97,9 +98,9 @@ public class IntegrationManager {
 						: null;
 				IntegrationInput input = new IntegrationInput(className, srcPath, compileDir, pomPath, repos, deps,
 						comments, prj.isNativeImage(), Util.isVerbose());
-				boolean embedded = (requestedJavaVersion == null || JavaUtil.satisfiesRequestedVersion(
-						requestedJavaVersion, JavaUtil.getCurrentMajorJavaVersion()) && !JavaUtil.inNativeImage())
-						&& !"true".equals(System.getProperty("jbang.build.integration.forceExternal"));
+				boolean embedded = runEmbedded(requestedJavaVersion, JavaUtil.getCurrentMajorJavaVersion(),
+						JavaUtil.inNativeImage(),
+						"true".equals(System.getProperty("jbang.build.integration.forceExternal")));
 				IntegrationResult ir = embedded
 						? runIntegrationEmbedded(input, integrationCl)
 						: runIntegrationExternal(input, prj.getProperties(), prj.projectJdk());
@@ -156,6 +157,18 @@ public class IntegrationManager {
 			}
 		}
 		return classNames;
+	}
+
+	/**
+	 * Integrations only run in-process when the current JVM satisfies the requested
+	 * Java version and we're not a native image (which can't load the integration
+	 * classes).
+	 */
+	static boolean runEmbedded(@Nullable String requestedJavaVersion, int currentJavaVersion,
+			boolean inNativeImage, boolean forceExternal) {
+		boolean javaOk = requestedJavaVersion == null
+				|| JavaUtil.satisfiesRequestedVersion(requestedJavaVersion, currentJavaVersion);
+		return javaOk && !inNativeImage && !forceExternal;
 	}
 
 	protected IntegrationResult runIntegrationEmbedded(IntegrationInput input, URLClassLoader integrationCl)

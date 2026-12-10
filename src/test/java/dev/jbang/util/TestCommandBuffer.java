@@ -46,6 +46,24 @@ public class TestCommandBuffer extends BaseTest {
 				equalTo("abc,def"));
 	}
 
+	// PowerShell 5.1 splits -Dfoo.bar=baz at the dot and passes the rest on as a
+	// class name, so dotted system property names must be quoted. See #1849.
+	@Test
+	void testPowershellQuotesDottedDashD() {
+		assertThat(CommandBuffer.escapeShellArgument("-Dgroovy.grape.enable=false", Util.Shell.powershell),
+				equalTo("'-Dgroovy.grape.enable=false'"));
+		assertThat(CommandBuffer.escapeShellArgument("-Dfoo.bar=baz", Util.Shell.powershell),
+				equalTo("'-Dfoo.bar=baz'"));
+	}
+
+	@Test
+	void testPowershellQuotesDashDWithSpecialValues() {
+		assertThat(CommandBuffer.escapeShellArgument("-Dfoo=a b", Util.Shell.powershell),
+				equalTo("'-Dfoo=a b'"));
+		assertThat(CommandBuffer.escapeShellArgument("-Dfoo=a'b", Util.Shell.powershell),
+				equalTo("'-Dfoo=a''b'"));
+	}
+
 	@Test
 	void testPowershellEscapesUnsafeChars() {
 		assertThat(CommandBuffer.escapeShellArgument("-Djavafx.preview=true", Util.Shell.powershell),

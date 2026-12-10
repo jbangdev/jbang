@@ -60,8 +60,8 @@ public class TestDeps extends BaseTest {
 
 	@Test
 	void testDepsAddToJbangFile(@TempDir Path outputDir) throws IOException {
-		// Create a test .jbang file
-		Path testFile = outputDir.resolve("test.jbang");
+		// Create a build.jbang file
+		Path testFile = outputDir.resolve("build.jbang");
 		String content = "SOURCES test.java\n";
 		Files.write(testFile, content.getBytes());
 
@@ -71,14 +71,14 @@ public class TestDeps extends BaseTest {
 
 		// Verify the dependency was added
 		String fileContent = Util.readString(testFile);
-		assertThat(fileContent).contains("DEPS org.slf4j:slf4j-api:1.7.36");
-		assertThat(fileContent).contains("SOURCES test.java");
+		// build.jbang uses bare directives, not //DEPS
+		assertThat(fileContent.split("\n")).containsExactly("SOURCES test.java", "DEPS org.slf4j:slf4j-api:1.7.36");
 	}
 
 	@Test
 	void testDepsAddMultipleToJbangFile(@TempDir Path outputDir) throws IOException {
-		// Create a test .jbang file
-		Path testFile = outputDir.resolve("test.jbang");
+		// Create a build.jbang file
+		Path testFile = outputDir.resolve("build.jbang");
 		String content = "SOURCES test.java\n";
 		Files.write(testFile, content.getBytes());
 
@@ -91,8 +91,22 @@ public class TestDeps extends BaseTest {
 
 		// Verify the dependencies were added
 		String fileContent = Util.readString(testFile);
-		assertThat(fileContent).contains("DEPS org.slf4j:slf4j-api:1.7.36");
-		assertThat(fileContent).contains("DEPS org.slf4j:slf4j-simple:1.7.36");
+		assertThat(fileContent.split("\n")).containsExactly("SOURCES test.java",
+				"DEPS org.slf4j:slf4j-api:1.7.36", "DEPS org.slf4j:slf4j-simple:1.7.36");
+	}
+
+	@Test
+	void testDepsAddToNonBuildJbangFile(@TempDir Path outputDir) throws IOException {
+		// any other *.jbang file is a Java script, so it gets //DEPS
+		Path testFile = outputDir.resolve("test.jbang");
+		String content = "class Test {\n    public static void main(String[] args) {\n    }\n}";
+		Files.write(testFile, content.getBytes());
+
+		int result = JBang.execute("deps", "add", "org.slf4j:slf4j-api:1.7.36", testFile.toString());
+		assertThat(result).isEqualTo(0);
+
+		String fileContent = Util.readString(testFile);
+		assertThat(fileContent).startsWith("//DEPS org.slf4j:slf4j-api:1.7.36\nclass Test {");
 	}
 
 	@Test
@@ -114,8 +128,8 @@ public class TestDeps extends BaseTest {
 
 	@Test
 	void testDepsAddDuplicateToJbangFile(@TempDir Path outputDir) throws IOException {
-		// Create a test .jbang file with existing dependency
-		Path testFile = outputDir.resolve("test.jbang");
+		// Create a build.jbang file with existing dependency
+		Path testFile = outputDir.resolve("build.jbang");
 		String content = "SOURCES test.java\nDEPS org.slf4j:slf4j-api:1.7.36\n";
 		Files.write(testFile, content.getBytes());
 

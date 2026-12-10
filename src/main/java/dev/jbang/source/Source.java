@@ -8,6 +8,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import dev.jbang.resources.ResourceRef;
 import dev.jbang.resources.ResourceResolver;
@@ -98,6 +99,36 @@ public abstract class Source {
 	protected abstract List<String> getRuntimeOptions();
 
 	public abstract Builder<CmdGeneratorBuilder> getBuilder(BuildContext ctx);
+
+	/**
+	 * Lets a source choose another JDK when no Java version was requested and its
+	 * compiler cannot run on the one that would be used.
+	 *
+	 * @param javaVersion major version of the JDK that would be used
+	 * @return the Java version to request instead, or <code>null</code> to keep it
+	 */
+	public @Nullable String preferredJavaVersion(int javaVersion) {
+		return null;
+	}
+
+	/**
+	 * Tells the user that another JDK is used than the one they would get by
+	 * default, and why. For use by {@link #preferredJavaVersion(int)}
+	 * implementations.
+	 *
+	 * @param compiler    name and version of the compiler, e.g. "Kotlin 2.1.0"
+	 * @param javaVersion major version of the JDK the compiler cannot run on
+	 * @param preferred   the Java version that is requested instead, e.g. "21" or
+	 *                    "17+"
+	 * @return <code>preferred</code>, so it can be returned directly
+	 */
+	protected String useJavaInstead(String compiler, int javaVersion, String preferred) {
+		String java = preferred.endsWith("+") ? preferred.substring(0, preferred.length() - 1) + " or newer"
+				: preferred;
+		Util.infoMsg(compiler + " does not run on Java " + javaVersion + ", using Java " + java
+				+ " instead. Use --java or //JAVA to choose another version.");
+		return preferred;
+	}
 
 	public ResourceRef getResourceRef() {
 		return resourceRef;

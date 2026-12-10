@@ -37,6 +37,8 @@
 #   Central itself, which rate limits CI (HTTP 429). shared-build-setup writes a
 #   ~/.m2/settings.xml mirroring "central" to JBANG_CI_MAVEN_CENTRAL_MIRROR, which jbang
 #   (and Quarkus' resolver) honor. Unit tests don't see it, they use their own user.home.
+#   For the Gradle build the mirror is in front of Central, not in place of it: Gradle asks
+#   Central for what the mirror does not have yet, such as a release from the last hours.
 
 name: step-ci-build
 on:
@@ -624,4 +626,20 @@ jobs:
           *Note: Visit the artifact.ci link first, then the direct link will work*
           EOF
 
-
+  # Single check to mark as required in branch protection / merge queue,
+  # so the required check doesn't depend on matrix job names.
+  # Fails if any job it depends on failed or was cancelled; skipped jobs
+  # (e.g. skip_tests) and experimental jobs (continue-on-error) don't fail it.
+  ci-ok:
+    if: always()
+    needs: [format-check, build-shared, build-test-native-image, unit-test-jvm, integration-test-jvm, smoke-test, jreleaser-dry-run]
+    runs-on: ubuntu-latest
+    steps:
+      - name: check required jobs
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "One or more required jobs failed or were cancelled:"
+          echo "$NEEDS" | jq -r 'to_entries[] | "  \(.key): \(.value.result)"'
+          exit 1

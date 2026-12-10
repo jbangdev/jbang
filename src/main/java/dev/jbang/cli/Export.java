@@ -829,13 +829,12 @@ public class Export extends BaseCommand {
 
 		@Override
 		void installWrapperFiles(BuildContext ctx, Path projectDir) throws IOException {
-			String dir = projectDir.getFileName().toString();
-			copyWrapperFile("/dist/gradle/gradlew", Paths.get(dir, "gradlew").toString(), true);
-			copyWrapperFile("/dist/gradle/gradlew.bat", Paths.get(dir, "gradlew.bat").toString(), false);
+			copyWrapperFile("/dist/gradle/gradlew", projectDir.resolve("gradlew").toString(), true);
+			copyWrapperFile("/dist/gradle/gradlew.bat", projectDir.resolve("gradlew.bat").toString(), false);
 			copyWrapperFile("/dist/gradle/gradle/wrapper/gradle-wrapper.properties",
-					Paths.get(dir, "gradle", "wrapper", "gradle-wrapper.properties").toString(), false);
+					projectDir.resolve("gradle/wrapper/gradle-wrapper.properties").toString(), false);
 			copyWrapperFile("/dist/gradle/gradle/wrapper/gradle-wrapper-jar",
-					Paths.get(dir, "gradle", "wrapper", "gradle-wrapper.jar").toString(), false);
+					projectDir.resolve("gradle/wrapper/gradle-wrapper.jar").toString(), false);
 		}
 
 		private List<String> gradleify(List<String> collectDependencies) {
@@ -943,11 +942,10 @@ public class Export extends BaseCommand {
 
 		@Override
 		void installWrapperFiles(BuildContext ctx, Path projectDir) throws IOException {
-			String dir = projectDir.getFileName().toString();
-			copyWrapperFile("/dist/maven/mvnw", Paths.get(dir, "mvnw").toString(), true);
-			copyWrapperFile("/dist/maven/mvnw.cmd", Paths.get(dir, "mvnw.cmd").toString(), false);
+			copyWrapperFile("/dist/maven/mvnw", projectDir.resolve("mvnw").toString(), true);
+			copyWrapperFile("/dist/maven/mvnw.cmd", projectDir.resolve("mvnw.cmd").toString(), false);
 			copyWrapperFile("/dist/maven/.mvn/wrapper/maven-wrapper.properties",
-					Paths.get(dir, ".mvn", "wrapper", "maven-wrapper.properties").toString(), false);
+					projectDir.resolve(".mvn/wrapper/maven-wrapper.properties").toString(), false);
 		}
 
 		@Override

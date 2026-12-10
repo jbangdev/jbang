@@ -170,4 +170,34 @@ public class TestCatalog extends BaseTest {
 		String name = CatalogUtil.nameFromRef("my-app-1.2.a.jar");
 		assertThat(name, equalTo("my-app"));
 	}
+
+	@Test
+	void testNameFromAliasWithCatalog() throws IOException {
+		String name = CatalogUtil.nameFromRef("reposilite@dzikoysk/reposilite");
+		assertThat(name, equalTo("reposilite"));
+	}
+
+	@Test
+	void testNameFromVersionedAliasWithCatalog() throws IOException {
+		String name = CatalogUtil.nameFromRef("reposilite:3.6.8@dzikoysk/reposilite");
+		assertThat(name, equalTo("reposilite"));
+	}
+
+	@Test
+	void testNameFromVersionedAliasWithLocalCatalog() throws IOException {
+		String name = CatalogUtil.nameFromRef("hello:1.0@/tmp/some/jbang-catalog.json");
+		assertThat(name, equalTo("hello"));
+	}
+
+	@Test
+	void testNameFromVersionedAlias() throws IOException {
+		String name = CatalogUtil.nameFromRef("hello:1.0");
+		assertThat(name, equalTo("hello"));
+	}
+
+	@Test
+	void testNameFromUrlWithUserInfo() throws IOException {
+		String name = CatalogUtil.nameFromRef("https://user@example.com/path/my-app.jar");
+		assertThat(name, equalTo("my-app"));
+	}
 }
