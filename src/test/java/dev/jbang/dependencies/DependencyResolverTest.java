@@ -46,6 +46,44 @@ class DependencyResolverTest extends BaseTest {
 	}
 
 	@Test
+	void testFormatVersionGradlePlusRange() {
+		// Gradle-style "prefix.+" produces a bounded Maven range with -alpha sentinels
+		// so pre-release builds of the next segment are excluded
+		assertEquals("[10.4-alpha,10.5-alpha)", DependencyUtil.formatVersion("10.4.+"));
+		assertEquals("[1-alpha,2-alpha)", DependencyUtil.formatVersion("1.+"));
+		assertEquals("[1.0-alpha,1.1-alpha)", DependencyUtil.formatVersion("1.0.+"));
+		assertEquals("[2.3.1-alpha,2.3.2-alpha)", DependencyUtil.formatVersion("2.3.1.+"));
+		// non-numeric last segment throws
+		assertThrows(ExitException.class, () -> DependencyUtil.formatVersion("1.0-beta.+"));
+		// bare "+" means open range (no upper bound)
+		assertEquals("[,)", DependencyUtil.formatVersion("+"));
+		// unquoted Maven range (split token) throws
+		assertThrows(ExitException.class, () -> DependencyUtil.formatVersion("[1.0"));
+		assertThrows(ExitException.class, () -> DependencyUtil.formatVersion("(1.0"));
+		// no "+" → unchanged
+		assertEquals("1.0.0", DependencyUtil.formatVersion("1.0.0"));
+		assertNull(DependencyUtil.formatVersion(null));
+	}
+
+	@Test
+	void testFormatVersionGradlePlusRangeEndToEnd() {
+		// verify that MavenCoordinate.parse applies formatVersion correctly
+		assertEquals("[10.4-alpha,10.5-alpha)", MavenCoordinate.fromString("g:a:10.4.+").getVersion());
+		assertEquals("[1-alpha,2-alpha)", MavenCoordinate.fromString("g:a:1.+").getVersion());
+	}
+
+	@Test
+	void testToGradleGavWithPrefixRange() {
+		// [X-alpha,Y-alpha) round-trips back to X.+ for Gradle export
+		assertEquals("g:a:10.4.+", DependencyUtil.toGradleGav("g:a:[10.4-alpha,10.5-alpha)"));
+		assertEquals("g:a:1.+", DependencyUtil.toGradleGav("g:a:[1-alpha,2-alpha)"));
+		assertEquals("g:a:1.0.+", DependencyUtil.toGradleGav("g:a:[1.0-alpha,1.1-alpha)"));
+		// plain Maven ranges are not Gradle .+ ranges and pass through unchanged
+		assertEquals("g:a:[10.4,10.5)", DependencyUtil.toGradleGav("g:a:[10.4,10.5)"));
+		assertEquals("g:a:[1.0,2.0)", DependencyUtil.toGradleGav("g:a:[1.0,2.0)"));
+	}
+
+	@Test
 	void testToGradleGav() {
 		assertEquals("g:a:latest.release", DependencyUtil.toGradleGav("g:a:RELEASE"));
 		assertEquals("g:a:latest.integration", DependencyUtil.toGradleGav("g:a:LATEST"));
