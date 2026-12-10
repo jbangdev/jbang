@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -25,6 +26,7 @@ import java.util.stream.Collectors;
 import org.aesh.command.CommandDefinition;
 import org.aesh.command.option.Mixin;
 import org.aesh.command.option.Option;
+import org.eclipse.aether.graph.DependencyNode;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -48,7 +50,7 @@ import dev.jbang.util.Util;
 
 @CommandDefinition(name = "info", description = "Provides info about the script for tools (and humans who are tools).", groupCommands = {
 		Info.Tools.class, Info.ClassPath.class, Info.Jar.class,
-		Info.Docs.class })
+		Info.Docs.class, Info.Dependencies.class })
 public class Info extends BaseCommand {
 
 	@Override
@@ -68,7 +70,8 @@ public class Info extends BaseCommand {
 				"${COMMAND-FULL-NAME} tools hello.java",
 				"${COMMAND-FULL-NAME} classpath hello.java",
 				"${COMMAND-FULL-NAME} jar hello.java",
-				"${COMMAND-FULL-NAME} docs --open hello.java");
+				"${COMMAND-FULL-NAME} docs --open hello.java",
+				"${COMMAND-FULL-NAME} dependencies hello.java");
 	}
 
 	static abstract class BaseInfoCommand extends BaseCommand {
@@ -457,5 +460,110 @@ public class Info extends BaseCommand {
 			return Paths.get(doc.backingResource).toUri();
 		}
 
+	}
+
+	@CommandDefinition(name = "dependencies", description = "Prints the dependency tree for this script.")
+	public static class Dependencies extends BaseInfoCommand {
+
+		@Option(name = "list", shortName = 'l', hasValue = false, description = "Print a flat list of GAV coordinates instead of a tree")
+		boolean list;
+
+		@Option(name = "json", hasValue = false, description = "Output as JSON")
+		boolean json;
+
+		@Override
+		public Integer doCall() throws IOException {
+			ProjectBuilder pb = createProjectBuilder();
+			Project prj = pb.build(scriptMixin.scriptOrFile);
+			BuildContext ctx = BuildContext.forProject(prj);
+			DependencyNode root = ctx.resolveClassPathTree();
+
+			if (json) {
+				Gson parser = new GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create();
+				List<DependencyNodeJson> nodes = root.getChildren()
+					.stream()
+					.map(DependencyNodeJson::new)
+					.collect(Collectors.toList());
+				parser.toJson(nodes, out);
+				out.flush();
+				out.println();
+			} else if (list) {
+				collectGavs(root).forEach(out::println);
+			} else {
+				printTree(root.getChildren(), "");
+			}
+
+			return ExitException.EXIT_OK;
+		}
+
+		private void printTree(List<DependencyNode> nodes, String indent) {
+			for (int i = 0; i < nodes.size(); i++) {
+				DependencyNode node = nodes.get(i);
+				if (node.getArtifact() == null) {
+					continue;
+				}
+				boolean last = (i == nodes.size() - 1);
+				String connector = last ? "\\--- " : "+--- ";
+				out.println(indent + connector + toGav(node));
+				String childIndent = indent + (last ? "     " : "|    ");
+				printTree(node.getChildren(), childIndent);
+			}
+		}
+
+		private List<String> collectGavs(DependencyNode root) {
+			Set<String> seen = new LinkedHashSet<>();
+			collectGavsRecursive(root.getChildren(), seen);
+			return new ArrayList<>(seen);
+		}
+
+		private void collectGavsRecursive(List<DependencyNode> nodes, Set<String> seen) {
+			for (DependencyNode node : nodes) {
+				if (node.getArtifact() == null) {
+					continue;
+				}
+				String gav = toGav(node);
+				if (seen.add(gav)) {
+					collectGavsRecursive(node.getChildren(), seen);
+				}
+			}
+		}
+
+		private static String toGav(DependencyNode node) {
+			org.eclipse.aether.artifact.Artifact a = node.getArtifact();
+			return a.getGroupId() + ":" + a.getArtifactId() + ":" + a.getVersion();
+		}
+
+		private static class DependencyNodeJson {
+			String gav;
+			List<DependencyNodeJson> children;
+
+			DependencyNodeJson(DependencyNode node) {
+				this.gav = toGav(node);
+				List<DependencyNode> ch = node.getChildren();
+				if (!ch.isEmpty()) {
+					this.children = ch.stream()
+						.filter(n -> n.getArtifact() != null)
+						.map(DependencyNodeJson::new)
+						.collect(Collectors.toList());
+					if (this.children.isEmpty()) {
+						this.children = null;
+					}
+				}
+			}
+		}
+
+		@Override
+		public String prose() {
+			return "Prints the dependency tree for a script. Use --list for a flat GAV list\n"
+					+ "and --json for machine-readable output.";
+		}
+
+		@Override
+		public List<String> examples() {
+			return Arrays.asList(
+					"${COMMAND-FULL-NAME} hello.java",
+					"${COMMAND-FULL-NAME} --list hello.java",
+					"${COMMAND-FULL-NAME} --json hello.java");
+		}
 	}
 }

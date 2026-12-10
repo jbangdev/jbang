@@ -62,6 +62,7 @@
 *** xref:jbang:cli:jbang-info-classpath.adoc[classpath]
 *** xref:jbang:cli:jbang-info-jar.adoc[jar]
 *** xref:jbang:cli:jbang-info-docs.adoc[docs]
+*** xref:jbang:cli:jbang-info-dependencies.adoc[dependencies]
 ** xref:jbang:cli:jbang-version.adoc[version]
 ** xref:jbang:cli:jbang-wrapper.adoc[wrapper]
 *** xref:jbang:cli:jbang-wrapper-install.adoc[install]

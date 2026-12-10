@@ -22,6 +22,7 @@ jbang info tools hello.java
 jbang info classpath hello.java
 jbang info jar hello.java
 jbang info docs --open hello.java
+jbang info dependencies hello.java
 ----
 
 
@@ -63,4 +64,5 @@ Disable .netrc authentication lookup.
 * xref:jbang:cli:jbang-info-classpath.adoc[*classpath*] - Prints class-path used for this application using operating system specific path separation.
 * xref:jbang:cli:jbang-info-jar.adoc[*jar*] - Prints the path to this application's JAR file.
 * xref:jbang:cli:jbang-info-docs.adoc[*docs*] - Open the documentation file in the default browser.
+* xref:jbang:cli:jbang-info-dependencies.adoc[*dependencies*] - Prints the dependency tree for this script.
 

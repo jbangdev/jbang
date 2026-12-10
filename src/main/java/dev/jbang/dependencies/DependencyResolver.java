@@ -1,10 +1,16 @@
 package dev.jbang.dependencies;
 
 import java.io.File;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.eclipse.aether.graph.DependencyNode;
+
+import dev.jbang.Settings;
 import dev.jbang.util.Util;
 
 public class DependencyResolver {
@@ -77,6 +83,22 @@ public class DependencyResolver {
 			List<ArtifactInfo> arts = Stream.concat(mcp.getArtifacts().stream(), cpas)
 				.collect(Collectors.toList());
 			return new ModularClassPath(arts);
+		}
+	}
+
+	public DependencyNode resolveTree() {
+		try (ArtifactResolver resolver = ArtifactResolver.Builder
+			.create()
+			.repositories(new ArrayList<>(repositories))
+			.offline(Util.isOffline())
+			.ignoreTransitiveRepositories(Util.isIgnoreTransitiveRepositories())
+			.forceCacheUpdate(Util.isFresh())
+			.logging(!Util.isQuiet())
+			.withUserSettings(true)
+			.settingsXml(Settings.getMavenSettingsXmlOverride())
+			.localFolder(Settings.getJBangLocalMavenRepoOverride())
+			.build()) {
+			return resolver.resolveTree(new ArrayList<>(dependencies));
 		}
 	}
 }

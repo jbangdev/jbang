@@ -19,6 +19,7 @@ import org.eclipse.aether.artifact.DefaultArtifact;
 import org.eclipse.aether.artifact.DefaultArtifactType;
 import org.eclipse.aether.collection.CollectRequest;
 import org.eclipse.aether.graph.Dependency;
+import org.eclipse.aether.graph.DependencyNode;
 import org.eclipse.aether.metadata.Metadata;
 import org.eclipse.aether.repository.MirrorSelector;
 import org.eclipse.aether.repository.RemoteRepository;
@@ -244,6 +245,29 @@ public class ArtifactResolver implements Closeable {
 	}
 
 	public List<ArtifactInfo> resolve(List<String> depIds) {
+		DependencyResult dependencyResult = resolveDependencyResult(depIds);
+		List<ArtifactResult> artifacts = dependencyResult.getArtifactResults();
+
+		if (downloadSources) {
+			Util.infoMsg("Resolving sources for dependencies...");
+		}
+
+		return artifacts.stream()
+			.map(ar -> {
+				if (downloadSources) {
+					downloadSources(ar.getArtifact());
+				}
+				return ar.getArtifact();
+			})
+			.map(ArtifactResolver::toArtifactInfo)
+			.collect(Collectors.toList());
+	}
+
+	public DependencyNode resolveTree(List<String> depIds) {
+		return resolveDependencyResult(depIds).getRoot();
+	}
+
+	private DependencyResult resolveDependencyResult(List<String> depIds) {
 		context.repositorySystemSession().getData().set("depIds", depIds);
 		// Maven is by default "forgiving" for dependency POM loading: here we want to
 		// ensure that all enlisted deps exists for sure
@@ -278,24 +302,9 @@ public class ArtifactResolver implements Closeable {
 				.setRepositories(context.remoteRepositories());
 
 			DependencyRequest dependencyRequest = new DependencyRequest(collectRequest, null);
-			DependencyResult dependencyResult = context.repositorySystem()
+			return context.repositorySystem()
 				.resolveDependencies(context.repositorySystemSession(),
 						dependencyRequest);
-			List<ArtifactResult> artifacts = dependencyResult.getArtifactResults();
-
-			if (downloadSources) {
-				Util.infoMsg("Resolving sources for dependencies...");
-			}
-
-			return artifacts.stream()
-				.map(ar -> {
-					if (downloadSources) {
-						downloadSources(ar.getArtifact());
-					}
-					return ar.getArtifact();
-				})
-				.map(ArtifactResolver::toArtifactInfo)
-				.collect(Collectors.toList());
 		} catch (DependencyResolutionException ex) {
 			throw new ExitException(1, "Could not resolve dependencies: " + ex.getMessage(), ex);
 		}
