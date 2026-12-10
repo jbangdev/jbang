@@ -21,6 +21,7 @@ import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import dev.jbang.BaseTest;
+import dev.jbang.Configuration;
 import dev.jbang.ExitException;
 import dev.jbang.Settings;
 import dev.jbang.dependencies.MavenRepo;
@@ -499,5 +500,47 @@ public class TestApp extends BaseTest {
 		assertThat(setup.java, is(true));
 		setup = JBang.parseCommand("app", "setup", "--no-java");
 		assertThat(setup.java, is(false));
+	}
+
+	@Test
+	void testIsShellSetupDisabledDefault() {
+		environmentVariables.clear(Settings.ENV_NO_SHELL_SETUP);
+		Configuration.instance(null);
+		assertThat(App.AppSetup.isShellSetupDisabled(), is(false));
+	}
+
+	@Test
+	void testIsShellSetupDisabledViaEnvVar() {
+		environmentVariables.set(Settings.ENV_NO_SHELL_SETUP, "true");
+		assertThat(App.AppSetup.isShellSetupDisabled(), is(true));
+
+		environmentVariables.set(Settings.ENV_NO_SHELL_SETUP, "1");
+		assertThat(App.AppSetup.isShellSetupDisabled(), is(true));
+
+		environmentVariables.set(Settings.ENV_NO_SHELL_SETUP, "false");
+		assertThat(App.AppSetup.isShellSetupDisabled(), is(false));
+
+		environmentVariables.set(Settings.ENV_NO_SHELL_SETUP, "0");
+		assertThat(App.AppSetup.isShellSetupDisabled(), is(false));
+	}
+
+	@Test
+	void testIsShellSetupDisabledViaConfig() {
+		environmentVariables.clear(Settings.ENV_NO_SHELL_SETUP);
+		Configuration.instance(null);
+		Configuration.instance().put(Settings.CONFIG_NO_SHELL_SETUP, "true");
+		assertThat(App.AppSetup.isShellSetupDisabled(), is(true));
+
+		Configuration.instance().put(Settings.CONFIG_NO_SHELL_SETUP, "false");
+		assertThat(App.AppSetup.isShellSetupDisabled(), is(false));
+	}
+
+	@Test
+	void testEnvVarOverridesConfigForShellSetup() {
+		// env var false overrides config true
+		Configuration.instance(null);
+		Configuration.instance().put(Settings.CONFIG_NO_SHELL_SETUP, "true");
+		environmentVariables.set(Settings.ENV_NO_SHELL_SETUP, "false");
+		assertThat(App.AppSetup.isShellSetupDisabled(), is(false));
 	}
 }
