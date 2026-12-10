@@ -293,6 +293,32 @@ Running `jbang tool:2.0.0` fails with an error explaining that version pinning c
 
 Aliases without version pinning work exactly as before. The version syntax is entirely optional and doesn't affect existing usage.
 
+== repositories field in catalog aliases
+
+A catalog alias that uses a Maven GAV `script-ref` can include a `repositories` field.
+This field lists extra Maven repositories to use when resolving the artifact.
+
+Each entry uses the same `id=url` format as `//REPOS`. See xref:dependencies.adoc#repositories[Repositories] for the full format, shorthands, and auto-generated ID behaviour.
+
+[source,json]
+----
+{
+  "aliases": {
+    "my-snapshot-tool": {
+      "script-ref": "com.example:my-tool:1.0-SNAPSHOT",
+      "repositories": [
+        "snapshots=https://central.sonatype.com/repository/maven-snapshots/"
+      ]
+    }
+  }
+}
+----
+
+[TIP]
+====
+Use the `id=url` form when the ID must match a `<server>` entry in `~/.m2/settings.xml` for authentication.
+====
+
 == Local Alias Catalogs
 
 JBang will also look in the current directory for a `jbang-catalog.json` file and if it exists it will look up any aliases

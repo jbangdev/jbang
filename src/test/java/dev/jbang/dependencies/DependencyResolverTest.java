@@ -372,12 +372,32 @@ class DependencyResolverTest extends BaseTest {
 		MavenRepo repo = toMavenRepo("https://example.com?token=x");
 
 		assertEquals("https://example.com?token=x", repo.getUrl());
+		assertFalse(repo.getId().contains(":"), "Repo ID must not contain ':' but was: " + repo.getId());
 	}
 
 	@Test
 	void testRegularUrl() {
 		MavenRepo repo = toMavenRepo("https://example.com");
 		assertEquals("https://example.com", repo.getUrl());
+		assertFalse(repo.getId().contains(":"), "Repo ID must not contain ':' but was: " + repo.getId());
+	}
+
+	@Test
+	void testBareUrlHasSafeId() {
+		MavenRepo repo = toMavenRepo("https://central.sonatype.com/repository/maven-snapshots/");
+		assertEquals("https://central.sonatype.com/repository/maven-snapshots/", repo.getUrl());
+		assertFalse(repo.getId().contains(":"), "Repo ID must not contain ':' but was: " + repo.getId());
+		assertFalse(repo.getId().isEmpty(), "Repo ID must not be empty");
+	}
+
+	@Test
+	void testToSafeRepoId() {
+		assertEquals("example.com", DependencyUtil.toSafeRepoId("https://example.com"));
+		assertEquals("example.com-token-x-key-y",
+				DependencyUtil.toSafeRepoId("https://example.com?token=x&key=y"));
+		assertEquals("central", DependencyUtil.toSafeRepoId("central"));
+		assertEquals("jitpack", DependencyUtil.toSafeRepoId("jitpack"));
+		assertFalse(DependencyUtil.toSafeRepoId("https://").isEmpty());
 	}
 
 	@Test
@@ -401,6 +421,7 @@ class DependencyResolverTest extends BaseTest {
 		MavenRepo repo = toMavenRepo("http://example.com?token=x");
 
 		assertEquals("http://example.com?token=x", repo.getUrl());
+		assertFalse(repo.getId().contains(":"), "Repo ID must not contain ':' but was: " + repo.getId());
 	}
 
 	@Test
@@ -408,6 +429,7 @@ class DependencyResolverTest extends BaseTest {
 		MavenRepo repo = toMavenRepo("file:///tmp/repo?token=x");
 
 		assertEquals("file:///tmp/repo?token=x", repo.getUrl());
+		assertFalse(repo.getId().contains(":"), "Repo ID must not contain ':' but was: " + repo.getId());
 	}
 
 	@Test
