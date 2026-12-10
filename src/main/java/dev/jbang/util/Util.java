@@ -348,10 +348,12 @@ public class Util {
 	 */
 	public static List<String> explode(String source, Path baseDir, String filePattern) {
 		if (source != null && isURL(source)) {
-			// if url then just return it back for others to resolve.
-			// TODO: technically this is really where it should get resolved!
 			if (isPattern(filePattern)) {
-				warnMsg("Pattern " + filePattern + " used while using URL to run; this could result in errors.");
+				if (GitHubSourceExpander.isGitHubSourceUrl(source)) {
+					return GitHubSourceExpander.expand(source, filePattern);
+				}
+				warnMsg("Pattern " + filePattern
+						+ " used while using URL to run; wildcard patterns are only supported for GitHub URLs.");
 				return Collections.emptyList();
 			} else {
 				return Collections.singletonList(filePattern);
