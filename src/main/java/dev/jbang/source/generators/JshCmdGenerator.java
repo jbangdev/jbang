@@ -152,7 +152,8 @@ public class JshCmdGenerator extends BaseCmdGenerator<JshCmdGenerator> {
 				(properties.isEmpty() ? "" : "\n") +
 				properties.entrySet()
 					.stream()
-					.map(x -> "System.setProperty(\"" + x.getKey() + "\",\"" + x.getValue() + "\");")
+					.map(x -> "System.setProperty(\"" + StringEscapeUtils.escapeJava(x.getKey()) + "\",\""
+							+ StringEscapeUtils.escapeJava(x.getValue()) + "\");")
 					.collect(Collectors.joining("\n"));
 		return buf;
 	}

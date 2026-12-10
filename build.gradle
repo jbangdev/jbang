@@ -34,7 +34,7 @@ def aeshVersion = '3.19.3'
 // aesh-readline (readline-api and the terminal modules) has its own releases
 def aeshReadlineVersion = '3.19.3'
 def devkitmanVersion = '0.4.13'
-def junitBomVersion = '5.14.4'
+def junitBomVersion = '5.14.5'
 def testcontainersVersion = '2.0.5'
 def tambouiVersion = '0.4.0'
 def wiremockVersion = '3.13.2'

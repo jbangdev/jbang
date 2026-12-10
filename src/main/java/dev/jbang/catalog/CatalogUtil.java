@@ -299,7 +299,17 @@ public class CatalogUtil {
 	public static String nameFromRef(String ref) {
 		String startName = null;
 		String name;
-		if (isValidCatalogReference(ref)) {
+		String aliasRef = stripAliasVersion(ref);
+		if (aliasRef != null) {
+			// An alias with an inline version (alias:version or
+			// alias:version@catalog), the version is not part of the name
+			startName = ref;
+			name = aliasRef;
+			int p = name.indexOf("@");
+			if (p > 0) {
+				name = name.substring(0, p);
+			}
+		} else if (isValidCatalogReference(ref)) {
 			// If the script ref is an alias we take that name up to
 			// the @-symbol (if any) to be the command name.
 			startName = ref;
@@ -317,10 +327,13 @@ public class CatalogUtil {
 			try {
 				URI u = new URI(ref);
 				startName = u.getPath();
+				if (startName == null) { // opaque URI, e.g. "foo:bar"
+					startName = u.getSchemeSpecificPart();
+				}
 				if (startName.endsWith("/")) { // if using default app use the last segment.
 					startName = startName.substring(0, startName.length() - 1);
 				}
-				startName = u.getPath().substring(Math.max(0, startName.lastIndexOf("/")));
+				startName = startName.substring(Math.max(0, startName.lastIndexOf("/")));
 			} catch (URISyntaxException e) {
 				startName = Paths.get(ref).getFileName().toString();
 			}
@@ -347,6 +360,31 @@ public class CatalogUtil {
 					"A valid command name could not be determined from: '" + startName + "'");
 		}
 		return name;
+	}
+
+	/**
+	 * Returns the given reference with its inline version removed if it is an alias
+	 * reference with an inline version (alias:version or alias:version@catalog),
+	 * otherwise returns null.
+	 */
+	private static String stripAliasVersion(String ref) {
+		if (DependencyUtil.looksLikeAGav(ref)) {
+			return null;
+		}
+		AliasRef aliasRef;
+		try {
+			aliasRef = AliasRef.parse(ref);
+		} catch (IllegalArgumentException e) {
+			return null;
+		}
+		String version = aliasRef.requestedVersion;
+		if (version == null || version.contains("/") || version.contains("\\")) {
+			return null;
+		}
+		if (isValidName(aliasRef.alias) || isValidCatalogReference(aliasRef.alias)) {
+			return aliasRef.alias;
+		}
+		return null;
 	}
 
 	public static boolean isValidName(String name) {
