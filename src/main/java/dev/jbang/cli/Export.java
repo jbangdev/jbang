@@ -94,6 +94,44 @@ public class Export extends BaseCommand {
 			return outPath;
 		}
 
+		/**
+		 * Collects the dependencies of the project and of its source dependencies,
+		 * which JBang builds as sub-projects, so an exported project compiles the way
+		 * JBang does.
+		 */
+		static List<String> exportDependencies(Project prj) {
+			List<String> dependencies = new ArrayList<>();
+			collectDependencies(prj, dependencies);
+			return dependencies.stream().distinct().collect(Collectors.toList());
+		}
+
+		private static void collectDependencies(Project prj, List<String> dependencies) {
+			dependencies.addAll(prj.getMainSourceSet().getDependencies());
+			for (Project sub : prj.getSubProjects()) {
+				collectDependencies(sub, dependencies);
+			}
+		}
+
+		/**
+		 * Names the source dependencies of the project and its sub-projects, i.e. the
+		 * scripts declared with <code>//DEPS Other.java</code>.
+		 */
+		static List<String> sourceDependencyNames(Project prj) {
+			List<String> names = new ArrayList<>();
+			collectSourceDependencyNames(prj, names);
+			return names;
+		}
+
+		private static void collectSourceDependencyNames(Project prj, List<String> names) {
+			for (Project sub : prj.getSubProjects()) {
+				ResourceRef ref = sub.getResourceRef();
+				if (ref.getOriginalResource() != null) {
+					names.add(ref.getOriginalResource());
+				}
+				collectSourceDependencyNames(sub, names);
+			}
+		}
+
 		@Override
 		public Integer doCall() throws IOException {
 			ProjectBuilder pb = createExportProjectBuilder();
@@ -269,6 +307,11 @@ public class Export extends BaseCommand {
 			}
 
 			Project prj = ctx.getProject();
+			List<String> sourceDeps = sourceDependencyNames(prj);
+			if (!sourceDeps.isEmpty()) {
+				Util.warnMsg("Source dependencies are not exported: " + String.join(", ", sourceDeps)
+						+ ". Their classes are not in the exported artifact.");
+			}
 			if (prj.getGav().isPresent()) {
 				MavenCoordinate coord = MavenCoordinate.fromString(prj.getGav().get()).withVersion();
 				if (group == null) {
@@ -702,6 +745,10 @@ public class Export extends BaseCommand {
 				copySource(sourceRef, srcJavaDir);
 			}
 
+			for (Project sub : prj.getSubProjects()) {
+				copyProjectSources(sub, srcJavaDir);
+			}
+
 			Path srcResourcesDir = projectDir.resolve("src/main/resources");
 			for (RefTarget ref : prj.getMainSourceSet().getResources()) {
 				Path destFile = ref.to(srcResourcesDir);
@@ -711,6 +758,15 @@ public class Export extends BaseCommand {
 
 			renderBuildFile(ctx, projectDir);
 			installWrapperFiles(ctx, projectDir);
+		}
+
+		private void copyProjectSources(Project prj, Path srcJavaDir) throws IOException {
+			for (ResourceRef sourceRef : prj.getMainSourceSet().getSources()) {
+				copySource(sourceRef, srcJavaDir);
+			}
+			for (Project sub : prj.getSubProjects()) {
+				copyProjectSources(sub, srcJavaDir);
+			}
 		}
 
 		private Path copySource(ResourceRef sourceRef, Path srcJavaDir) throws IOException {
@@ -780,7 +836,7 @@ public class Export extends BaseCommand {
 			Path destination = projectDir.resolve("build.gradle");
 
 			List<MavenRepo> repositories = prj.getRepositories();
-			List<String> dependencies = prj.getMainSourceSet().getDependencies();
+			List<String> dependencies = exportDependencies(prj);
 			List<String> depIds = dependencies.stream()
 				.map(JitPackUtil::ensureGAV)
 				.collect(Collectors.toList());
@@ -887,7 +943,7 @@ public class Export extends BaseCommand {
 			Path destination = projectDir.resolve("pom.xml");
 
 			List<MavenRepo> repositories = prj.getRepositories();
-			List<String> dependencies = prj.getMainSourceSet().getDependencies();
+			List<String> dependencies = exportDependencies(prj);
 			List<String> depIds = dependencies.stream()
 				.map(JitPackUtil::ensureGAV)
 				.collect(Collectors.toList());

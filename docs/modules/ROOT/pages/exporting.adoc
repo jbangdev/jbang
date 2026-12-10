@@ -29,6 +29,8 @@ to get it exported to a directory named `target`.
 
 You can control what maven coordinate will be used via properties named `group`, `artifact` and `version`.
 
+A source dependency, declared with `//DEPS Other.java`, is built as a separate artifact, so its classes are not part of the exported jar. The export warns and names each such dependency; use `jbang export portable` or `jbang export fatjar` when the classes have to travel with the jar.
+
 === Publish via jitpack
 
 You can use `export mavenrepo` to publish any github hosted jbang app into a maven project by using a `jitpack.yml` as follows:
@@ -49,7 +51,7 @@ You can read more about how jitpack handle builds at https://jitpack.io/docs/BUI
 
 == Exporting as a project
 
-If you want to transition your developed script to a full-scale Java project, you can use `jbang export gradle|maven <script>` to export it as a Gradle or Maven project. If you have specified multiple sources or resources using `//SOURCES` or `//FILES` in the script, they will also be exported. Tags such as `//JAVA`, `//DEPS`, `//REPOS`, `//GAV`, and `//DESCRIPTION` will also be reflected in the exported `build.gradle` or `pom.xml`.
+If you want to transition your developed script to a full-scale Java project, you can use `jbang export gradle|maven <script>` to export it as a Gradle or Maven project. If you have specified multiple sources or resources using `//SOURCES` or `//FILES` in the script, they will also be exported. A source dependency declared with `//DEPS Other.java` is exported as a source file too, together with its own dependencies, so the exported project compiles the way JBang does. Tags such as `//JAVA`, `//DEPS`, `//REPOS`, `//GAV`, and `//DESCRIPTION` will also be reflected in the exported `build.gradle` or `pom.xml`.
 
 Unless explicitly specified via command options or tags, the GAV of the exported project defaults to `org.example:<script name>:999-SNAPSHOT`.
 

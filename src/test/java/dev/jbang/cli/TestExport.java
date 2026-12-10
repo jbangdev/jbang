@@ -729,4 +729,47 @@ public class TestExport extends BaseTest {
 		}
 	}
 
+	@Test
+	void testExportMavenIncludesSourceDependency() throws Exception {
+		Path app = writeScriptWithSourceDependency();
+		Path out = cwdDir.resolve("maven-source-dep");
+		CaptureResult<Integer> result = checkedRun("export", "maven", "-O", out.toString(), app.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(out.resolve("src/main/java/app.java").toFile(), anExistingFile());
+		assertThat(out.resolve("src/main/java/Two.java").toFile(), anExistingFile());
+		assertThat(Files.readString(out.resolve("pom.xml")), not(containsString("Two.java")));
+	}
+
+	@Test
+	void testExportGradleIncludesSourceDependency() throws Exception {
+		Path app = writeScriptWithSourceDependency();
+		Path out = cwdDir.resolve("gradle-source-dep");
+		CaptureResult<Integer> result = checkedRun("export", "gradle", "-O", out.toString(), app.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(out.resolve("src/main/java/app.java").toFile(), anExistingFile());
+		assertThat(out.resolve("src/main/java/Two.java").toFile(), anExistingFile());
+		assertThat(Files.readString(out.resolve("build.gradle")), not(containsString("Two.java")));
+	}
+
+	@Test
+	void testExportMavenPublishWarnsAboutSourceDependency() throws Exception {
+		Path app = writeScriptWithSourceDependency();
+		Path repo = cwdDir.resolve("source-dep-repo");
+		Files.createDirectories(repo);
+		CaptureResult<Integer> result = checkedRun("export", "mavenrepo", "--group=g.a.v", "-O", repo.toString(),
+				app.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(result.err, containsString("Source dependencies are not exported"));
+		assertThat(result.err, containsString("Two.java"));
+	}
+
+	private Path writeScriptWithSourceDependency() throws Exception {
+		Path two = cwdDir.resolve("Two.java");
+		Util.writeString(two, "public class Two { public static String hi() { return \"two\"; } }\n");
+		Path app = cwdDir.resolve("app.java");
+		Util.writeString(app,
+				"//DEPS Two.java\n\npublic class app { public static void main(String... args) { System.out.println(Two.hi()); } }\n");
+		return app;
+	}
+
 }
