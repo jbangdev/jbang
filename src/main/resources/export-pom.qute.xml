@@ -30,9 +30,17 @@
 		</dependencies>
 	</dependencyManagement>
 	{/if}
-	{#if !dependencies.empty}
+	{#if hasDependencies}
 
 	<dependencies>
+		{#for item in boms}
+		<dependency>
+			<groupId>{item.groupId}</groupId>
+			<artifactId>{item.artifactId}</artifactId>
+			<version>{item.version}</version>
+			<type>pom</type>
+		</dependency>
+		{/for}
 		{#for item in dependencies}
 		<dependency>
 			<groupId>{item.groupId}</groupId>

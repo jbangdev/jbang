@@ -15,6 +15,7 @@ import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.aesh.command.CommandDefinition;
 import org.aesh.command.option.Arguments;
@@ -665,11 +666,13 @@ public class Edit extends BaseCommand {
 	}
 
 	private List<String> gradleify(List<String> collectDependencies) {
-		return collectDependencies.stream().map(DependencyUtil::toGradleGav).map(item -> {
+		return collectDependencies.stream().map(DependencyUtil::toGradleGav).flatMap(item -> {
 			if (item.endsWith("@pom")) {
-				return "implementation platform ('" + item.substring(0, item.lastIndexOf("@pom")) + "')";
+				// @pom gives the managed versions of the POM and the dependencies it declares
+				String gav = item.substring(0, item.lastIndexOf("@pom"));
+				return Stream.of("implementation platform ('" + gav + "')", "implementation '" + gav + "'");
 			} else {
-				return "implementation '" + item + "'";
+				return Stream.of("implementation '" + item + "'");
 			}
 		}).collect(Collectors.toList());
 	}
