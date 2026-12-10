@@ -163,6 +163,24 @@ public class Export extends BaseCommand {
 		}
 	}
 
+	/**
+	 * Collects the Maven repositories of the project and of its source
+	 * dependencies, so an exported project can resolve a dependency a sub-project
+	 * declares with <code>//REPOS</code>.
+	 */
+	static List<MavenRepo> exportRepositories(Project prj) {
+		List<MavenRepo> repositories = new ArrayList<>();
+		collectRepositories(prj, repositories);
+		return repositories.stream().distinct().collect(Collectors.toList());
+	}
+
+	private static void collectRepositories(Project prj, List<MavenRepo> repositories) {
+		repositories.addAll(prj.getRepositories());
+		for (Project sub : prj.getSubProjects()) {
+			collectRepositories(sub, repositories);
+		}
+	}
+
 	@CommandDefinition(name = "local", description = "Exports jar with classpath referring to local machine dependent locations")
 	public static class ExportLocal extends BaseExportCommand {
 
@@ -741,36 +759,67 @@ public class Export extends BaseCommand {
 
 			String srcFolder = ctx.getProject().getMainSource().getType().sourceFolder;
 			Path srcJavaDir = projectDir.resolve("src/main/" + srcFolder);
+			List<Source.Type> otherLanguages = new ArrayList<>();
+			collectOtherLanguageSources(prj, prj.getMainSource().getType(), otherLanguages);
+			if (!otherLanguages.isEmpty()) {
+				Util.warnMsg(
+						"Source dependencies in another language are copied but not compiled by the exported project: "
+								+ otherLanguages.stream().map(Enum::name).distinct().collect(Collectors.joining(", ")));
+			}
+			Set<Path> copiedSources = new HashSet<>();
 			for (ResourceRef sourceRef : prj.getMainSourceSet().getSources()) {
-				copySource(sourceRef, srcJavaDir);
+				copySource(sourceRef, srcJavaDir, copiedSources);
 			}
 
 			for (Project sub : prj.getSubProjects()) {
-				copyProjectSources(sub, srcJavaDir);
+				copyProjectSources(sub, srcJavaDir, copiedSources);
 			}
 
 			Path srcResourcesDir = projectDir.resolve("src/main/resources");
-			for (RefTarget ref : prj.getMainSourceSet().getResources()) {
-				Path destFile = ref.to(srcResourcesDir);
-				Util.mkdirs(destFile.getParent());
-				Files.copy(Objects.requireNonNull(ref.getSource().getFile()).toAbsolutePath(), destFile);
-			}
+			copyProjectResources(prj, srcResourcesDir);
 
 			renderBuildFile(ctx, projectDir);
 			installWrapperFiles(ctx, projectDir);
 		}
 
-		private void copyProjectSources(Project prj, Path srcJavaDir) throws IOException {
+		private void copyProjectSources(Project prj, Path srcJavaDir, Set<Path> copiedSources) throws IOException {
 			for (ResourceRef sourceRef : prj.getMainSourceSet().getSources()) {
-				copySource(sourceRef, srcJavaDir);
+				copySource(sourceRef, srcJavaDir, copiedSources);
 			}
 			for (Project sub : prj.getSubProjects()) {
-				copyProjectSources(sub, srcJavaDir);
+				copyProjectSources(sub, srcJavaDir, copiedSources);
 			}
 		}
 
-		private Path copySource(ResourceRef sourceRef, Path srcJavaDir) throws IOException {
-			Path srcFile = Objects.requireNonNull(sourceRef.getFile());
+		private void copyProjectResources(Project prj, Path srcResourcesDir) throws IOException {
+			for (RefTarget ref : prj.getMainSourceSet().getResources()) {
+				Path destFile = ref.to(srcResourcesDir);
+				Util.mkdirs(destFile.getParent());
+				Files.copy(Objects.requireNonNull(ref.getSource().getFile()).toAbsolutePath(), destFile,
+						StandardCopyOption.REPLACE_EXISTING);
+			}
+			for (Project sub : prj.getSubProjects()) {
+				copyProjectResources(sub, srcResourcesDir);
+			}
+		}
+
+		private void collectOtherLanguageSources(Project prj, Source.Type rootType, List<Source.Type> types) {
+			for (Project sub : prj.getSubProjects()) {
+				Source.Type subType = sub.getMainSource().getType();
+				if (subType != rootType) {
+					types.add(subType);
+				}
+				collectOtherLanguageSources(sub, rootType, types);
+			}
+		}
+
+		private Path copySource(ResourceRef sourceRef, Path srcJavaDir, Set<Path> copiedSources) throws IOException {
+			Path srcFile = Objects.requireNonNull(sourceRef.getFile()).toAbsolutePath().normalize();
+			if (!copiedSources.add(srcFile)) {
+				// the same source can be reached through two source dependencies, so copy it
+				// once
+				return null;
+			}
 			Source src = Source.forResourceRef(sourceRef, Function.identity());
 			String fileName = Util.unkebabify(srcFile.getFileName().toString());
 			Path destFile;
@@ -835,14 +884,16 @@ public class Export extends BaseCommand {
 			ResourceRef templateRef = ResourceRef.forResource("classpath:/export-build.qute.gradle");
 			Path destination = projectDir.resolve("build.gradle");
 
-			List<MavenRepo> repositories = prj.getRepositories();
+			List<MavenRepo> repositories = new ArrayList<>(exportRepositories(prj));
 			List<String> dependencies = exportDependencies(prj);
 			List<String> depIds = dependencies.stream()
 				.map(JitPackUtil::ensureGAV)
 				.collect(Collectors.toList());
 			if (!depIds.equals(dependencies)
 					&& repositories.stream().noneMatch(r -> DependencyUtil.REPO_JITPACK.equals(r.getUrl()))) {
-				prj.addRepository(DependencyUtil.toMavenRepo(DependencyUtil.ALIAS_JITPACK));
+				MavenRepo jitpackRepo = DependencyUtil.toMavenRepo(DependencyUtil.ALIAS_JITPACK);
+				prj.addRepository(jitpackRepo);
+				repositories.add(jitpackRepo);
 			}
 
 			TemplateEngine engine = TemplateEngine.instance();
@@ -942,14 +993,16 @@ public class Export extends BaseCommand {
 			ResourceRef templateRef = ResourceRef.forResource("classpath:/export-pom.qute.xml");
 			Path destination = projectDir.resolve("pom.xml");
 
-			List<MavenRepo> repositories = prj.getRepositories();
+			List<MavenRepo> repositories = new ArrayList<>(exportRepositories(prj));
 			List<String> dependencies = exportDependencies(prj);
 			List<String> depIds = dependencies.stream()
 				.map(JitPackUtil::ensureGAV)
 				.collect(Collectors.toList());
 			if (!depIds.equals(dependencies)
 					&& repositories.stream().noneMatch(r -> DependencyUtil.REPO_JITPACK.equals(r.getUrl()))) {
-				prj.addRepository(DependencyUtil.toMavenRepo(DependencyUtil.ALIAS_JITPACK));
+				MavenRepo jitpackRepo = DependencyUtil.toMavenRepo(DependencyUtil.ALIAS_JITPACK);
+				prj.addRepository(jitpackRepo);
+				repositories.add(jitpackRepo);
 			}
 
 			List<String> boms = depIds.stream().filter(d -> d.endsWith("@pom")).collect(Collectors.toList());
