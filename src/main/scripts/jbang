@@ -321,7 +321,8 @@ if [[ -z "$binaryPath" && -z "$jarPath" ]]; then
     if [ $retval -ne 0 ]; then echo "Error downloading JBang from $jburl" 1>&2; exit $retval; fi
     echo "Installing JBang..." 1>&2
     rm -rf "$TDIR/urls/jbang"
-    tar xf "$TDIR/urls/jbang.tar" -C "$TDIR/urls"
+    # read from stdin, GNU tar takes a file name like C:\... for a remote archive
+    tar xf - -C "$TDIR/urls" < "$TDIR/urls/jbang.tar"
     retval=$?
     if [ $retval -ne 0 ]; then echo "Error installing JBang" 1>&2; exit $retval; fi
     mkdir -p "$JBDIR/bin"

@@ -313,6 +313,33 @@ public class TestEdit extends BaseTest {
 	}
 
 	@Test
+	void testEditSandboxShebangScriptWarns(@TempDir Path outputDir) throws Exception {
+		Path p = outputDir.resolve("hello");
+		Util.writeString(p, "#!/usr/bin/env jbang\nclass hello { public static void main(String... args) {} }\n");
+
+		CaptureResult<Integer> result = captureOutput(
+				() -> JBang.execute("edit", "-b", "--no-open", p.toString()));
+
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(result.normalizedErr(), containsString("#!"));
+		assertThat(result.normalizedErr(), containsString("///usr/bin/env jbang"));
+	}
+
+	@Test
+	void testEditSandboxPortableHeaderNoWarning(@TempDir Path outputDir) throws Exception {
+		// A script using the portable '///' header should NOT warn.
+		Path p = outputDir.resolve("hello");
+		Util.writeString(p,
+				"///usr/bin/env jbang \"$0\" \"$@\" ; exit $?\nclass hello { public static void main(String... args) {} }\n");
+
+		CaptureResult<Integer> result = captureOutput(
+				() -> JBang.execute("edit", "-b", "--no-open", p.toString()));
+
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(result.normalizedErr(), not(containsString("[WARN]")));
+	}
+
+	@Test
 	void testSandboxEditNonSource() {
 		assertThrows(ExitException.class, () -> {
 			Path jar = examplesTestFolder.resolve("hellojar.jar");

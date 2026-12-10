@@ -37,6 +37,8 @@
 #   Central itself, which rate limits CI (HTTP 429). shared-build-setup writes a
 #   ~/.m2/settings.xml mirroring "central" to JBANG_CI_MAVEN_CENTRAL_MIRROR, which jbang
 #   (and Quarkus' resolver) honor. Unit tests don't see it, they use their own user.home.
+#   For the Gradle build the mirror is in front of Central, not in place of it: Gradle asks
+#   Central for what the mirror does not have yet, such as a release from the last hours.
 
 name: step-ci-build
 on:
