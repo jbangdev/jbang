@@ -84,7 +84,7 @@ As an example, if you want to enable preview features you can set up the necessa
 [source, java]
 ----
 ///usr/bin/env jbang "$0" "$@" ; exit $?
-//COMPILE_OPTIONS --enable-preview -source 14
+//COMPILE_OPTIONS --enable-preview --release 14
 //RUNTIME_OPTIONS --enable-preview
 
 import static java.lang.System.*;

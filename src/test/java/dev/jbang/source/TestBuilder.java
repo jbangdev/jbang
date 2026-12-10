@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.jar.Attributes;
@@ -76,6 +77,246 @@ public class TestBuilder extends BaseTest {
 		BuildContext ctx = BuildContext.forProject(prj);
 		runBuild(ctx, (ctxx, optionList) -> assertThat(optionList, hasItems(foo.toString(), "--enable-preview")), null,
 				null, null);
+	}
+
+	@Test
+	void testEnablePreviewUsesReleaseOnJava9Plus() throws IOException {
+		TestJdk.createMockJdk(11);
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder().javaVersion("11").build(foo.toString());
+		prj.setEnablePreviewRequested(true);
+		BuildContext ctx = BuildContext.forProject(prj);
+		AtomicReference<List<String>> captured = new AtomicReference<>();
+		new JavaSource.JavaAppBuilder(ctx) {
+			void capture() throws IOException {
+				new JavaCompileBuildStep() {
+					void run() throws IOException {
+						captured.set(getCompileCommandOptions());
+					}
+				}.run();
+			}
+		}.capture();
+		List<String> options = captured.get();
+		int releaseIdx = options.indexOf("--release");
+		assertThat("--release flag must be present for Java 9+", releaseIdx, not(-1));
+		assertThat(options.get(releaseIdx + 1), is("11"));
+		assertThat(options, not(hasItem("-source")));
+	}
+
+	// Defensive: --enable-preview was introduced in Java 12, so Java 8 cannot
+	// reach this path in practice. The fallback to -source is a safety guard.
+	@Test
+	void testEnablePreviewUsesSourceOnJava8() throws IOException {
+		TestJdk.createMockJdk(8);
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder().javaVersion("8").build(foo.toString());
+		prj.setEnablePreviewRequested(true);
+		BuildContext ctx = BuildContext.forProject(prj);
+		AtomicReference<List<String>> captured = new AtomicReference<>();
+		new JavaSource.JavaAppBuilder(ctx) {
+			void capture() throws IOException {
+				new JavaCompileBuildStep() {
+					void run() throws IOException {
+						captured.set(getCompileCommandOptions());
+					}
+				}.run();
+			}
+		}.capture();
+		List<String> options = captured.get();
+		int sourceIdx = options.indexOf("-source");
+		assertThat("-source flag must be present for Java 8", sourceIdx, not(-1));
+		assertThat(options.get(sourceIdx + 1), is("8"));
+		assertThat(options, not(hasItem("--release")));
+	}
+
+	@Test
+	void testEnablePreviewWithExplicitTargetSkipsRelease() throws IOException {
+		TestJdk.createMockJdk(21);
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder()
+			.javaVersion("21")
+			.compileOptions(Arrays.asList("-target", "21"))
+			.build(foo.toString());
+		prj.setEnablePreviewRequested(true);
+		BuildContext ctx = BuildContext.forProject(prj);
+		AtomicReference<List<String>> captured = new AtomicReference<>();
+		new JavaSource.JavaAppBuilder(ctx) {
+			void capture() throws IOException {
+				new JavaCompileBuildStep() {
+					void run() throws IOException {
+						captured.set(getCompileCommandOptions());
+					}
+				}.run();
+			}
+		}.capture();
+		List<String> options = captured.get();
+		assertThat("--release must not be added when user passes -target", options, not(hasItem("--release")));
+		assertThat("-source must be added so --enable-preview has a source version", options, hasItem("-source"));
+		assertThat("--enable-preview must still be present", options, hasItem("--enable-preview"));
+		assertThat("user -target must still be present", options, hasItem("-target"));
+		long targetCount = options.stream().filter("-target"::equals).count();
+		assertThat("-target must appear exactly once (the user's copy, not duplicated)", targetCount, is(1L));
+	}
+
+	@Test
+	void testEnablePreviewWithExplicitSourceSkipsRelease() throws IOException {
+		TestJdk.createMockJdk(21);
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder()
+			.javaVersion("21")
+			.compileOptions(Arrays.asList("-source", "21"))
+			.build(foo.toString());
+		prj.setEnablePreviewRequested(true);
+		BuildContext ctx = BuildContext.forProject(prj);
+		AtomicReference<List<String>> captured = new AtomicReference<>();
+		new JavaSource.JavaAppBuilder(ctx) {
+			void capture() throws IOException {
+				new JavaCompileBuildStep() {
+					void run() throws IOException {
+						captured.set(getCompileCommandOptions());
+					}
+				}.run();
+			}
+		}.capture();
+		List<String> options = captured.get();
+		assertThat("--release must not be added when user passes -source", options, not(hasItem("--release")));
+		assertThat("--enable-preview must still be present", options, hasItem("--enable-preview"));
+		assertThat("user -source must still be present", options, hasItem("-source"));
+	}
+
+	@Test
+	void testEnablePreviewWithExplicitReleaseFlagSkipsRelease() throws IOException {
+		TestJdk.createMockJdk(21);
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder()
+			.javaVersion("21")
+			.compileOptions(Arrays.asList("--release", "21"))
+			.build(foo.toString());
+		prj.setEnablePreviewRequested(true);
+		BuildContext ctx = BuildContext.forProject(prj);
+		AtomicReference<List<String>> captured = new AtomicReference<>();
+		new JavaSource.JavaAppBuilder(ctx) {
+			void capture() throws IOException {
+				new JavaCompileBuildStep() {
+					void run() throws IOException {
+						captured.set(getCompileCommandOptions());
+					}
+				}.run();
+			}
+		}.capture();
+		List<String> options = captured.get();
+		long releaseCount = options.stream().filter("--release"::equals).count();
+		assertThat("--release must appear exactly once (the user's copy)", releaseCount, is(1L));
+		assertThat("--enable-preview must still be present", options, hasItem("--enable-preview"));
+	}
+
+	@Test
+	void testEnablePreviewWithAddExportsFallsBackToSource() throws IOException {
+		TestJdk.createMockJdk(21);
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder()
+			.javaVersion("21")
+			.compileOptions(Arrays.asList("--add-exports", "java.base/jdk.internal.misc=ALL-UNNAMED"))
+			.build(foo.toString());
+		prj.setEnablePreviewRequested(true);
+		BuildContext ctx = BuildContext.forProject(prj);
+		AtomicReference<List<String>> captured = new AtomicReference<>();
+		new JavaSource.JavaAppBuilder(ctx) {
+			void capture() throws IOException {
+				new JavaCompileBuildStep() {
+					void run() throws IOException {
+						captured.set(getCompileCommandOptions());
+					}
+				}.run();
+			}
+		}.capture();
+		List<String> options = captured.get();
+		assertThat("--release must not be added when user passes --add-exports", options, not(hasItem("--release")));
+		assertThat("-source fallback must be present", options, hasItem("-source"));
+		assertThat("-target fallback must be present for Java 9+", options, hasItem("-target"));
+		assertThat("--enable-preview must still be present", options, hasItem("--enable-preview"));
+	}
+
+	@Test
+	void testEnablePreviewWithAddOpensFallsBackToSource() throws IOException {
+		TestJdk.createMockJdk(21);
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder()
+			.javaVersion("21")
+			.compileOptions(Arrays.asList("--add-opens", "java.base/java.lang=ALL-UNNAMED"))
+			.build(foo.toString());
+		prj.setEnablePreviewRequested(true);
+		BuildContext ctx = BuildContext.forProject(prj);
+		AtomicReference<List<String>> captured = new AtomicReference<>();
+		new JavaSource.JavaAppBuilder(ctx) {
+			void capture() throws IOException {
+				new JavaCompileBuildStep() {
+					void run() throws IOException {
+						captured.set(getCompileCommandOptions());
+					}
+				}.run();
+			}
+		}.capture();
+		List<String> options = captured.get();
+		assertThat("--release must not be added when user passes --add-opens", options, not(hasItem("--release")));
+		assertThat("-source fallback must be present", options, hasItem("-source"));
+		assertThat("-target fallback must be present for Java 9+", options, hasItem("-target"));
+		assertThat("--enable-preview must still be present", options, hasItem("--enable-preview"));
+	}
+
+	@Test
+	void testEnablePreviewWithSystemFallsBackToSource() throws IOException {
+		TestJdk.createMockJdk(21);
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder()
+			.javaVersion("21")
+			.compileOptions(Arrays.asList("--system", "/path/to/jdk"))
+			.build(foo.toString());
+		prj.setEnablePreviewRequested(true);
+		BuildContext ctx = BuildContext.forProject(prj);
+		AtomicReference<List<String>> captured = new AtomicReference<>();
+		new JavaSource.JavaAppBuilder(ctx) {
+			void capture() throws IOException {
+				new JavaCompileBuildStep() {
+					void run() throws IOException {
+						captured.set(getCompileCommandOptions());
+					}
+				}.run();
+			}
+		}.capture();
+		List<String> options = captured.get();
+		assertThat("--release must not be added when user passes --system", options, not(hasItem("--release")));
+		assertThat("-source fallback must be present", options, hasItem("-source"));
+		assertThat("-target fallback must be present for Java 9+", options, hasItem("-target"));
+		assertThat("--enable-preview must still be present", options, hasItem("--enable-preview"));
+	}
+
+	@Test
+	void testEnablePreviewWithUpgradeModulePathFallsBackToSource() throws IOException {
+		TestJdk.createMockJdk(21);
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder()
+			.javaVersion("21")
+			.compileOptions(Arrays.asList("--upgrade-module-path", "/path/to/modules"))
+			.build(foo.toString());
+		prj.setEnablePreviewRequested(true);
+		BuildContext ctx = BuildContext.forProject(prj);
+		AtomicReference<List<String>> captured = new AtomicReference<>();
+		new JavaSource.JavaAppBuilder(ctx) {
+			void capture() throws IOException {
+				new JavaCompileBuildStep() {
+					void run() throws IOException {
+						captured.set(getCompileCommandOptions());
+					}
+				}.run();
+			}
+		}.capture();
+		List<String> options = captured.get();
+		assertThat("--release must not be added when user passes --upgrade-module-path", options,
+				not(hasItem("--release")));
+		assertThat("-source fallback must be present", options, hasItem("-source"));
+		assertThat("-target fallback must be present for Java 9+", options, hasItem("-target"));
+		assertThat("--enable-preview must still be present", options, hasItem("--enable-preview"));
 	}
 
 	@Test

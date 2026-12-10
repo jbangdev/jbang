@@ -90,8 +90,23 @@ public class JavaSource extends Source {
 				Project project = ctx.getProject();
 				if (project.enablePreview()) {
 					optionList.add("--enable-preview");
-					optionList.add("-source");
-					optionList.add("" + project.projectJdk().majorVersion());
+					List<String> userOpts = project.getMainSourceSet().getCompileOptions();
+					int jdkVersion = project.projectJdk().majorVersion();
+					if (hasVersionSatisfierFlag(userOpts)) {
+						// user already has -source/--source/--release; --enable-preview requirement is
+						// met
+					} else if (jdkVersion >= 9 && !hasTargetFlag(userOpts) && !hasReleaseIncompatibleFlag(userOpts)) {
+						optionList.add("--release");
+						optionList.add("" + jdkVersion);
+					} else {
+						// Java 8, or --release conflicts with user opts (-target, --add-exports, etc.)
+						optionList.add("-source");
+						optionList.add("" + jdkVersion);
+						if (jdkVersion >= 9 && !hasTargetFlag(userOpts)) {
+							optionList.add("-target");
+							optionList.add("" + jdkVersion);
+						}
+					}
 				}
 				optionList.addAll(project.getMainSourceSet().getCompileOptions());
 				String path = ctx.resolveClassPath().getClassPath();
@@ -105,6 +120,43 @@ public class JavaSource extends Source {
 				optionList.addAll(Arrays.asList("-d", ctx.getCompileDir().toAbsolutePath().toString()));
 
 				return optionList;
+			}
+
+			// user has a flag that itself satisfies --enable-preview's source/release
+			// requirement
+			private boolean hasVersionSatisfierFlag(List<String> opts) {
+				for (String opt : opts) {
+					String flag = opt.contains("=") ? opt.substring(0, opt.indexOf('=')) : opt;
+					if (flag.equals("-source") || flag.equals("--source") || flag.equals("--release")) {
+						return true;
+					}
+				}
+				return false;
+			}
+
+			// user has -target/--target, which conflicts with --release
+			private boolean hasTargetFlag(List<String> opts) {
+				for (String opt : opts) {
+					String flag = opt.contains("=") ? opt.substring(0, opt.indexOf('=')) : opt;
+					if (flag.equals("-target") || flag.equals("--target")) {
+						return true;
+					}
+				}
+				return false;
+			}
+
+			// --add-exports/--add-opens/--add-reads/--patch-module/--system/--upgrade-module-path
+			// all conflict with --release
+			private boolean hasReleaseIncompatibleFlag(List<String> opts) {
+				for (String opt : opts) {
+					String flag = opt.contains("=") ? opt.substring(0, opt.indexOf('=')) : opt;
+					if (flag.equals("--add-exports") || flag.equals("--add-opens")
+							|| flag.equals("--add-reads") || flag.equals("--patch-module")
+							|| flag.equals("--system") || flag.equals("--upgrade-module-path")) {
+						return true;
+					}
+				}
+				return false;
 			}
 
 			@Override
