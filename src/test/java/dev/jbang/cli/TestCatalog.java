@@ -102,6 +102,19 @@ public class TestCatalog extends BaseTest {
 	}
 
 	@Test
+	void testRemoveCommandReportsCatalogLocation() throws Exception {
+		CaptureResult<Integer> result = captureOutput(() -> JBang.execute("catalog", "remove", "test"));
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(result.err, containsString("Catalog 'test' removed from '" + catsFile + "'"));
+		assertThat(Catalog.get(catsFile).catalogs, not(hasKey("test")));
+
+		CaptureResult<Integer> missingResult = captureOutput(() -> JBang.execute("catalog", "remove", "nonexistent"));
+		assertThat(missingResult.result, equalTo(ExitException.EXIT_OK));
+		assertThat(missingResult.err, containsString("Catalog 'nonexistent' not found"));
+		assertThat(missingResult.err, not(containsString("removed from")));
+	}
+
+	@Test
 	void testInvalidCatalogJson() throws IOException {
 		Path badCatalogFile = cwdDir.resolve("bad-catalog.json");
 		Files.write(badCatalogFile, badCatalog.getBytes());

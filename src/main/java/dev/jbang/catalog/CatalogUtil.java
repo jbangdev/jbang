@@ -75,18 +75,23 @@ public class CatalogUtil {
 	 * removes it
 	 * 
 	 * @param name Name of alias to remove
+	 * @return Path to the catalog file the alias was removed from, or {@code null}
+	 *         if not removed
 	 */
-	public static void removeNearestAlias(String name) {
+	public static Path removeNearestAlias(String name) {
 		Catalog catalog = Alias.findNearestCatalogWithAlias(Util.getCwd(), name);
 		if (catalog != null) {
 			if (catalog.catalogRef.isURL() && Util.isRemoteRef(catalog.catalogRef.getOriginalResource())) {
 				Util.warnMsg("Unable to remove alias " + name + " because it is imported from a remote catalog");
 			} else if (catalog.equals(Catalog.getBuiltin())) {
 				Util.warnMsg("Cannot remove alias " + name + " from built-in catalog");
-			} else {
-				removeAlias(catalog, name);
+			} else if (removeAlias(catalog, name)) {
+				return catalog.catalogRef.getFile();
 			}
+		} else {
+			Util.warnMsg("Alias '" + name + "' not found");
 		}
+		return null;
 	}
 
 	/**
@@ -94,21 +99,30 @@ public class CatalogUtil {
 	 * 
 	 * @param catalogFile Path to catalog file
 	 * @param name        Name of alias to remove
+	 * @return Path to the catalog file the alias was removed from, or {@code null}
+	 *         if not removed
 	 */
-	public static void removeAlias(Path catalogFile, String name) {
+	public static Path removeAlias(Path catalogFile, String name) {
 		Catalog catalog = Catalog.get(catalogFile);
-		removeAlias(catalog, name);
+		if (removeAlias(catalog, name)) {
+			return catalog.catalogRef.getFile();
+		}
+		return null;
 	}
 
-	private static void removeAlias(Catalog catalog, String name) {
+	private static boolean removeAlias(Catalog catalog, String name) {
 		if (catalog.aliases.containsKey(name)) {
 			catalog.aliases.remove(name);
 			try {
 				catalog.write();
+				return true;
 			} catch (IOException ex) {
 				Util.warnMsg("Unable to remove alias: " + ex.getMessage());
 			}
+		} else {
+			Util.warnMsg("Alias '" + name + "' not found in '" + catalog.catalogRef.getFile() + "'");
 		}
+		return false;
 	}
 
 	/**
@@ -167,22 +181,27 @@ public class CatalogUtil {
 	}
 
 	/**
-	 * Finds the nearest catalog file that contains an template with the given name
+	 * Finds the nearest catalog file that contains a template with the given name
 	 * and removes it
 	 *
 	 * @param name Name of template to remove
+	 * @return Path to the catalog file the template was removed from, or
+	 *         {@code null} if not removed
 	 */
-	public static void removeNearestTemplate(String name) {
+	public static Path removeNearestTemplate(String name) {
 		Catalog catalog = Template.findNearestCatalogWithTemplate(Util.getCwd(), name);
 		if (catalog != null) {
 			if (catalog.catalogRef.isURL() && Util.isRemoteRef(catalog.catalogRef.getOriginalResource())) {
 				Util.warnMsg("Unable to remove template " + name + " because it is imported from a remote catalog");
 			} else if (catalog.equals(Catalog.getBuiltin())) {
 				Util.warnMsg("Cannot remove template " + name + " from built-in catalog");
-			} else {
-				removeTemplate(catalog, name);
+			} else if (removeTemplate(catalog, name)) {
+				return catalog.catalogRef.getFile();
 			}
+		} else {
+			Util.warnMsg("Template '" + name + "' not found");
 		}
+		return null;
 	}
 
 	/**
@@ -190,21 +209,30 @@ public class CatalogUtil {
 	 *
 	 * @param catalogFile Path to catalog file
 	 * @param name        Name of template to remove
+	 * @return Path to the catalog file the template was removed from, or
+	 *         {@code null} if not removed
 	 */
-	public static void removeTemplate(Path catalogFile, String name) {
+	public static Path removeTemplate(Path catalogFile, String name) {
 		Catalog catalog = Catalog.get(catalogFile);
-		removeTemplate(catalog, name);
+		if (removeTemplate(catalog, name)) {
+			return catalog.catalogRef.getFile();
+		}
+		return null;
 	}
 
-	private static void removeTemplate(Catalog catalog, String name) {
+	private static boolean removeTemplate(Catalog catalog, String name) {
 		if (catalog.templates.containsKey(name)) {
 			catalog.templates.remove(name);
 			try {
 				catalog.write();
+				return true;
 			} catch (IOException ex) {
 				Util.warnMsg("Unable to remove template: " + ex.getMessage());
 			}
+		} else {
+			Util.warnMsg("Template '" + name + "' not found in '" + catalog.catalogRef.getFile() + "'");
 		}
+		return false;
 	}
 
 	/**
@@ -212,34 +240,46 @@ public class CatalogUtil {
 	 * name and removes it
 	 *
 	 * @param name Name of catalog ref to remove
+	 * @return Path to the catalog file the catalog ref was removed from, or
+	 *         {@code null} if not removed
 	 */
-	public static void removeNearestCatalogRef(String name) {
+	public static Path removeNearestCatalogRef(String name) {
 		Catalog catalog = CatalogRef.findNearestCatalogWithCatalogRef(Util.getCwd(), name);
 		if (catalog != null) {
 			if (catalog.catalogRef.isURL() && Util.isRemoteRef(catalog.catalogRef.getOriginalResource())) {
 				Util.warnMsg("Unable to remove catalog ref " + name + " because it is imported from a remote catalog");
 			} else if (catalog.equals(Catalog.getBuiltin())) {
 				Util.warnMsg("Cannot remove catalog ref " + name + " from built-in catalog");
-			} else {
-				removeCatalogRef(catalog, name);
+			} else if (removeCatalogRef(catalog, name)) {
+				return catalog.catalogRef.getFile();
 			}
+		} else {
+			Util.warnMsg("Catalog '" + name + "' not found");
 		}
+		return null;
 	}
 
-	public static void removeCatalogRef(Path catalogFile, String name) {
+	public static Path removeCatalogRef(Path catalogFile, String name) {
 		Catalog catalog = Catalog.get(catalogFile);
-		removeCatalogRef(catalog, name);
+		if (removeCatalogRef(catalog, name)) {
+			return catalog.catalogRef.getFile();
+		}
+		return null;
 	}
 
-	public static void removeCatalogRef(Catalog catalog, String name) {
+	public static boolean removeCatalogRef(Catalog catalog, String name) {
 		if (catalog.catalogs.containsKey(name)) {
 			catalog.catalogs.remove(name);
 			try {
 				catalog.write();
+				return true;
 			} catch (IOException ex) {
 				Util.warnMsg("Unable to remove catalog: " + ex.getMessage());
 			}
+		} else {
+			Util.warnMsg("Catalog '" + name + "' not found in '" + catalog.catalogRef.getFile() + "'");
 		}
+		return false;
 	}
 
 	/**
