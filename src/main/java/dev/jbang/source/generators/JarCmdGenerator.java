@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -15,6 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -331,9 +333,9 @@ public class JarCmdGenerator extends BaseCmdGenerator<JarCmdGenerator> {
 	 */
 	static boolean isOnClassPath(Path jar, String classpath) {
 		Path jarPath = jar.toAbsolutePath().normalize();
-		for (String entry : classpath.split(java.util.regex.Pattern.quote(Settings.CP_SEPARATOR))) {
+		for (String entry : classpath.split(Pattern.quote(Settings.CP_SEPARATOR))) {
 			if (!entry.trim().isEmpty()
-					&& jarPath.equals(java.nio.file.Paths.get(entry.trim()).toAbsolutePath().normalize())) {
+					&& jarPath.equals(Paths.get(entry.trim()).toAbsolutePath().normalize())) {
 				return true;
 			}
 		}
