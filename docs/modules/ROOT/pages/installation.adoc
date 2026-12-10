@@ -630,6 +630,17 @@ The following variables are set *by* the scripts for use by JBang's Java code an
 
 | `JBANG_STDIN_NOTTY`
 | `true` if stdin is not a terminal, `false` otherwise.
+Set automatically by the jbang startup scripts when stdin is a pipe (e.g. `curl \| bash`).
+JBang uses `/dev/tty` as a fallback input source when this is `true`.
+
+| `JBANG_PREFER_GUI`
+| Set to `true` to prefer a graphical dialog over a terminal prompt when asking for input.
+Default is to prefer the terminal.
+
+| `JBANG_NO_GUI`
+| Set to `true` to disable the graphical input dialog entirely.
+Useful in automated environments (CI, scripts) where a pop-up dialog is not wanted even if a display is available.
+Default is `false`.
 
 | `JBANG_LAUNCH_CMD`
 | Path to the script that was invoked.
