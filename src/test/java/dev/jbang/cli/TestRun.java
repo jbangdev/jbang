@@ -528,6 +528,21 @@ public class TestRun extends BaseTest {
 	}
 
 	@Test
+	void testGAVJarIsOnTheClassPathOnce() throws IOException {
+		environmentVariables.clear("JAVA_HOME");
+		String jar = "com.github.lalyos:jfiglet:0.0.9";
+
+		Run run = JBang.parseCommand("run", jar);
+
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project code = pb.build(jar);
+
+		String cmd = run.updateGeneratorForRun(CmdGenerator.builder(code)).build().generate();
+
+		assertThat(cmd.split(Pattern.quote("jfiglet-0.0.9.jar"), -1).length - 1, equalTo(1));
+	}
+
+	@Test
 	void testHelloWorldGAVWithExplicitMainClass() throws IOException {
 		environmentVariables.clear("JAVA_HOME");
 		String jar = "info.picocli:picocli-codegen:4.6.3";
