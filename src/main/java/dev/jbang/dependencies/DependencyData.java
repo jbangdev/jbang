@@ -1,5 +1,6 @@
 package dev.jbang.dependencies;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -60,9 +61,30 @@ public class DependencyData {
 			.collect(Collectors.toList());
 	}
 
+	/**
+	 * The BOMs include those of the source dependencies (sub-projects): JBang
+	 * applies them when it resolves the dependencies of the project, so a
+	 * dependency without a version can depend on one of them.
+	 */
 	public static DependencyData forProject(Project project) {
 		return new DependencyData(
-				extractBoms(project),
+				extractBoms(project, project.getSubProjects()),
 				directDependencies(project));
+	}
+
+	/**
+	 * The dependencies of the project as declared, plus the BOMs (g:a:v@pom) that
+	 * only its source dependencies declare.
+	 */
+	public static List<String> declaredWithSubProjectBoms(Project project) {
+		List<String> deps = new ArrayList<>(project.getMainSourceSet().getDependencies());
+		for (Project sub : project.getSubProjects()) {
+			for (String dep : sub.getMainSourceSet().getDependencies()) {
+				if (dep.endsWith("@pom") && !deps.contains(dep)) {
+					deps.add(dep);
+				}
+			}
+		}
+		return deps;
 	}
 }

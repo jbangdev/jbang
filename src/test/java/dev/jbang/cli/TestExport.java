@@ -898,8 +898,40 @@ public class TestExport extends BaseTest {
 		assertThat(pomPath.toFile(), anExistingFile());
 		String pom = Util.readString(pomPath);
 		assertThat(pom, containsString("<artifactId>main-dep</artifactId>"));
-		assertThat(pom, not(containsString("sub-bom")));
+		// JBang applies the BOM of a source dependency to the whole project, so the
+		// POM imports it. The dependencies of the source dependency stay out.
+		assertThat(pom, containsString("<artifactId>sub-bom</artifactId>"));
+		assertThat(pom, containsString("<scope>import</scope>"));
 		assertThat(pom, not(containsString("sub-dep")));
+
+		// A dependency without a version that only that BOM manages stays without a
+		// version, as in the script. It is valid because the POM imports the BOM.
+		Path src2 = temp.resolve("versionless.java");
+		Util.writeString(src2, "//REPOS testrepo=" + repo.toUri() + "\n"
+				+ "//DEPS Sub.java\n"
+				+ "//DEPS example:sub-dep\n"
+				+ "public class versionless { public static void main(String... args) {} }\n");
+		for (String type : new String[] { "mavenrepo", "maven", "gradle" }) {
+			File out = temp.resolve("out-" + type).toFile();
+			out.mkdirs();
+			assertThat(checkedRun("export", type, "--force", "-O", out.toString(), "--group=test.group",
+					src2.toString()).result, equalTo(ExitException.EXIT_OK));
+			String build;
+			if ("mavenrepo".equals(type)) {
+				build = Util.readString(out.toPath()
+					.resolve("test/group/versionless/999-SNAPSHOT/versionless-999-SNAPSHOT.pom"));
+			} else {
+				build = Util.readString(out.toPath().resolve("maven".equals(type) ? "pom.xml" : "build.gradle"));
+			}
+			String compact = build.replaceAll("\\s+", "");
+			if ("gradle".equals(type)) {
+				assertThat(build, containsString("implementation platform ('example:sub-bom:1.0')"));
+				assertThat(build, containsString("implementation 'example:sub-dep'"));
+			} else {
+				assertThat(type, compact, containsString("<artifactId>sub-bom</artifactId><version>1.0</version>"));
+				assertThat(type, compact, containsString("<artifactId>sub-dep</artifactId><scope>compile</scope>"));
+			}
+		}
 
 		Path jarPath = outFile.toPath().resolve("test/group/mymain/999-SNAPSHOT/mymain-999-SNAPSHOT.jar");
 		assertThat(jarPath.toFile(), anExistingFile());

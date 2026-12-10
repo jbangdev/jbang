@@ -782,7 +782,7 @@ public class Export extends BaseCommand {
 			Path destination = projectDir.resolve("build.gradle");
 
 			List<MavenRepo> repositories = prj.getRepositories();
-			List<String> dependencies = prj.getMainSourceSet().getDependencies();
+			List<String> dependencies = DependencyData.declaredWithSubProjectBoms(prj);
 			List<String> depIds = dependencies.stream()
 				.map(JitPackUtil::ensureGAV)
 				.collect(Collectors.toList());
@@ -889,7 +889,7 @@ public class Export extends BaseCommand {
 			Path destination = projectDir.resolve("pom.xml");
 
 			List<MavenRepo> repositories = prj.getRepositories();
-			List<String> dependencies = prj.getMainSourceSet().getDependencies();
+			List<String> dependencies = DependencyData.declaredWithSubProjectBoms(prj);
 			List<String> depIds = dependencies.stream()
 				.map(JitPackUtil::ensureGAV)
 				.collect(Collectors.toList());
