@@ -727,52 +727,6 @@ public class TestExport extends BaseTest {
 	}
 
 	@Test
-	void testExportMavenProjectWithBOM(@TempDir Path temp) throws Exception {
-		Path src = temp.resolve("bommaven.java");
-		Util.writeString(src, "//DEPS org.apache.logging.log4j:log4j-bom:2.24.3@pom\n"
-				+ "//DEPS org.apache.logging.log4j:log4j-api\n"
-				+ "public class bommaven { public static void main(String... args) {} }\n");
-
-		File outFile = temp.resolve("target").toFile();
-		outFile.mkdirs();
-		CaptureResult<Integer> result = checkedRun("export", "maven", "--force", "-O", outFile.toString(),
-				src.toString());
-		assertThat(result.result, equalTo(ExitException.EXIT_OK));
-
-		Path pomPath = outFile.toPath().resolve("pom.xml");
-		assertThat(pomPath.toFile(), anExistingFile());
-		String pom = Util.readString(pomPath);
-		assertThat(pom, containsString("<dependencyManagement>"));
-		assertThat(pom, containsString("<artifactId>log4j-bom</artifactId>"));
-		assertThat(pom, containsString("<type>pom</type>"));
-		assertThat(pom, containsString("<scope>import</scope>"));
-		assertThat(pom, containsString("<artifactId>log4j-api</artifactId>"));
-		assertThat(pom, not(containsString("log4j-bom</artifactId>\n"
-				+ "\t\t\t<scope>compile")));
-	}
-
-	@Test
-	void testExportGradleProjectWithBOM(@TempDir Path temp) throws Exception {
-		Path src = temp.resolve("bomgradle.java");
-		Util.writeString(src, "//DEPS org.apache.logging.log4j:log4j-bom:2.24.3@pom\n"
-				+ "//DEPS org.apache.logging.log4j:log4j-api\n"
-				+ "public class bomgradle { public static void main(String... args) {} }\n");
-
-		File outFile = temp.resolve("target").toFile();
-		outFile.mkdirs();
-		CaptureResult<Integer> result = checkedRun("export", "gradle", "--force", "-O", outFile.toString(),
-				src.toString());
-		assertThat(result.result, equalTo(ExitException.EXIT_OK));
-
-		Path buildPath = outFile.toPath().resolve("build.gradle");
-		assertThat(buildPath.toFile(), anExistingFile());
-		String build = Util.readString(buildPath);
-		assertThat(build, containsString("implementation platform ('"));
-		assertThat(build, containsString("log4j-bom"));
-		assertThat(build, containsString("implementation 'org.apache.logging.log4j:log4j-api"));
-	}
-
-	@Test
 	void testExportMavenRepoWithSourceDep(@TempDir Path temp) throws Exception {
 		Path repo = temp.resolve("repo");
 		writeTestArtifact(repo, "real", "1.0");
@@ -869,86 +823,111 @@ public class TestExport extends BaseTest {
 		assertThat(pom, containsString("<artifactId>old-name</artifactId>"));
 	}
 
-	@Test
-	void testExportMavenRepoSubProjectBom(@TempDir Path temp) throws Exception {
+	/**
+	 * Shared input for the testExport*SubProjectBom tests: a main script with a
+	 * source dependency (Sub.java). Sub.java declares a BOM and a dependency of its
+	 * own. The main script has one dependency with a version and one without a
+	 * version that only the BOM of Sub.java manages.
+	 *
+	 * @return the main script
+	 */
+	private Path writeSubProjectBomScripts(Path temp) throws IOException {
 		Path repo = temp.resolve("repo");
-		writeTestBom(repo, "example", "sub-bom", "1.0", "example", "sub-dep", "1.0");
-		writeTestArtifactWithGroup(repo, "example", "sub-dep", "1.0");
+		writeTestBom(repo, "example", "sub-bom", "1.0", "example", "managed-dep", "1.0");
+		writeTestArtifactWithGroup(repo, "example", "managed-dep", "1.0");
+		writeTestArtifactWithGroup(repo, "example", "sub-only-dep", "1.0");
 		writeTestArtifactWithGroup(repo, "example", "main-dep", "2.0");
 
-		Path sub = temp.resolve("Sub.java");
-		Util.writeString(sub, "//REPOS testrepo=" + repo.toUri() + "\n"
+		Util.writeString(temp.resolve("Sub.java"), "//REPOS testrepo=" + repo.toUri() + "\n"
 				+ "//DEPS example:sub-bom:1.0@pom\n"
-				+ "//DEPS example:sub-dep\n"
+				+ "//DEPS example:sub-only-dep:1.0\n"
 				+ "public class Sub {}\n");
 
 		Path src = temp.resolve("mymain.java");
 		Util.writeString(src, "//REPOS testrepo=" + repo.toUri() + "\n"
 				+ "//DEPS Sub.java\n"
 				+ "//DEPS example:main-dep:2.0\n"
+				+ "//DEPS example:managed-dep\n"
 				+ "public class mymain { public static void main(String... args) {} }\n");
+		return src;
+	}
 
-		File outFile = temp.resolve("mavenrepo").toFile();
+	private Path exportSubProjectBomScripts(String type, Path temp) throws Exception {
+		Path src = writeSubProjectBomScripts(temp);
+		File outFile = temp.resolve("out").toFile();
 		outFile.mkdirs();
-		CaptureResult<Integer> result = checkedRun("export", "mavenrepo", "--force",
+		CaptureResult<Integer> result = checkedRun("export", type, "--force",
 				"-O", outFile.toString(), "--group=test.group", src.toString());
 		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		return outFile.toPath();
+	}
 
-		Path pomPath = outFile.toPath().resolve("test/group/mymain/999-SNAPSHOT/mymain-999-SNAPSHOT.pom");
+	private static String withoutWhitespace(String text) {
+		return text.replaceAll("\\s+", "");
+	}
+
+	/**
+	 * JBang applies the BOM of a source dependency to the whole project, so the
+	 * exported POM imports it. A dependency without a version stays without a
+	 * version, as in the script.
+	 */
+	@Test
+	void testExportMavenRepoSubProjectBom(@TempDir Path temp) throws Exception {
+		Path out = exportSubProjectBomScripts("mavenrepo", temp);
+
+		Path pomPath = out.resolve("test/group/mymain/999-SNAPSHOT/mymain-999-SNAPSHOT.pom");
 		assertThat(pomPath.toFile(), anExistingFile());
-		String pom = Util.readString(pomPath);
-		assertThat(pom, containsString("<artifactId>main-dep</artifactId>"));
-		// JBang applies the BOM of a source dependency to the whole project, so the
-		// POM imports it. The dependencies of the source dependency stay out.
-		assertThat(pom, containsString("<artifactId>sub-bom</artifactId>"));
-		assertThat(pom, containsString("<scope>import</scope>"));
-		assertThat(pom, not(containsString("sub-dep")));
+		String pom = withoutWhitespace(Util.readString(pomPath));
+		assertThat(pom, containsString(
+				"<artifactId>sub-bom</artifactId><version>1.0</version><type>pom</type><scope>import</scope>"));
+		assertThat(pom, containsString("<artifactId>main-dep</artifactId><version>2.0</version>"));
+		assertThat(pom, containsString("<artifactId>managed-dep</artifactId><scope>compile</scope>"));
+		// the dependencies of the source dependency stay out
+		assertThat(pom, not(containsString("sub-only-dep")));
+	}
 
-		// A dependency without a version that only that BOM manages stays without a
-		// version, as in the script. It is valid because the POM imports the BOM.
-		Path src2 = temp.resolve("versionless.java");
-		Util.writeString(src2, "//REPOS testrepo=" + repo.toUri() + "\n"
-				+ "//DEPS Sub.java\n"
-				+ "//DEPS example:sub-dep\n"
-				+ "public class versionless { public static void main(String... args) {} }\n");
-		for (String type : new String[] { "mavenrepo", "maven", "gradle" }) {
-			File out = temp.resolve("out-" + type).toFile();
-			out.mkdirs();
-			assertThat(checkedRun("export", type, "--force", "-O", out.toString(), "--group=test.group",
-					src2.toString()).result, equalTo(ExitException.EXIT_OK));
-			String build;
-			if ("mavenrepo".equals(type)) {
-				build = Util.readString(out.toPath()
-					.resolve("test/group/versionless/999-SNAPSHOT/versionless-999-SNAPSHOT.pom"));
-			} else {
-				build = Util.readString(out.toPath().resolve("maven".equals(type) ? "pom.xml" : "build.gradle"));
-			}
-			String compact = build.replaceAll("\\s+", "");
-			if ("gradle".equals(type)) {
-				assertThat(build, containsString("implementation platform ('example:sub-bom:1.0')"));
-				assertThat(build, containsString("implementation 'example:sub-dep'"));
-			} else {
-				assertThat(type, compact, containsString("<artifactId>sub-bom</artifactId><version>1.0</version>"));
-				assertThat(type, compact, containsString("<artifactId>sub-dep</artifactId><scope>compile</scope>"));
-			}
-		}
+	@Test
+	void testExportMavenRepoSubProjectBomInJarPom(@TempDir Path temp) throws Exception {
+		Path out = exportSubProjectBomScripts("mavenrepo", temp);
 
-		Path jarPath = outFile.toPath().resolve("test/group/mymain/999-SNAPSHOT/mymain-999-SNAPSHOT.jar");
+		Path jarPath = out.resolve("test/group/mymain/999-SNAPSHOT/mymain-999-SNAPSHOT.jar");
 		assertThat(jarPath.toFile(), anExistingFile());
+		String jarPom = null;
 		try (JarInputStream jarStream = new JarInputStream(new FileInputStream(jarPath.toFile()))) {
 			JarEntry entry;
-			String jarPom = null;
 			while ((entry = jarStream.getNextJarEntry()) != null) {
 				if (entry.getName().endsWith("pom.xml")) {
 					jarPom = new String(jarStream.readAllBytes(), StandardCharsets.UTF_8);
 					break;
 				}
 			}
-			assertThat("jar must contain a pom.xml", jarPom, is(notNullValue()));
-			assertThat(jarPom, containsString("<artifactId>sub-bom</artifactId>"));
-			assertThat(jarPom, containsString("<type>pom</type>"));
-			assertThat(jarPom, containsString("<scope>import</scope>"));
 		}
+		assertThat("jar must contain a pom.xml", jarPom, is(notNullValue()));
+		assertThat(withoutWhitespace(jarPom), containsString(
+				"<artifactId>sub-bom</artifactId><version>1.0</version><type>pom</type><scope>import</scope>"));
+	}
+
+	@Test
+	void testExportMavenProjectSubProjectBom(@TempDir Path temp) throws Exception {
+		Path out = exportSubProjectBomScripts("maven", temp);
+
+		String pom = withoutWhitespace(Util.readString(out.resolve("pom.xml")));
+		assertThat(pom, containsString(
+				"<artifactId>sub-bom</artifactId><version>1.0</version><type>pom</type><scope>import</scope>"));
+		assertThat(pom, containsString("<artifactId>main-dep</artifactId><version>2.0</version>"));
+		assertThat(pom, containsString("<artifactId>managed-dep</artifactId><scope>compile</scope>"));
+		assertThat(pom, not(containsString("sub-only-dep")));
+	}
+
+	@Test
+	void testExportGradleProjectSubProjectBom(@TempDir Path temp) throws Exception {
+		Path out = exportSubProjectBomScripts("gradle", temp);
+
+		String build = Util.readString(out.resolve("build.gradle"));
+		assertThat(build, containsString("implementation platform ('example:sub-bom:1.0')"));
+		assertThat(build, containsString("implementation 'example:main-dep:2.0'"));
+		assertThat(build, containsString("implementation 'example:managed-dep'"));
+		assertThat(build, not(containsString("sub-only-dep")));
 	}
 
 	private static void writeTestArtifactWithGroup(Path repo, String groupId, String artifactId, String version)
