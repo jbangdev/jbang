@@ -6,9 +6,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -51,6 +53,24 @@ public abstract class Directives {
 		// Directives introduced by non-Java source types extensions
 		public static final String GROOVY = "GROOVY";
 		public static final String KOTLIN = "KOTLIN";
+
+		/**
+		 * Directives applied once at project level (ProjectBuilder), not per source
+		 * file. Their JBANG_APP_&lt;NAME&gt; env values are injected by ProjectBuilder
+		 * and must NOT be injected again inside collectDirective to avoid duplication
+		 * when a project has multiple //SOURCES files.
+		 */
+		public static final Set<String> GLOBAL_DIRECTIVES;
+
+		static {
+			Set<String> g = new HashSet<>();
+			g.add(COMPILE_OPTIONS);
+			g.add(JAVAC_OPTIONS);
+			g.add(JAVA_OPTIONS);
+			g.add(NATIVE_OPTIONS);
+			g.add(RUNTIME_OPTIONS);
+			GLOBAL_DIRECTIVES = Collections.unmodifiableSet(g);
+		}
 	}
 
 	public abstract Stream<Directive> getAll();
@@ -264,15 +284,35 @@ public abstract class Directives {
 
 	@NonNull
 	protected Stream<String> collectDirective(String name) {
-		Stream<String> javaOptions = getAll()
+		Stream<String> values = getAll()
 			.filter(d -> d.getName().equals(name))
 			.map(Directive::getValue);
-
-		String envOptions = System.getenv("JBANG_APP_" + name);
-		if (envOptions != null) {
-			javaOptions = Stream.concat(javaOptions, Stream.of(envOptions));
+		// Options directives are handled once at project level (ProjectBuilder) to
+		// avoid
+		// duplication with multiple //SOURCES files. All other directives still pick up
+		// JBANG_APP_<NAME> here; their consumers tolerate repeated identical values.
+		if (!isGlobalDirective(name)) {
+			String envVal = System.getenv("JBANG_APP_" + name);
+			if (envVal != null) {
+				values = Stream.concat(values, Stream.of(envVal));
+			}
 		}
-		return javaOptions;
+		return values;
+	}
+
+	/**
+	 * Returns true if this directive is applied once at project level. Per-source
+	 * injection of JBANG_APP_&lt;NAME&gt; is skipped for global directives.
+	 */
+	public static boolean isGlobalDirective(String name) {
+		return Names.GLOBAL_DIRECTIVES.contains(name);
+	}
+
+	/**
+	 * Parses a space-separated (with quote support) options string into a list.
+	 */
+	public static List<String> parseSpaceSeparatedOptions(String options) {
+		return quotedStringToList(Q2TL_SPACES, options);
 	}
 
 	private static final Pattern Q2TL_SPACES = Pattern.compile("[^\\s\"']+|\"([^\"]*)\"|'([^']*)'");

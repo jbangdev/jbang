@@ -48,6 +48,7 @@ import dev.jbang.resources.resolvers.RemoteResourceResolver;
 import dev.jbang.resources.resolvers.RenamingScriptResourceResolver;
 import dev.jbang.source.buildsteps.JarBuildStep;
 import dev.jbang.source.parser.Directives;
+import dev.jbang.source.parser.Directives.Names;
 import dev.jbang.source.parser.KeyValue;
 import dev.jbang.source.sources.JavaSource;
 import dev.jbang.util.JavaUtil;
@@ -545,6 +546,11 @@ public class ProjectBuilder {
 		updateAllSources(prj, replaceAllProps(additionalSources));
 		ss.addResources(
 				allToFileRef(allToKV(replaceAllProps(additionalResources)), null, ResourceResolver.forResources()));
+		// Apply JBANG_APP_* env vars exactly once per project (env > sources, < CLI
+		// flags)
+		prj.addRuntimeOptions(envOptions(Names.RUNTIME_OPTIONS, Names.JAVA_OPTIONS));
+		ss.addCompileOptions(envOptions(Names.COMPILE_OPTIONS, Names.JAVAC_OPTIONS));
+		ss.addNativeOptions(envOptions(Names.NATIVE_OPTIONS));
 		ss.addCompileOptions(compileOptions);
 		ss.addNativeOptions(nativeOptions);
 		prj.putProperties(properties);
@@ -576,6 +582,17 @@ public class ProjectBuilder {
 			prj.setJdkManager(JavaUtil.defaultJdkManager());
 		}
 		return prj;
+	}
+
+	private List<String> envOptions(String... directiveNames) {
+		List<String> result = new ArrayList<>();
+		for (String name : directiveNames) {
+			String envVal = System.getenv("JBANG_APP_" + name);
+			if (envVal != null) {
+				result.addAll(Directives.parseSpaceSeparatedOptions(envVal));
+			}
+		}
+		return result;
 	}
 
 	private void updateAllSources(Project prj, List<String> sources) {
