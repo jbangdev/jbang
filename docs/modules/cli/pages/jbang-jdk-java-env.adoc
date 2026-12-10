@@ -8,11 +8,14 @@ jbang jdk java-env -- Prints out the environment variables needed to use the giv
 
 [source]
 ----
-jbang jdk java-env [OPTIONS] [<versionOrId>]
+jbang jdk java-env [OPTIONS] [<versionOrRef>]
 ----
 
 Prints the shell commands that put a jbang-managed JDK on PATH and set
 JAVA_HOME. Evaluate the output to use that JDK in your current shell.
+Pass any reference that 'jbang run' accepts — a script, alias, GAV, or .jar —
+to use the Java version that reference requires (//JAVA directive, alias java field,
+or Build-Jdk manifest entry).
 
 Examples:
 
@@ -20,6 +23,10 @@ Examples:
 ----
 eval $(jbang jdk java-env 21)
 jbang jdk java-env 21
+eval $(jbang jdk java-env myapp.java)
+eval $(jbang jdk java-env myalias)
+eval $(jbang jdk java-env myapp.jar)
+eval $(jbang jdk java-env com.example:myapp:1.0)
 ----
 
 
@@ -63,6 +70,6 @@ Disable .netrc authentication lookup.
 
 == ARGUMENTS
 
-*<versionOrId>*::
-The version of the JDK to select
+*<versionOrRef>*::
+A version, JDK id, or any reference that 'jbang run' accepts (file, URL, alias, GAV, .jar)
 
