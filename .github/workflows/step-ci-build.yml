@@ -290,7 +290,7 @@ jobs:
           path: build
       - name: Write out Unit Test report annotation for forked repo
         if: failure()
-        uses: mikepenz/action-junit-report@v6.4.1
+        uses: mikepenz/action-junit-report@v6.7.1
         with:
           report_paths: 'build/test-results/test/TEST-*.xml'
           annotate_only: true # forked repo cannot write to checks so just do annotations
@@ -419,7 +419,7 @@ jobs:
           path: build
       - name: Write out Unit Test report annotation for forked repo
         if: failure()
-        uses: mikepenz/action-junit-report@v6.4.1
+        uses: mikepenz/action-junit-report@v6.7.1
         with:
           report_paths: 'build/test-results/integrationTest/TEST-*.xml'
           annotate_only: true # forked repo cannot write to checks so just do annotations
