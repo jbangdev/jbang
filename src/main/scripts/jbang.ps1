@@ -159,8 +159,6 @@ if ($env:JBANG_USE_NATIVE -eq "true") {
     $binaryPath="$PSScriptRoot\jbang.bin-windows-${jbang_arch}.exe"
   } elseif (Test-Path "$PSScriptRoot\jbang.bin.exe") {
     $binaryPath="$PSScriptRoot\jbang.bin.exe"
-  } else {
-    [Console]::Error.WriteLine("WARNING: JBang native binary (jbang.bin-windows-${jbang_arch}.exe or jbang.bin.exe) not found in $PSScriptRoot")
   }
 }
 if (-not $binaryPath) {
@@ -169,6 +167,9 @@ if (-not $binaryPath) {
     $jarPath="$PSScriptRoot\jbang.jar"
   } elseif (Test-Path "$PSScriptRoot\.jbang\jbang.jar") {
     $jarPath="$PSScriptRoot\.jbang\jbang.jar"
+  }
+  if ($env:JBANG_USE_NATIVE -eq "true" -and $jarPath -and -not $env:_JBANG_NATIVE_WARNED) {
+    [Console]::Error.WriteLine("WARNING: JBang native binary (jbang.bin-windows-${jbang_arch}.exe or jbang.bin.exe) not found in $PSScriptRoot")
   }
 }
 if (-not $binaryPath -and -not $jarPath) {
