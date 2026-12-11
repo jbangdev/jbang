@@ -102,6 +102,19 @@ public class TestCatalog extends BaseTest {
 	}
 
 	@Test
+	void testRemoveCommandReportsCatalogLocation() throws Exception {
+		CaptureResult<Integer> result = captureOutput(() -> JBang.execute("catalog", "remove", "test"));
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(result.err, containsString("Catalog 'test' removed from '" + catsFile + "'"));
+		assertThat(Catalog.get(catsFile).catalogs, not(hasKey("test")));
+
+		CaptureResult<Integer> missingResult = captureOutput(() -> JBang.execute("catalog", "remove", "nonexistent"));
+		assertThat(missingResult.result, equalTo(ExitException.EXIT_OK));
+		assertThat(missingResult.err, containsString("Catalog 'nonexistent' not found"));
+		assertThat(missingResult.err, not(containsString("removed from")));
+	}
+
+	@Test
 	void testInvalidCatalogJson() throws IOException {
 		Path badCatalogFile = cwdDir.resolve("bad-catalog.json");
 		Files.write(badCatalogFile, badCatalog.getBytes());
@@ -199,5 +212,27 @@ public class TestCatalog extends BaseTest {
 	void testNameFromUrlWithUserInfo() throws IOException {
 		String name = CatalogUtil.nameFromRef("https://user@example.com/path/my-app.jar");
 		assertThat(name, equalTo("my-app"));
+	}
+
+	@Test
+	void testSimplifyRef() {
+		assertThat(Catalog.simplifyRef("someorg/jbang-catalog"), equalTo("someorg"));
+		assertThat(Catalog.simplifyRef("someorg/jbang-catalog~sub/path"), equalTo("someorg~sub/path"));
+		assertThat(Catalog.simplifyRef("someorg/somerepo/jbang-catalog"),
+				equalTo("someorg/somerepo/jbang-catalog"));
+		assertThat(Catalog.simplifyRef("someorg/somerepo/jbang-catalog~sub/path"),
+				equalTo("someorg/somerepo/jbang-catalog~sub/path"));
+		assertThat(Catalog.simplifyRef("someorg/jbang-catalog/jbang-catalog"),
+				equalTo("someorg/jbang-catalog/jbang-catalog"));
+		assertThat(Catalog.simplifyRef("someorg/jbang-catalog/main"),
+				equalTo("someorg/jbang-catalog/main"));
+		assertThat(Catalog.simplifyRef("/tmp/dir/jbang-catalog"),
+				equalTo("/tmp/dir/jbang-catalog"));
+		assertThat(Catalog.simplifyRef("./jbang-catalog"),
+				equalTo("./jbang-catalog"));
+		assertThat(Catalog.simplifyRef("https://github.com/someorg/somerepo/blob/jbang-catalog/jbang-catalog.json"),
+				equalTo("someorg/somerepo/jbang-catalog"));
+		assertThat(Catalog.simplifyRef("https://github.com/someorg/jbang-catalog/blob/HEAD/jbang-catalog.json"),
+				equalTo("someorg"));
 	}
 }

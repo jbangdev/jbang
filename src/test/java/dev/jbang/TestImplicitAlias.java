@@ -9,6 +9,7 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 
 import dev.jbang.catalog.Alias;
+import dev.jbang.catalog.Catalog;
 import dev.jbang.catalog.ImplicitCatalogRef;
 
 /**
@@ -26,6 +27,16 @@ public class TestImplicitAlias extends BaseTest {
 				ImplicitCatalogRef.parse("jbangdev~hello")
 					.repoUrl("https://github.com/", "/blob/"),
 				Matchers.equalTo("https://github.com/jbangdev/jbang-catalog/blob/HEAD/hello/jbang-catalog.json"));
+		assertThat(
+				ImplicitCatalogRef.parse(Catalog.simplifyRef("someorg/somerepo/jbang-catalog"))
+					.repoUrl("https://github.com/", "/blob/"),
+				Matchers.equalTo(
+						"https://github.com/someorg/somerepo/blob/jbang-catalog/jbang-catalog.json"));
+		assertThat(
+				ImplicitCatalogRef.parse(Catalog.simplifyRef("someorg/somerepo/jbang-catalog~sub"))
+					.repoUrl("https://github.com/", "/blob/"),
+				Matchers.equalTo(
+						"https://github.com/someorg/somerepo/blob/jbang-catalog/sub/jbang-catalog.json"));
 	}
 
 	@Test
