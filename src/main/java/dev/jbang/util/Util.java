@@ -216,7 +216,32 @@ public class Util {
 	}
 
 	public static Path getCwd() {
-		return cwd != null ? cwd : Paths.get("").toAbsolutePath();
+		if (cwd == null) {
+			cwd = determineCwd(System.getenv("PWD"), Paths.get("").toAbsolutePath());
+		}
+		return cwd;
+	}
+
+	/**
+	 * Determines the current directory to use. The JVM only knows the physical
+	 * working directory (user.dir, all symbolic links resolved), but shells export
+	 * the logical path in $PWD, with symbolic links intact (e.g. /tmp instead of
+	 * macOS' /private/tmp). We prefer the logical path, but only when it verifiably
+	 * refers to the same directory the JVM was started in; a missing, stale or
+	 * unusable $PWD falls back to the physical path.
+	 */
+	static Path determineCwd(String pwdEnv, Path physical) {
+		if (pwdEnv != null && !pwdEnv.isEmpty()) {
+			try {
+				Path logical = Paths.get(pwdEnv);
+				if (logical.isAbsolute() && logical.toRealPath().equals(physical.toRealPath())) {
+					return logical.normalize();
+				}
+			} catch (Exception e) {
+				// invalid or stale $PWD, ignore
+			}
+		}
+		return physical;
 	}
 
 	public static void setCwd(Path cwd) {

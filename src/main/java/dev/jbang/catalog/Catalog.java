@@ -147,6 +147,22 @@ public class Catalog {
 		return result.normalize().toString();
 	}
 
+	private static String relativizeIn(Path base, Path target) {
+		if (base.getRoot().equals(target.getRoot())) {
+			return base.relativize(target).normalize().toString();
+		} else {
+			return target.normalize().toString();
+		}
+	}
+
+	private static Path toRealPathSafe(Path path) {
+		try {
+			return path.toRealPath();
+		} catch (IOException e) {
+			return path.toAbsolutePath().normalize();
+		}
+	}
+
 	String relativize(String scriptRef) {
 		if (!Util.isRemoteRef(scriptRef) && !isValidCatalogReference(scriptRef)) {
 			// If the scriptRef points to an existing file on the local filesystem
@@ -161,11 +177,19 @@ public class Catalog {
 			if (!Util.isAbsoluteRef(scriptRef)
 					&& !Util.isRemoteRef(baseRef)
 					&& (!isValidName(scriptRef) || Files.isRegularFile(script))) {
+				// First relativize using the paths as given, which preserves any
+				// symbolic links in them (they might be used intentionally)
 				Path base = Paths.get(baseRef);
-				if (base.getRoot().equals(script.getRoot())) {
-					scriptRef = base.relativize(script.toAbsolutePath()).normalize().toString();
-				} else {
-					scriptRef = script.toAbsolutePath().normalize().toString();
+				scriptRef = relativizeIn(base, script.toAbsolutePath());
+				// But when one of base and script goes through a symbolic link
+				// while the other uses the resolved path (e.g. /tmp vs
+				// /private/tmp on macOS) that produces a ref that doesn't lead
+				// back to the script; only then redo the calculation with
+				// symlinks fully resolved on both sides.
+				// NB: deliberately not normalize()d, "link/.." must be resolved
+				// by the file system, not textually
+				if (!Files.exists(base.resolve(scriptRef))) {
+					scriptRef = relativizeIn(toRealPathSafe(base), toRealPathSafe(script));
 				}
 			}
 			if (!Util.isRemoteRef(baseRef)
