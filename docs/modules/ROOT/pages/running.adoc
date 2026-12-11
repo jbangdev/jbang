@@ -71,6 +71,13 @@ jbang run -Dvisualvm.display.name=My-Java-App myapp.java
 While the application is running, look for `My-Java-App` under *Local* in VisualVM's *Applications* window.
 This also works when running a JAR file: replace `myapp.java` with the path to your JAR.
 
+== JBang System Properties
+
+Scripts run by JBang get a few system properties from the reserved `jbang.*` namespace:
+
+* `jbang.version` - the version of JBang that launched the script (e.g. `System.getProperty("jbang.version")`). An explicit `-Djbang.version=...` on the command line takes precedence.
+* `jbang.app.version` - the requested version when running a pinned alias, see xref:alias_catalogs.adoc[Aliases and Catalogs].
+
 == `java`, `javac` and `nativeimage` Options
 
 You can pass options directly from JBang to the compiler and runtime tools that it uses to build and run your code.

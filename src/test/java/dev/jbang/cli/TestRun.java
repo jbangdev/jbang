@@ -361,6 +361,24 @@ public class TestRun extends BaseTest {
 	}
 
 	@Test
+	void testJBangVersionProperty() throws IOException {
+		environmentVariables.clear("JAVA_HOME");
+		String arg = examplesTestFolder.resolve("helloworld.java").toAbsolutePath().toString();
+		Run run = JBang.parseCommand("run", arg);
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project code = pb.build(arg);
+		String result = Project.codeBuilder(BuildContext.forProject(code)).build().build().generate();
+		assertThat(result, containsString("-Djbang.version=" + Util.getJBangVersion()));
+		// explicit -Djbang.version wins
+		Run run2 = JBang.parseCommand("run", "-Djbang.version=overridden", arg);
+		ProjectBuilder pb2 = run2.createProjectBuilderForRun();
+		Project code2 = pb2.build(arg);
+		String result2 = Project.codeBuilder(BuildContext.forProject(code2)).build().build().generate();
+		assertThat(result2, containsString("-Djbang.version=overridden"));
+		assertThat(result2, not(containsString("-Djbang.version=" + Util.getJBangVersion())));
+	}
+
+	@Test
 	void testHelloWorldJar() throws IOException {
 
 		environmentVariables.clear("JAVA_HOME");
