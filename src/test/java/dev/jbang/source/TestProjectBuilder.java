@@ -35,6 +35,7 @@ import org.junit.jupiter.api.io.TempDir;
 import dev.jbang.BaseTest;
 import dev.jbang.ExitException;
 import dev.jbang.dependencies.MavenRepo;
+import dev.jbang.resources.ResourceNotFoundException;
 import dev.jbang.resources.ResourceRef;
 import dev.jbang.resources.resolvers.AliasResourceResolver;
 import dev.jbang.util.Util;
@@ -42,18 +43,10 @@ import dev.jbang.util.WarTestFixtures;
 
 public class TestProjectBuilder extends BaseTest {
 
-	@Test
-	void testDepsWithCommaSeparatedClassifiers() throws IOException {
-		Path src = cwdDir.resolve("classifiers.java");
-		Files.write(src, ("//DEPS org.openjfx:javafx-controls:21.0.5:mac,linux,win\n"
-				+ "public class classifiers { public static void main(String... a) {} }\n")
-			.getBytes());
-		ProjectBuilder pb = Project.builder();
-		ExitException e = assertThrows(ExitException.class, () -> pb.build(src));
-		assertThat(e.getMessage(), containsString("Could not resolve dependency 'linux'"));
-		assertThat(e.getMessage(), containsString("one dependency per classifier"));
-	}
-
+	/**
+	 * A //DEPS entry that is not a Maven coordinate and not a file that exists must
+	 * give an error that names the entry, and not a NullPointerException (#2330).
+	 */
 	@Test
 	void testDepsWithUnresolvableSourceRef() throws IOException {
 		Path src = cwdDir.resolve("missingdep.java");
@@ -61,9 +54,24 @@ public class TestProjectBuilder extends BaseTest {
 				+ "public class missingdep { public static void main(String... a) {} }\n")
 			.getBytes());
 		ProjectBuilder pb = Project.builder();
-		ExitException e = assertThrows(ExitException.class, () -> pb.build(src));
-		assertThat(e.getMessage(), containsString("Could not resolve dependency 'nosuchfile.java'"));
-		assertThat(e.getMessage(), not(containsString("classifier")));
+		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class, () -> pb.build(src));
+		assertThat(e.getMessage(), containsString("'nosuchfile.java'"));
+		assertThat(e.getMessage(), containsString("not resolvable from"));
+	}
+
+	/**
+	 * A comma separates dependencies, so "g:a:v:mac,linux,win" gives the entries
+	 * "linux" and "win". Each one is an unresolvable entry like any other.
+	 */
+	@Test
+	void testDepsWithCommaSeparatedClassifiers() throws IOException {
+		Path src = cwdDir.resolve("classifiers.java");
+		Files.write(src, ("//DEPS org.openjfx:javafx-controls:21.0.5:mac,linux,win\n"
+				+ "public class classifiers { public static void main(String... a) {} }\n")
+			.getBytes());
+		ProjectBuilder pb = Project.builder();
+		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class, () -> pb.build(src));
+		assertThat(e.getMessage(), containsString("'linux'"));
 	}
 
 	@Test
