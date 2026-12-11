@@ -4,7 +4,6 @@ import static dev.jbang.dependencies.DependencyUtil.toMavenRepo;
 import static dev.jbang.util.JavaUtil.defaultJdkManager;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.arrayWithSize;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
@@ -14,7 +13,6 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -139,16 +137,36 @@ class DependencyResolverTest extends BaseTest {
 		assertEquals(2, artifacts.size());
 	}
 
+	/**
+	 * A custom local repository folder must receive the resolved artifacts. The
+	 * folder is empty for every run, so the artifacts come from a file repository
+	 * of the test and not from Maven Central (which rate limits CI with HTTP 429).
+	 */
 	@Test
-	void testResolveDependenciesAltRepo(@TempDir File altrepo) {
-		List<String> deps = Arrays.asList("com.offbytwo:docopt:0.6.0.20150202", "log4j:log4j:1.2+");
+	void testResolveDependenciesAltRepo(@TempDir Path tmp) throws IOException {
+		Path repo = tmp.resolve("repo");
+		writePom(repo, "alt-a", "1.0", "");
+		writePom(repo, "alt-b", "1.2", "");
+		writePom(repo, "alt-b", "1.3", "");
+		Files.write(repo.resolve("example/alt-b/maven-metadata.xml"), Collections.singletonList(
+				"<metadata><groupId>example</groupId><artifactId>alt-b</artifactId><versioning><versions>"
+						+ "<version>1.2</version><version>1.3</version></versions></versioning></metadata>"));
+		Path altrepo = tmp.resolve("altrepo");
+
 		List<ArtifactInfo> artifacts = ArtifactResolver.Builder
 			.create()
-			.localFolder(altrepo.toPath())
+			.localFolder(altrepo)
+			.repositories(Collections.singletonList(new MavenRepo("testrepo", repo.toUri().toString())))
 			.build()
-			.resolve(deps);
-		assertEquals(2, artifacts.size());
-		assertThat(altrepo.listFiles(), arrayWithSize(6)); // +1 is prefix file
+			.resolve(Arrays.asList("example:alt-a:1.0", "example:alt-b:1.2+"));
+
+		assertThat(artifacts.stream().map(a -> a.getCoordinate().toCanonicalForm()).collect(Collectors.toList()),
+				containsInAnyOrder("example:alt-a:jar:1.0", "example:alt-b:jar:1.3"));
+		for (ArtifactInfo artifact : artifacts) {
+			assertTrue(artifact.getFile().startsWith(altrepo),
+					artifact.getFile() + " is not in the custom local repository " + altrepo);
+			assertTrue(Files.isRegularFile(artifact.getFile()), artifact.getFile() + " does not exist");
+		}
 	}
 
 	/**
