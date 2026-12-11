@@ -555,7 +555,7 @@ public class Jdk extends BaseCommand {
 				Path home = ((dev.jbang.devkitman.Jdk.InstalledJdk) jdk).home();
 				String homeStr = Util.pathToString(home);
 				String homeOsStr = Util.pathToOsString(home);
-				String fullCmd = CommandBuffer.of(args).asCommandLine();
+				String fullCmd = CommandBuffer.of(args).runByStartupScript().asCommandLine();
 				switch (Util.getShell()) {
 				case bash:
 					fullCmd = "env PATH=\"" + homeStr + "/bin:$PATH\" JAVA_HOME='" + homeOsStr + "' " + fullCmd;

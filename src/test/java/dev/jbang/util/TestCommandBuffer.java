@@ -188,11 +188,26 @@ public class TestCommandBuffer extends BaseTest {
 
 	@Test
 	void testEmptyArgumentForLegacyPowershell() {
-		assertThat(CommandBuffer.escapePowershellArgument("", true), equalTo("'\"\"'"));
-		assertThat(CommandBuffer.escapePowershellArgument("", false), equalTo("''"));
+		environmentVariables.set(Util.JBANG_PS_LEGACY_ARGUMENT_PASSING, "true");
+
+		// the start script runs this command right away, in the same PowerShell
+		assertThat(CommandBuffer.of("java", "", "x").shell(Util.Shell.powershell).runByStartupScript().asCommandLine(),
+				equalTo("java '\"\"' x"));
+		// a stored command, such as an installed launcher, can run in another
+		// PowerShell later, so it does not depend on the current one
+		assertThat(CommandBuffer.of("jbang", "", "x").shell(Util.Shell.powershell).asCommandLine(),
+				equalTo("jbang '' x"));
 		// only an empty argument changes
-		assertThat(CommandBuffer.escapePowershellArgument("a b", true), equalTo("'a b'"));
-		assertThat(CommandBuffer.escapePowershellArgument("x", true), equalTo("x"));
+		assertThat(
+				CommandBuffer.of("java", "a b", "x").shell(Util.Shell.powershell).runByStartupScript().asCommandLine(),
+				equalTo("java 'a b' x"));
+	}
+
+	@Test
+	void testEmptyArgumentForPowershell() {
+		environmentVariables.set(Util.JBANG_PS_LEGACY_ARGUMENT_PASSING, "false");
+		assertThat(CommandBuffer.of("java", "", "x").shell(Util.Shell.powershell).runByStartupScript().asCommandLine(),
+				equalTo("java '' x"));
 	}
 
 	@Test

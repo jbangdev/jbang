@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 public class CommandBuffer {
 	private List<String> arguments;
 	private Util.Shell shell = Util.getShell();
+	private boolean powershellLegacyArgumentPassing;
 
 	// 8192 character command line length limit imposed by CMD.EXE
 	public static final int MAX_LENGTH_WINCLI = 8000;
@@ -58,6 +59,19 @@ public class CommandBuffer {
 		return this;
 	}
 
+	/**
+	 * Tells that the start script (jbang, jbang.cmd or jbang.ps1) runs this command
+	 * right away. In a PowerShell that drops an empty argument when it calls a
+	 * native program (see {@link Util#isPowershellLegacyArgumentPassing()}), an
+	 * empty argument is then written as <code>'""'</code>. Do not use this for a
+	 * command that is stored, such as an installed launcher: the PowerShell that
+	 * runs it later can be another one.
+	 */
+	public CommandBuffer runByStartupScript() {
+		this.powershellLegacyArgumentPassing = Util.isPowershellLegacyArgumentPassing();
+		return this;
+	}
+
 	public ProcessBuilder asProcessBuilder() {
 		List<String> args = arguments.stream()
 			.map(a -> escapeProcessBuilderArgument(a, shell))
@@ -66,7 +80,7 @@ public class CommandBuffer {
 	}
 
 	public String asCommandLine() {
-		return String.join(" ", escapeShellArguments(arguments, shell));
+		return String.join(" ", escapeShellArguments(arguments, shell, powershellLegacyArgumentPassing));
 	}
 
 	public CommandBuffer usingArgsFile() throws IOException {
@@ -132,18 +146,25 @@ public class CommandBuffer {
 	 * Escapes list of arguments where necessary using the way of escaping that is
 	 * appropriate for the shell we're running in
 	 */
-	private static List<String> escapeShellArguments(List<String> args, Util.Shell shell) {
-		return args.stream().map(arg -> escapeShellArgument(arg, shell)).collect(Collectors.toList());
+	private static List<String> escapeShellArguments(List<String> args, Util.Shell shell,
+			boolean powershellLegacyArgumentPassing) {
+		return args.stream()
+			.map(arg -> escapeShellArgument(arg, shell, powershellLegacyArgumentPassing))
+			.collect(Collectors.toList());
 	}
 
 	public static String escapeShellArgument(String arg, Util.Shell shell) {
+		return escapeShellArgument(arg, shell, false);
+	}
+
+	private static String escapeShellArgument(String arg, Util.Shell shell, boolean powershellLegacyArgumentPassing) {
 		switch (shell) {
 		case bash:
 			return escapeBashArgument(arg);
 		case cmd:
 			return escapeCmdArgument(arg);
 		case powershell:
-			return escapePowershellArgument(arg);
+			return escapePowershellArgument(arg, powershellLegacyArgumentPassing);
 		}
 		return arg;
 	}
@@ -170,10 +191,6 @@ public class CommandBuffer {
 			arg = "^\"" + arg + "^\"";
 		}
 		return arg;
-	}
-
-	private static String escapePowershellArgument(String arg) {
-		return escapePowershellArgument(arg, Util.isPowershellLegacyArgumentPassing());
 	}
 
 	static String escapePowershellArgument(String arg, boolean legacyArgumentPassing) {

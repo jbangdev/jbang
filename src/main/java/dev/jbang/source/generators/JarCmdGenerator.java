@@ -291,6 +291,7 @@ public class JarCmdGenerator extends BaseCmdGenerator<JarCmdGenerator> {
 	protected String generateCommandLineString(List<String> fullArgs) throws IOException {
 		return CommandBuffer.of(fullArgs)
 			.shell(shell)
+			.runByStartupScript()
 			.applyWindowsMaxCliLimit()
 			.asCommandLine();
 	}
