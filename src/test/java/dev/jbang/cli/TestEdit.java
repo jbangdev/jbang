@@ -26,6 +26,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import dev.jbang.*;
 import dev.jbang.ExitException;
+import dev.jbang.resources.ResourceRef;
 import dev.jbang.source.Project;
 import dev.jbang.source.ProjectBuilder;
 import dev.jbang.util.Util;
@@ -326,8 +327,8 @@ public class TestEdit extends BaseTest {
 	}
 
 	@Test
-	void testEditSandboxPortableHeaderNoWarning(@TempDir Path outputDir) throws Exception {
-		// A script using the portable '///' header should NOT warn.
+	void testEditSandboxExtensionlessPortableHeaderWarns(@TempDir Path outputDir) throws Exception {
+		// Without a known extension JBang edits a copy, also with the '///' header.
 		Path p = outputDir.resolve("hello");
 		Util.writeString(p,
 				"///usr/bin/env jbang \"$0\" \"$@\" ; exit $?\nclass hello { public static void main(String... args) {} }\n");
@@ -336,7 +337,34 @@ public class TestEdit extends BaseTest {
 				() -> JBang.execute("edit", "-b", "--no-open", p.toString()));
 
 		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(result.normalizedErr(), containsString("no known extension"));
+		assertThat(result.normalizedErr(), not(containsString("replace '#!'")));
+	}
+
+	@Test
+	void testEditSandboxJavaFileNoWarning(@TempDir Path outputDir) throws Exception {
+		// A '.java' file is edited in place, so there is no warning.
+		Path p = outputDir.resolve("hello.java");
+		Util.writeString(p,
+				"///usr/bin/env jbang \"$0\" \"$@\" ; exit $?\nclass hello { public static void main(String... args) {} }\n");
+
+		CaptureResult<Integer> result = captureOutput(
+				() -> JBang.execute("edit", "-b", "--no-open", p.toString()));
+
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
 		assertThat(result.normalizedErr(), not(containsString("[WARN]")));
+	}
+
+	@Test
+	void testShebangCheckIgnoresUrlAndInvalidPath(@TempDir Path outputDir) throws Exception {
+		// A URL is not a local file. On Windows it is not even a valid path.
+		// The check must skip it and must not throw.
+		Path copy = outputDir.resolve("hello.java");
+		Util.writeString(copy, "class hello {}\n");
+		Edit edit = new Edit();
+		edit.warnIfShebangConflict(
+				new Project(ResourceRef.forResolvedResource("https://example.com/hello", copy)));
+		edit.warnIfShebangConflict(new Project(ResourceRef.forResolvedResource("bad\u0000name", copy)));
 	}
 
 	@Test
