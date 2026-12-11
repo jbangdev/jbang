@@ -278,6 +278,21 @@ public interface ResourceRef extends ResourceResolver, Comparable<ResourceRef> {
 		List<Path> files = resolver.candidateFiles(resource);
 		String reason = files.isEmpty() ? "not found"
 				: "not found at " + files.stream().map(Path::toString).collect(Collectors.joining(" or "));
+		return forUnresolvable(resource, reason, resolver);
+	}
+
+	/**
+	 * Creates a {@code ResourceRef} for a resource string that cannot be used, for
+	 * the given reason. The reason also names the resource that has the reference
+	 * (see {@link ResourceResolver#getReferrer()}), if the resolver knows it.
+	 *
+	 * @param resource the resource string
+	 * @param reason   the reason why the resource cannot be used
+	 * @param resolver the resolver for the resources of the referrer
+	 * @return a {@code ResourceRef} instance
+	 */
+	static ResourceRef forUnresolvable(@NonNull String resource, @NonNull String reason,
+			@NonNull ResourceResolver resolver) {
 		ResourceRef referrer = resolver.getReferrer();
 		if (referrer != null && referrer.getOriginalResource() != null) {
 			reason += " (referenced from " + referrer.getOriginalResource() + ")";
@@ -399,6 +414,11 @@ public interface ResourceRef extends ResourceResolver, Comparable<ResourceRef> {
 		@Override
 		public ResourceRef resolve(String resource, boolean trusted) {
 			return wrappedRef.resolve(resource, trusted);
+		}
+
+		@Override
+		public @NonNull List<Path> candidateFiles(String resource) {
+			return wrappedRef.candidateFiles(resource);
 		}
 
 		@Override

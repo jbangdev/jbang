@@ -106,4 +106,27 @@ public class TestResourceResolver extends BaseTest {
 				ResourceResolver.forResources());
 		assertThat(twice.candidateFiles("x.txt"), contains(Util.getCwd().resolve("x.txt")));
 	}
+
+	@Test
+	void testWrappedRefPassesOnCandidateFiles(@TempDir Path temp) throws IOException {
+		Path script = Files.write(temp.resolve("main.java"), "class main {}".getBytes());
+		ResourceRef scriptRef = ResourceResolver.forResources().resolve(script.toString());
+		ResourceRef wrapped = new ResourceRef.WrappedResourceRef(scriptRef);
+		assertThat(wrapped.candidateFiles("other.java"), contains(temp.resolve("other.java")));
+	}
+
+	@Test
+	void testUnresolvableWithReasonNamesTheReferrer(@TempDir Path temp) throws IOException {
+		Path script = Files.write(temp.resolve("main.java"), "class main {}".getBytes());
+		ResourceRef scriptRef = ResourceResolver.forResources().resolve(script.toString());
+
+		ResourceRef ref = ResourceRef.forUnresolvable("http://host/a.txt", "Could not download http://host/a.txt",
+				scriptRef);
+		assertThat(ref.getUnresolvedReason().get(),
+				equalTo("Could not download http://host/a.txt (referenced from " + script + ")"));
+
+		// no referrer, no addition
+		ResourceRef plain = ResourceRef.forUnresolvable("x", "some reason", ResourceResolver.forResources());
+		assertThat(plain.getUnresolvedReason().get(), equalTo("some reason"));
+	}
 }
