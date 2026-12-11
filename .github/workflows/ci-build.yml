@@ -29,4 +29,8 @@ jobs:
     with:
       debug_enabled: ${{ inputs.debug_enabled || false }}
       debug_detached: ${{ inputs.debug_detached || true }}
+      # See "macOS jobs" in step-ci-build.yml. Two repository variables turn the
+      # macOS jobs off for a gate when their value is "false". Any other value,
+      # or no variable, means on.
+      macos: ${{ (github.event_name != 'pull_request' || vars.CI_MACOS_ON_PULL_REQUEST != 'false') && (github.event_name != 'merge_group' || vars.CI_MACOS_ON_MERGE_QUEUE != 'false') }}
       

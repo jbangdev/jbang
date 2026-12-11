@@ -213,4 +213,26 @@ public class TestCatalog extends BaseTest {
 		String name = CatalogUtil.nameFromRef("https://user@example.com/path/my-app.jar");
 		assertThat(name, equalTo("my-app"));
 	}
+
+	@Test
+	void testSimplifyRef() {
+		assertThat(Catalog.simplifyRef("someorg/jbang-catalog"), equalTo("someorg"));
+		assertThat(Catalog.simplifyRef("someorg/jbang-catalog~sub/path"), equalTo("someorg~sub/path"));
+		assertThat(Catalog.simplifyRef("someorg/somerepo/jbang-catalog"),
+				equalTo("someorg/somerepo/jbang-catalog"));
+		assertThat(Catalog.simplifyRef("someorg/somerepo/jbang-catalog~sub/path"),
+				equalTo("someorg/somerepo/jbang-catalog~sub/path"));
+		assertThat(Catalog.simplifyRef("someorg/jbang-catalog/jbang-catalog"),
+				equalTo("someorg/jbang-catalog/jbang-catalog"));
+		assertThat(Catalog.simplifyRef("someorg/jbang-catalog/main"),
+				equalTo("someorg/jbang-catalog/main"));
+		assertThat(Catalog.simplifyRef("/tmp/dir/jbang-catalog"),
+				equalTo("/tmp/dir/jbang-catalog"));
+		assertThat(Catalog.simplifyRef("./jbang-catalog"),
+				equalTo("./jbang-catalog"));
+		assertThat(Catalog.simplifyRef("https://github.com/someorg/somerepo/blob/jbang-catalog/jbang-catalog.json"),
+				equalTo("someorg/somerepo/jbang-catalog"));
+		assertThat(Catalog.simplifyRef("https://github.com/someorg/jbang-catalog/blob/HEAD/jbang-catalog.json"),
+				equalTo("someorg"));
+	}
 }

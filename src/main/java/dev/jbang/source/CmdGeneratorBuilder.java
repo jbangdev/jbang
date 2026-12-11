@@ -143,7 +143,10 @@ public class CmdGeneratorBuilder {
 
 	private NativeCmdGenerator createNativeCmdGenerator() {
 		return new NativeCmdGenerator(ctx, createJarCmdGenerator())
-			.arguments(arguments);
+			.arguments(arguments)
+			.runtimeOptions(runtimeOptions)
+			.debugString(debugString)
+			.flightRecorderString(flightRecorderString);
 	}
 
 	private void updateFromAlias(Alias alias) {
