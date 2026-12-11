@@ -528,6 +528,21 @@ public class TestRun extends BaseTest {
 	}
 
 	@Test
+	void testGAVJarIsOnTheClassPathOnce() throws IOException {
+		environmentVariables.clear("JAVA_HOME");
+		String jar = "com.github.lalyos:jfiglet:0.0.9";
+
+		Run run = JBang.parseCommand("run", jar);
+
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project code = pb.build(jar);
+
+		String cmd = run.updateGeneratorForRun(CmdGenerator.builder(code)).build().generate();
+
+		assertThat(cmd.split(Pattern.quote("jfiglet-0.0.9.jar"), -1).length - 1, equalTo(1));
+	}
+
+	@Test
 	void testHelloWorldGAVWithExplicitMainClass() throws IOException {
 		environmentVariables.clear("JAVA_HOME");
 		String jar = "info.picocli:picocli-codegen:4.6.3";
@@ -910,6 +925,27 @@ public class TestRun extends BaseTest {
 		properties.put("value", "this value");
 		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(), properties),
 				equalTo("String[] args = {  }\nSystem.setProperty(\"value\",\"this value\");"));
+
+	}
+
+	@Test
+	void testGenArgsEscapesProperties() {
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("dir", "C:\\temp\\new")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"dir\",\"C:\\\\temp\\\\new\");"));
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("msg", "say \"hi\"")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"msg\",\"say \\\"hi\\\"\");"));
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("a\\b", "x")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"a\\\\b\",\"x\");"));
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("plain.key", "plain value")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"plain.key\",\"plain value\");"));
 
 	}
 

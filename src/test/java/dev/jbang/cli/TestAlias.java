@@ -607,4 +607,29 @@ public class TestAlias extends BaseTest {
 		assertThat(exception.getMessage(), containsString("Invalid alias"));
 	}
 
+	@Test
+	void testRemoveReportsCatalogLocation() throws Exception {
+		Path globalCatalog = jbangTempDir.resolve(Catalog.JBANG_CATALOG_JSON);
+		CaptureResult<Integer> nearestResult = captureOutput(() -> JBang.execute("alias", "remove", "one"));
+		assertThat(nearestResult.result, equalTo(ExitException.EXIT_OK));
+		assertThat(nearestResult.err, containsString("Alias 'one' removed from '" + globalCatalog + "'"));
+		assertThat(Alias.get("one"), nullValue());
+
+		Path cwd = Util.getCwd();
+		Path testFile = cwd.resolve("local.java");
+		Files.write(testFile, "// Local test".getBytes());
+		Path localCatalog = cwd.resolve(Catalog.JBANG_CATALOG_JSON);
+		JBang.execute("alias", "add", "-f", cwd.toString(), "--name=localone", testFile.toString());
+
+		CaptureResult<Integer> fileResult = captureOutput(
+				() -> JBang.execute("alias", "remove", "-f", localCatalog.toString(), "localone"));
+		assertThat(fileResult.result, equalTo(ExitException.EXIT_OK));
+		assertThat(fileResult.err, containsString("Alias 'localone' removed from '" + localCatalog + "'"));
+
+		CaptureResult<Integer> missingResult = captureOutput(() -> JBang.execute("alias", "remove", "nonexistent"));
+		assertThat(missingResult.result, equalTo(ExitException.EXIT_OK));
+		assertThat(missingResult.err, containsString("Alias 'nonexistent' not found"));
+		assertThat(missingResult.err, not(containsString("removed from")));
+	}
+
 }
