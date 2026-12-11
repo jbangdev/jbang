@@ -2,7 +2,6 @@ package dev.jbang.resources;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
-import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -17,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import dev.jbang.BaseTest;
+import dev.jbang.util.Util;
 
 public class TestResourceResolver extends BaseTest {
 
@@ -44,14 +44,13 @@ public class TestResourceResolver extends BaseTest {
 
 		ResourceRef ref = resolver.resolveOrUnresolvable(missing, true);
 		assertThat(ref.isResolved(), equalTo(false));
-		assertThat(ref.getUnresolvedReason().get(), equalTo("not resolvable from " + resolver.description()));
+		assertThat(ref.getUnresolvedReason().get(), equalTo("not found at " + missing));
 		assertThat(ref.getOriginalResource(), equalTo(missing));
 		assertThat(ref.exists(), equalTo(false));
 
-		// the error names the resource and the resolver that could not resolve it
+		// the error names the resource and the file that JBang looked for
 		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class, ref::getFile);
-		assertThat(e.getMessage(), containsString(missing));
-		assertThat(e.getMessage(), containsString("not resolvable from " + resolver.description()));
+		assertThat(e.getMessage(), equalTo("Could not read '" + missing + "': not found at " + missing));
 	}
 
 	@Test
@@ -82,5 +81,29 @@ public class TestResourceResolver extends BaseTest {
 		ResourceRef wrapped = new ResourceRef.WrappedResourceRef(unresolved);
 		assertThat(wrapped.isResolved(), equalTo(false));
 		assertThat(wrapped.getUnresolvedReason().get(), equalTo("some reason"));
+	}
+
+	@Test
+	void testCandidateFilesOfASibling(@TempDir Path temp) throws IOException {
+		Path dir = Files.createDirectories(temp.resolve("sub"));
+		Path script = Files.write(dir.resolve("main.java"), "class main {}".getBytes());
+		ResourceRef scriptRef = ResourceResolver.forResources().resolve(script.toString());
+		ResourceResolver siblings = ResourceResolver.combined(scriptRef,
+				ResourceResolver.trusting(ResourceResolver.forResources()));
+
+		// next to the script first, then relative to the current folder
+		assertThat(siblings.candidateFiles("other.java"),
+				contains(dir.resolve("other.java"), Util.getCwd().resolve("other.java")));
+
+		ResourceRef missing = siblings.resolveOrUnresolvable("other.java");
+		assertThat(missing.getUnresolvedReason().get(), equalTo("not found at " + dir.resolve("other.java")
+				+ " or " + Util.getCwd().resolve("other.java") + " (referenced from " + script + ")"));
+	}
+
+	@Test
+	void testCandidateFilesHasNoDuplicates() {
+		ResourceResolver twice = ResourceResolver.combined(ResourceResolver.forResources(),
+				ResourceResolver.forResources());
+		assertThat(twice.candidateFiles("x.txt"), contains(Util.getCwd().resolve("x.txt")));
 	}
 }

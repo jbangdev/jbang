@@ -651,7 +651,7 @@ public class TestInit extends BaseTest {
 		ExitException e = assertThrows(ExitException.class,
 				() -> checkedRun("init", "--template=gone-template", out.toString()));
 		assertThat(e.getMessage(), containsString("Could not find or load template"));
-		assertThat(e.getMessage(), containsString("gone.java.qute"));
+		assertThat(e.getMessage(), containsString("not found at " + tpl));
 		assertThat(out.toFile().exists(), is(false));
 	}
 
@@ -670,8 +670,7 @@ public class TestInit extends BaseTest {
 
 		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class,
 				() -> checkedRun("init", "--template=gone-plain-template", out.toString()));
-		assertThat(e.getMessage(), containsString("gone.java"));
-		assertThat(e.getMessage(), containsString("not resolvable from"));
+		assertThat(e.getMessage(), containsString("not found at " + tpl));
 		assertThat(out.toFile().exists(), is(false));
 	}
 }

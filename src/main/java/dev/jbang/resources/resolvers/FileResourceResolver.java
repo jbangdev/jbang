@@ -6,6 +6,8 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
@@ -30,6 +32,15 @@ public class FileResourceResolver implements ResourceResolver {
 	@Override
 	public String description() {
 		return "File Resource resolver";
+	}
+
+	@Override
+	public @NonNull List<Path> candidateFiles(String resource) {
+		try {
+			return Collections.singletonList(Util.getCwd().resolve(resource).normalize());
+		} catch (InvalidPathException e) {
+			return Collections.emptyList();
+		}
 	}
 
 	@Override
@@ -154,6 +165,19 @@ public class FileResourceResolver implements ResourceResolver {
 				}
 
 				@Override
+				public @NonNull List<Path> candidateFiles(String resource) {
+					if (!Util.isValidPath(resource)) {
+						return Collections.emptyList();
+					}
+					return resolver.candidateFiles(Paths.get(originalResource).resolve(resource).toString());
+				}
+
+				@Override
+				public @Nullable ResourceRef getReferrer() {
+					return FileResourceRef.this;
+				}
+
+				@Override
 				public @NonNull String description() {
 					return "Children of " + FileResourceRef.this.description();
 				}
@@ -168,6 +192,14 @@ public class FileResourceResolver implements ResourceResolver {
 			Path baseDir = Paths.get(originalResource);
 			String sibRef = baseDir.resolveSibling(resource).normalize().toString();
 			return resolver.resolve(sibRef, trusted);
+		}
+
+		@Override
+		public @NonNull List<Path> candidateFiles(String resource) {
+			if (!Util.isValidPath(resource)) {
+				return Collections.emptyList();
+			}
+			return resolver.candidateFiles(Paths.get(originalResource).resolveSibling(resource).normalize().toString());
 		}
 
 		@Override

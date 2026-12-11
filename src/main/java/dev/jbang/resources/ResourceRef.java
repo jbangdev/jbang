@@ -5,8 +5,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.NonNull;
@@ -105,6 +107,16 @@ public interface ResourceRef extends ResourceResolver, Comparable<ResourceRef> {
 			throw new ResourceNotFoundException(getOriginalResource(), "Resource is a parent");
 		}
 		throw new ResourceNotFoundException(getOriginalResource(), "Getting contents from resource not supported");
+	}
+
+	/**
+	 * A <code>ResourceRef</code> resolves other resources relative to itself, so it
+	 * is the referrer.
+	 */
+	@Override
+	@Nullable
+	default ResourceRef getReferrer() {
+		return this;
 	}
 
 	/**
@@ -252,6 +264,28 @@ public interface ResourceRef extends ResourceResolver, Comparable<ResourceRef> {
 	}
 
 	/**
+	 * Creates a {@code ResourceRef} for a resource string that the given resolver
+	 * did not recognize. The reason tells the user where JBang looked (see
+	 * {@link ResourceResolver#candidateFiles(String)}). The description of the
+	 * resolver goes to the verbose output.
+	 *
+	 * @param resource the resource string
+	 * @param resolver the resolver that did not recognize the resource string
+	 * @return a {@code ResourceRef} instance
+	 */
+	static ResourceRef forUnresolvable(@NonNull String resource, @NonNull ResourceResolver resolver) {
+		Util.verboseMsg("Could not resolve '" + resource + "' with " + resolver.description());
+		List<Path> files = resolver.candidateFiles(resource);
+		String reason = files.isEmpty() ? "not found"
+				: "not found at " + files.stream().map(Path::toString).collect(Collectors.joining(" or "));
+		ResourceRef referrer = resolver.getReferrer();
+		if (referrer != null && referrer.getOriginalResource() != null) {
+			reason += " (referenced from " + referrer.getOriginalResource() + ")";
+		}
+		return new UnresolvableResourceRef(resource, reason);
+	}
+
+	/**
 	 * Creates a new {@code ResourceRef} instance for the given resource string. It
 	 * does this by using a default resource resolver to resolve the resource string
 	 * to a file.
@@ -303,7 +337,7 @@ public interface ResourceRef extends ResourceResolver, Comparable<ResourceRef> {
 		@Override
 		public Path getFile() {
 			throw new ResourceNotFoundException(getOriginalResource(),
-					"Failed to get contents from resource '" + resource + "': " + reason);
+					"Could not read '" + resource + "': " + reason);
 		}
 
 		@Override

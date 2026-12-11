@@ -69,6 +69,8 @@ public class TestProjectBuilder extends BaseTest {
 			.findFirst()
 			.get();
 		assertUnresolvable(srcRef);
+		assertThat(srcRef.getUnresolvedReason().get(),
+				startsWith("not found at " + src.resolveSibling("nosuchsource.java")));
 
 		assertThat(prj.getMainSourceSet().getResources(), hasSize(1));
 		RefTarget file = prj.getMainSourceSet().getResources().get(0);
@@ -82,7 +84,7 @@ public class TestProjectBuilder extends BaseTest {
 
 	private static void assertUnresolvable(ResourceRef ref) {
 		assertThat(ref.isResolved(), is(false));
-		assertThat(ref.getUnresolvedReason().get(), startsWith("not resolvable from "));
+		assertThat(ref.getUnresolvedReason().get(), startsWith("not found at "));
 	}
 
 	/**
@@ -104,8 +106,7 @@ public class TestProjectBuilder extends BaseTest {
 		assertThat(depRef.getOriginalResource(), equalTo("nosuchfile.java"));
 
 		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class, prj::codeBuilder);
-		assertThat(e.getMessage(), containsString("'nosuchfile.java'"));
-		assertThat(e.getMessage(), containsString("not resolvable from"));
+		assertThat(e.getMessage(), startsWith("Could not read 'nosuchfile.java': not found at "));
 	}
 
 	/**

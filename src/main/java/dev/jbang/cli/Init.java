@@ -335,7 +335,8 @@ public class Init extends BaseCommand {
 		Template template = TemplateEngine.instance().getTemplate(templateRef);
 		if (template == null) {
 			throw new ExitException(ExitException.EXIT_INVALID_INPUT,
-					"Could not find or load template: " + templateRef);
+					"Could not find or load template '" + templateRef.getOriginalResource() + "'"
+							+ templateRef.getUnresolvedReason().map(r -> ": " + r).orElse(""));
 		}
 
 		if (outFile.toString().endsWith(".java")) {
