@@ -28,10 +28,10 @@ jbang jdk install --force 21
 == OPTIONS
 
 *--jdk-providers*=<jdk-providers>::
-Use the given providers to manage JDKs
+Use the given providers to manage JDKs. Valid providers: current, default, javahome, path, linked, jbang, linux, mac, mise, multihome, scoop, sdkman, windows, all
 
 *--jdk-distros*=<jdk-distros>::
-Use the given distributions to install new JDKs
+Use the given distributions to install new JDKs (default: temurin,aoj). The full list of distributions is provided by Foojay (https://api.foojay.io).
 
 *-f*, *--force*::
 Force installation even when already installed
