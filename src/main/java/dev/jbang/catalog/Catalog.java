@@ -2,6 +2,7 @@ package dev.jbang.catalog;
 
 import static dev.jbang.ExitException.EXIT_INVALID_INPUT;
 import static dev.jbang.ExitException.EXIT_UNEXPECTED_STATE;
+import static java.lang.Boolean.TRUE;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -330,7 +331,7 @@ public class Catalog {
 
 	static Catalog findImportedCatalogsWith(Catalog catalog, Function<Catalog, Catalog> accept) {
 		for (CatalogRef cr : catalog.catalogs.values()) {
-			if (cr.importItems() == Boolean.TRUE) {
+			if (TRUE.equals(cr.importItems())) {
 				try {
 					Catalog cat = Catalog.getByRef(cr.catalogRef());
 					Catalog result = accept.apply(cat);
@@ -509,10 +510,12 @@ public class Catalog {
 				return ref.toString();
 			}
 		} else if (!isValidCatalogReference(catalogRefString)) {
-			if (catalogRefString.endsWith("/" + JBANG_CATALOG_REPO)) {
-				return catalogRefString.substring(0, catalogRefString.length() - 14);
-			} else {
-				return catalogRefString.replace("/" + JBANG_CATALOG_REPO + "~", "~");
+			String[] parts = catalogRefString.split("~", 2);
+			String[] names = parts[0].split("/", 3);
+			if (names.length == 2 && !names[0].isEmpty()
+					&& !".".equals(names[0]) && !"..".equals(names[0])
+					&& JBANG_CATALOG_REPO.equals(names[1])) {
+				return parts.length == 2 ? names[0] + "~" + parts[1] : names[0];
 			}
 		}
 		return catalogRefString;

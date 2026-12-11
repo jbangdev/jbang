@@ -86,7 +86,7 @@ function Invoke-Download {
     while ($true) {
         $attempt++
         try {
-            Invoke-WebRequest "$url" -OutFile "$outFile"
+            Invoke-WebRequest -UseBasicParsing "$url" -OutFile "$outFile"
             return $true
         } catch {
             if ($attempt -gt $downloadRetry) {
@@ -159,8 +159,6 @@ if ($env:JBANG_USE_NATIVE -eq "true") {
     $binaryPath="$PSScriptRoot\jbang.bin-windows-${jbang_arch}.exe"
   } elseif (Test-Path "$PSScriptRoot\jbang.bin.exe") {
     $binaryPath="$PSScriptRoot\jbang.bin.exe"
-  } else {
-    [Console]::Error.WriteLine("WARNING: JBang native binary (jbang.bin-windows-${jbang_arch}.exe or jbang.bin.exe) not found in $PSScriptRoot")
   }
 }
 if (-not $binaryPath) {
@@ -169,6 +167,9 @@ if (-not $binaryPath) {
     $jarPath="$PSScriptRoot\jbang.jar"
   } elseif (Test-Path "$PSScriptRoot\.jbang\jbang.jar") {
     $jarPath="$PSScriptRoot\.jbang\jbang.jar"
+  }
+  if ($env:JBANG_USE_NATIVE -eq "true" -and $jarPath -and -not $env:_JBANG_NATIVE_WARNED) {
+    [Console]::Error.WriteLine("WARNING: JBang native binary (jbang.bin-windows-${jbang_arch}.exe or jbang.bin.exe) not found in $PSScriptRoot")
   }
 }
 if (-not $binaryPath -and -not $jarPath) {
@@ -202,7 +203,13 @@ if (-not $binaryPath -and -not $jarPath) {
     }
     [Console]::Error.WriteLine("Installing JBang...")
     Remove-Item -LiteralPath "$TDIR\urls\jbang" -Force -Recurse -ErrorAction Ignore >$null 2>&1
-    try { Expand-Archive -Path "$TDIR\urls\jbang.zip" -DestinationPath "$TDIR\urls"; $ok=$? } catch {
+    try {
+      # Windows PowerShell started (indirectly) from PowerShell 7 inherits its
+      # PSModulePath and autoloads PowerShell 7's Archive module, which fails
+      # there, so load the one that comes with the PowerShell we're running in
+      if ($PSVersionTable.PSVersion.Major -le 5) { Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Archive') }
+      Expand-Archive -Path "$TDIR\urls\jbang.zip" -DestinationPath "$TDIR\urls"; $ok=$?
+    } catch {
       $ok=$false
       $err=$_
     }
@@ -263,7 +270,11 @@ if (-not $binaryPath) {
         if (-not ($ok)) { [Console]::Error.WriteLine("Error downloading JDK"); exit 1 }
         [Console]::Error.WriteLine("Installing JDK $javaVersion...")
         Remove-Item -LiteralPath "$TDIR\jdks\$javaVersion.tmp" -Force -Recurse -ErrorAction Ignore >$null 2>&1
-        try { Expand-Archive -Path "$TDIR\bootstrap-jdk.zip" -DestinationPath "$TDIR\jdks\$javaVersion.tmp"; $ok=$? } catch { $ok=$false }
+        try {
+          # see the note at the JBang unzip above
+          if ($PSVersionTable.PSVersion.Major -le 5) { Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Archive') }
+          Expand-Archive -Path "$TDIR\bootstrap-jdk.zip" -DestinationPath "$TDIR\jdks\$javaVersion.tmp"; $ok=$?
+        } catch { $ok=$false }
         if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); break }
         $dirs=Get-ChildItem -Directory -Path "$TDIR\jdks\$javaVersion.tmp"
         foreach ($d in $dirs) {

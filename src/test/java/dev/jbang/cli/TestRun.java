@@ -81,6 +81,7 @@ import dev.jbang.source.ProjectBuilder;
 import dev.jbang.source.Source;
 import dev.jbang.source.buildsteps.JarBuildStep;
 import dev.jbang.source.generators.JshCmdGenerator;
+import dev.jbang.source.generators.NativeCmdGenerator;
 import dev.jbang.source.sources.JavaSource;
 import dev.jbang.util.CommandBuffer;
 import dev.jbang.util.JavaUtil;
@@ -528,6 +529,21 @@ public class TestRun extends BaseTest {
 	}
 
 	@Test
+	void testGAVJarIsOnTheClassPathOnce() throws IOException {
+		environmentVariables.clear("JAVA_HOME");
+		String jar = "com.github.lalyos:jfiglet:0.0.9";
+
+		Run run = JBang.parseCommand("run", jar);
+
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project code = pb.build(jar);
+
+		String cmd = run.updateGeneratorForRun(CmdGenerator.builder(code)).build().generate();
+
+		assertThat(cmd.split(Pattern.quote("jfiglet-0.0.9.jar"), -1).length - 1, equalTo(1));
+	}
+
+	@Test
 	void testHelloWorldGAVWithExplicitMainClass() throws IOException {
 		environmentVariables.clear("JAVA_HOME");
 		String jar = "info.picocli:picocli-codegen:4.6.3";
@@ -914,6 +930,27 @@ public class TestRun extends BaseTest {
 	}
 
 	@Test
+	void testGenArgsEscapesProperties() {
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("dir", "C:\\temp\\new")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"dir\",\"C:\\\\temp\\\\new\");"));
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("msg", "say \"hi\"")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"msg\",\"say \\\"hi\\\"\");"));
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("a\\b", "x")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"a\\\\b\",\"x\");"));
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("plain.key", "plain value")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"plain.key\",\"plain value\");"));
+
+	}
+
+	@Test
 	void testBuildPom(@TempDir File output) throws IOException, ParserConfigurationException, SAXException {
 
 		String base = "///usr/bin/env jbang \"$0\" \"$@\" ; exit $?\n" +
@@ -1248,6 +1285,24 @@ public class TestRun extends BaseTest {
 					() -> run.updateGeneratorForRun(CmdGenerator.builder(code)).build().generate());
 			assertThat(cap.err, containsString("ClassDataSharing can only be used on Java versions 13 and later"));
 		}
+	}
+
+	@Test
+	void testCDSCreatesArchiveFolderForJar() throws IOException {
+		assumeTrue(JavaUtil.getCurrentMajorJavaVersion() >= 13);
+		String jar = examplesTestFolder.resolve("hellojar.jar").toAbsolutePath().toString();
+
+		Run run = JBang.parseCommand("run", "--cds", jar);
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		pb.mainClass("fakemain");
+		Project prj = pb.build(jar);
+		Path jsaDir = BuildContext.forProject(prj).getJsaFile().getParent();
+		assertThat(Files.exists(jsaDir), is(false));
+
+		String commandLine = run.updateGeneratorForRun(CmdGenerator.builder(prj)).build().generate();
+
+		assertThat(commandLine, containsString("-XX:ArchiveClassesAtExit="));
+		assertThat(Files.isDirectory(jsaDir), is(true));
 	}
 
 	@Test
@@ -2796,6 +2851,104 @@ public class TestRun extends BaseTest {
 		} finally {
 			Files.deleteIfExists(warPath);
 		}
+	}
+
+	@Test
+	void testNativeWarningShowsOnlyTheFlagOfAnOption() {
+		assertThat(NativeCmdGenerator.redactOption("-Dapi.token=secret"), equalTo("-Dapi.token"));
+		assertThat(NativeCmdGenerator.redactOption("-javaagent:/home/me/agent.jar"), equalTo("-javaagent"));
+		assertThat(NativeCmdGenerator.redactOption("-javaagent:/home/me/agent.jar=key=secret"),
+				equalTo("-javaagent"));
+		assertThat(NativeCmdGenerator.redactOption("-agentlib:jdwp=transport=dt_socket,address=4004"),
+				equalTo("-agentlib"));
+		assertThat(NativeCmdGenerator.redactOption("-Xbootclasspath/a:/secret/path.jar"),
+				equalTo("-Xbootclasspath/a"));
+		assertThat(NativeCmdGenerator.redactOption("-Xlog:gc*:file=/tmp/gc.log"), equalTo("-Xlog"));
+		assertThat(NativeCmdGenerator.redactOption("--add-opens=java.base/java.lang=ALL-UNNAMED"),
+				equalTo("--add-opens"));
+		// the ':' after -XX is part of the flag
+		assertThat(NativeCmdGenerator.redactOption("-XX:+UseG1GC"), equalTo("-XX:+UseG1GC"));
+		assertThat(NativeCmdGenerator.redactOption("-XX:HeapDumpPath=/secret/dir"), equalTo("-XX:HeapDumpPath"));
+		assertThat(NativeCmdGenerator.redactOption("-XX:OnError=sh:/secret.sh"), equalTo("-XX:OnError"));
+		// no separator: nothing to remove
+		assertThat(NativeCmdGenerator.redactOption("-Xmx256m"), equalTo("-Xmx256m"));
+		assertThat(NativeCmdGenerator.redactOption("--enable-preview"), equalTo("--enable-preview"));
+		// a separate value, as in "-cp /secret/path"
+		assertThat(NativeCmdGenerator.redactOption("/secret/path"), equalTo("<arg>"));
+	}
+
+	@Test
+	void testNativeWarnsOnIgnoredPropertiesAndRuntimeOptions() throws Exception {
+		Path src = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Run run = JBang.parseCommand("run", "--native", "-Dapi.token=secretValue", "--runtime-option=-Xmx256m",
+				"--runtime-option=-Druntime.token=runtimeSecret",
+				"--runtime-option=-javaagent:/secret/agent.jar", src.toString());
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project prj = pb.build(src.toString());
+		BuildContext ctx = BuildContext.forProject(prj);
+		Path nativeImage = ctx.getNativeImageFile();
+		Files.createDirectories(nativeImage.getParent());
+		Files.write(nativeImage, new byte[0]);
+		try {
+			CaptureResult<String> cap = captureOutput(
+					() -> run.updateGeneratorForRun(CmdGenerator.builder(ctx)).build().generate());
+			assertThat(cap.result, containsString(nativeImage.toString()));
+			assertThat(cap.err,
+					containsString("Properties are not passed when running in native mode; ignoring: -Dapi.token"));
+			assertThat(cap.err, not(containsString("secretValue")));
+			assertThat(cap.err,
+					containsString("Runtime options are not passed when running in native mode; ignoring:"));
+			assertThat(cap.err, containsString("-Xmx256m"));
+			assertThat(cap.err, containsString("-Dfoo"));
+			assertThat(cap.err, containsString("-Dbar"));
+			assertThat(cap.err, containsString("-Druntime.token"));
+			assertThat(cap.err, not(containsString("runtimeSecret")));
+			assertThat(cap.err, containsString("-javaagent"));
+			assertThat(cap.err, not(containsString("/secret/agent.jar")));
+			assertThat(cap.err, not(containsString("=bar")));
+			assertThat(cap.err, not(containsString("aap noot mies")));
+		} finally {
+			Files.deleteIfExists(nativeImage);
+		}
+	}
+
+	@Test
+	void testNativeWithoutOptionsProducesNoIgnoredOptionsWarning() throws Exception {
+		Path src = examplesTestFolder.resolve("foo.java").toAbsolutePath();
+		Run run = JBang.parseCommand("run", "--native", src.toString());
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project prj = pb.build(src.toString());
+		BuildContext ctx = BuildContext.forProject(prj);
+		Path nativeImage = ctx.getNativeImageFile();
+		Files.createDirectories(nativeImage.getParent());
+		Files.write(nativeImage, new byte[0]);
+		try {
+			CaptureResult<String> cap = captureOutput(
+					() -> run.updateGeneratorForRun(CmdGenerator.builder(ctx)).build().generate());
+			assertThat(cap.result, containsString(nativeImage.toString()));
+			assertThat(cap.err, not(containsString("Properties are not passed when running in native mode")));
+			assertThat(cap.err, not(containsString("Runtime options are not passed when running in native mode")));
+		} finally {
+			Files.deleteIfExists(nativeImage);
+		}
+	}
+
+	@Test
+	void testNativeFallbackToJavaDoesNotWarnAboutIgnoredOptions() throws Exception {
+		Path src = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Run run = JBang.parseCommand("run", "--native", "-Dbaz=qux", "--runtime-option=-Xmx256m", src.toString());
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project prj = pb.build(src.toString());
+		BuildContext ctx = BuildContext.forProject(prj);
+		Files.deleteIfExists(ctx.getNativeImageFile());
+
+		CaptureResult<String> cap = captureOutput(
+				() -> run.updateGeneratorForRun(CmdGenerator.builder(ctx)).mainClass("helloworld").build().generate());
+		assertThat(cap.result, containsString("-Dbaz=qux"));
+		assertThat(cap.result, containsString("-Xmx256m"));
+		assertThat(cap.err, containsString("native built image not found - running in java mode."));
+		assertThat(cap.err, not(containsString("Properties are not passed when running in native mode")));
+		assertThat(cap.err, not(containsString("Runtime options are not passed when running in native mode")));
 	}
 
 	private Path createJar(Path outputDir, String buildJdk, Map<String, String> manifestAttributes) throws IOException {

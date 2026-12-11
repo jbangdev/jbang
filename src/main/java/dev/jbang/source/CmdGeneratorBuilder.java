@@ -1,5 +1,7 @@
 package dev.jbang.source;
 
+import static java.lang.Boolean.TRUE;
+
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -102,10 +104,10 @@ public class CmdGeneratorBuilder {
 		}
 
 		CmdGenerator gen;
-		if (project.isJShell() || interactive == Boolean.TRUE) {
+		if (project.isJShell() || TRUE.equals(interactive)) {
 			gen = createJshCmdGenerator();
 		} else {
-			if (Boolean.TRUE.equals(project.isNativeImage())) {
+			if (TRUE.equals(project.isNativeImage())) {
 				gen = createNativeCmdGenerator();
 			} else {
 				gen = createJarCmdGenerator();
@@ -119,10 +121,10 @@ public class CmdGeneratorBuilder {
 			.arguments(arguments)
 			.runtimeOptions(runtimeOptions)
 			.mainClass(mainClass)
-			.mainRequired(interactive != Boolean.TRUE)
+			.mainRequired(!TRUE.equals(interactive))
 			.moduleName(moduleName)
-			.assertions(enableAssertions == Boolean.TRUE)
-			.systemAssertions(enableSystemAssertions == Boolean.TRUE)
+			.assertions(TRUE.equals(enableAssertions))
+			.systemAssertions(TRUE.equals(enableSystemAssertions))
 			.classDataSharing(
 					Optional.ofNullable(classDataSharing).orElse(false))
 			.debugString(debugString)
@@ -134,14 +136,17 @@ public class CmdGeneratorBuilder {
 			.arguments(arguments)
 			.runtimeOptions(runtimeOptions)
 			.mainClass(mainClass)
-			.interactive(interactive == Boolean.TRUE)
+			.interactive(TRUE.equals(interactive))
 			.debugString(debugString)
 			.flightRecorderString(flightRecorderString);
 	}
 
 	private NativeCmdGenerator createNativeCmdGenerator() {
 		return new NativeCmdGenerator(ctx, createJarCmdGenerator())
-			.arguments(arguments);
+			.arguments(arguments)
+			.runtimeOptions(runtimeOptions)
+			.debugString(debugString)
+			.flightRecorderString(flightRecorderString);
 	}
 
 	private void updateFromAlias(Alias alias) {

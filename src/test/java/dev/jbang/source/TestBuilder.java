@@ -12,8 +12,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
@@ -31,11 +33,15 @@ import dev.jbang.ExitException;
 import dev.jbang.Settings;
 import dev.jbang.catalog.Alias;
 import dev.jbang.catalog.CatalogUtil;
+import dev.jbang.cli.TestJdk;
 import dev.jbang.source.buildsteps.IntegrationBuildStep;
 import dev.jbang.source.buildsteps.JarBuildStep;
 import dev.jbang.source.buildsteps.NativeBuildStep;
+import dev.jbang.source.generators.NativeCmdGenerator;
 import dev.jbang.source.sources.JavaSource;
+import dev.jbang.source.sources.KotlinSource;
 import dev.jbang.spi.IntegrationResult;
+import dev.jbang.util.CommandBuffer;
 import dev.jbang.util.Util;
 
 public class TestBuilder extends BaseTest {
@@ -121,6 +127,65 @@ public class TestBuilder extends BaseTest {
 		BuildContext ctx = BuildContext.forProject(prj);
 		runBuild(ctx, (ctxx, optionList) -> assertThat(optionList, hasItems(foo.toString(), "--foo", "--bar")), null,
 				null, null);
+	}
+
+	// kotlinc is started through a launcher script that takes its Java from
+	// JAVA_HOME, so it must get the JDK selected for the project (#2820)
+	@Test
+	void testKotlinCompilerRunsOnProjectJdk() throws IOException {
+		TestJdk.createMockJdk(12);
+		environmentVariables.set("JAVA_HOME", "/some/other/jdk");
+		Path foo = examplesTestFolder.resolve("helloworld.kt").toAbsolutePath();
+		Project prj = Project.builder().javaVersion("12").build(foo.toString());
+		BuildContext ctx = BuildContext.forProject(prj);
+		Map<String, String> compilerEnv = new HashMap<>();
+
+		new KotlinSource.KotlinAppBuilder(ctx) {
+			void compile() throws IOException {
+				new KotlinCompileBuildStep() {
+					@Override
+					protected void runCompiler(ProcessBuilder processBuilder) {
+						compilerEnv.putAll(processBuilder.environment());
+					}
+
+					void run() throws IOException {
+						runCompiler(Collections.singletonList("kotlinc"));
+					}
+				}.run();
+			}
+		}.compile();
+
+		assertThat(prj.projectJdk().majorVersion(), is(12));
+		assertThat(compilerEnv.get("JAVA_HOME"), is(prj.projectJdk().home().toString()));
+	}
+
+	// javac is started from the project's JDK directly, so its environment is left
+	// alone
+	@Test
+	void testJavaCompilerKeepsJavaHomeFromEnvironment() throws IOException {
+		TestJdk.createMockJdk(12);
+		environmentVariables.set("JAVA_HOME", "/some/other/jdk");
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder().javaVersion("12").build(foo.toString());
+		BuildContext ctx = BuildContext.forProject(prj);
+		Map<String, String> compilerEnv = new HashMap<>();
+
+		new JavaSource.JavaAppBuilder(ctx) {
+			void compile() throws IOException {
+				new JavaCompileBuildStep() {
+					@Override
+					protected void runCompiler(ProcessBuilder processBuilder) {
+						compilerEnv.putAll(processBuilder.environment());
+					}
+
+					void run() throws IOException {
+						runCompiler(Collections.singletonList("javac"));
+					}
+				}.run();
+			}
+		}.compile();
+
+		assertThat(compilerEnv.get("JAVA_HOME"), is("/some/other/jdk"));
 	}
 
 	@Test
@@ -417,6 +482,44 @@ public class TestBuilder extends BaseTest {
 		runBuild(ctx, (ctxx, optionList) -> {
 		}, null, null, (ctxx, optionList) -> callCount.incrementAndGet());
 		assertThat(callCount.get(), equalTo(2));
+	}
+
+	@Test
+	void testRebuildDeletesStaleJsa() throws IOException {
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Project prj = Project.builder().build(foo.toString());
+		BuildContext ctx = BuildContext.forProject(prj);
+		Path jsa = ctx.getJsaFile();
+		jsa.getParent().toFile().mkdirs();
+		jsa.toFile().createNewFile();
+		runBuild(ctx, (ctxx, optionList) -> {
+		}, null, null, null);
+		assertThat(Files.exists(jsa), is(false));
+	}
+
+	@Test
+	void testNativeEnablePreview() throws IOException {
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		ProjectBuilder pb = Project.builder().nativeImage(true).enablePreview(true);
+		Project prj = pb.build(foo.toString());
+		BuildContext ctx = BuildContext.forProject(prj);
+		runBuild(ctx, (ctxx, optionList) -> {
+		}, null, null, (ctxx, optionList) -> {
+			assertThat(optionList, hasItem("--enable-preview"));
+			try {
+				ctxx.getNativeImageFile().toFile().createNewFile();
+			} catch (IOException e) {
+				throw new RuntimeException(e);
+			}
+		});
+
+		// the native image itself is the command, the flag only applies to the build
+		String cmd = new NativeCmdGenerator(ctx, null).shell(Util.Shell.bash)
+			.arguments(Collections.singletonList("hello"))
+			.generate();
+		assertThat(cmd, not(containsString("--enable-preview")));
+		assertThat(cmd,
+				startsWith(CommandBuffer.escapeShellArgument(ctx.getNativeImageFile().toString(), Util.Shell.bash)));
 	}
 
 	@Test
