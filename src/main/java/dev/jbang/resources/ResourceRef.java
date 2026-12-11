@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -113,6 +114,28 @@ public interface ResourceRef extends ResourceResolver, Comparable<ResourceRef> {
 	 * @return true if the file exists and is a regular file, false otherwise
 	 */
 	boolean exists();
+
+	/**
+	 * Tells if a resolver recognized the resource. This is not the same as
+	 * {@link #exists()}: a resolved reference can point to a file that is not there
+	 * (yet). An unresolved reference (see {@link #forUnresolvable(String, String)})
+	 * has no file, and <code>getFile()</code> fails with the reason.
+	 *
+	 * @return false if no resolver recognized the resource, true otherwise
+	 */
+	default boolean isResolved() {
+		return true;
+	}
+
+	/**
+	 * Gives the reason why no resolver recognized the resource.
+	 *
+	 * @return the reason, or empty if the reference is resolved
+	 */
+	@NonNull
+	default Optional<String> getUnresolvedReason() {
+		return Optional.empty();
+	}
 
 	/**
 	 * Retrieves an InputStream for the resource represented by this reference. If a
@@ -262,6 +285,16 @@ public interface ResourceRef extends ResourceResolver, Comparable<ResourceRef> {
 		}
 
 		@Override
+		public boolean isResolved() {
+			return false;
+		}
+
+		@Override
+		public @NonNull Optional<String> getUnresolvedReason() {
+			return Optional.ofNullable(reason);
+		}
+
+		@Override
 		public boolean exists() {
 			return false;
 		}
@@ -306,6 +339,16 @@ public interface ResourceRef extends ResourceResolver, Comparable<ResourceRef> {
 		@Override
 		public boolean exists() {
 			return wrappedRef.exists();
+		}
+
+		@Override
+		public boolean isResolved() {
+			return wrappedRef.isResolved();
+		}
+
+		@Override
+		public @NonNull Optional<String> getUnresolvedReason() {
+			return wrappedRef.getUnresolvedReason();
 		}
 
 		@NonNull

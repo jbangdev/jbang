@@ -12,7 +12,6 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasEntry;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
-import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.iterableWithSize;
 import static org.hamcrest.Matchers.not;
@@ -82,9 +81,8 @@ public class TestProjectBuilder extends BaseTest {
 	}
 
 	private static void assertUnresolvable(ResourceRef ref) {
-		assertThat(ref, instanceOf(ResourceRef.UnresolvableResourceRef.class));
-		String reason = ((ResourceRef.UnresolvableResourceRef) ref).getReason();
-		assertThat(reason, startsWith("not resolvable from "));
+		assertThat(ref.isResolved(), is(false));
+		assertThat(ref.getUnresolvedReason().get(), startsWith("not resolvable from "));
 	}
 
 	/**
@@ -102,7 +100,7 @@ public class TestProjectBuilder extends BaseTest {
 		Project prj = Project.builder().build(src);
 		assertThat(prj.getSubProjects(), hasSize(1));
 		ResourceRef depRef = prj.getSubProjects().get(0).getResourceRef();
-		assertThat(depRef, instanceOf(ResourceRef.UnresolvableResourceRef.class));
+		assertThat(depRef.isResolved(), is(false));
 		assertThat(depRef.getOriginalResource(), equalTo("nosuchfile.java"));
 
 		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class, prj::codeBuilder);
@@ -532,7 +530,7 @@ public class TestProjectBuilder extends BaseTest {
 		assertThat(prj.getMainSourceSet()
 			.getResources()
 			.stream()
-			.filter(rt -> rt.getSource() instanceof ResourceRef.UnresolvableResourceRef)
+			.filter(rt -> !rt.getSource().isResolved())
 			.collect(Collectors.toList()), iterableWithSize(2));
 	}
 
@@ -542,12 +540,12 @@ public class TestProjectBuilder extends BaseTest {
 		Path src = examplesTestFolder.resolve("badtags.java");
 		Project prj = pb.build(src);
 		assertThat(prj.getMainSourceSet().getSources(), iterableWithSize(2));
-		assertThat(prj.getMainSourceSet().getSources().get(1), instanceOf(ResourceRef.UnresolvableResourceRef.class));
+		assertThat(prj.getMainSourceSet().getSources().get(1).isResolved(), is(false));
 		assertThat(prj.getMainSourceSet().getResources(), iterableWithSize(2));
 		assertThat(prj.getMainSourceSet()
 			.getResources()
 			.stream()
-			.filter(rt -> rt.getSource() instanceof ResourceRef.UnresolvableResourceRef)
+			.filter(rt -> !rt.getSource().isResolved())
 			.collect(Collectors.toList()), iterableWithSize(2));
 	}
 

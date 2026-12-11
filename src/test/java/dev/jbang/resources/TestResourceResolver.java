@@ -4,8 +4,6 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.instanceOf;
-import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -29,7 +27,8 @@ public class TestResourceResolver extends BaseTest {
 
 		ResourceRef ref = resolver.resolveOrUnresolvable(file.toString(), true);
 
-		assertThat(ref, not(instanceOf(ResourceRef.UnresolvableResourceRef.class)));
+		assertThat(ref.isResolved(), equalTo(true));
+		assertThat(ref.getUnresolvedReason().isPresent(), equalTo(false));
 		assertThat(ref.getFile(), equalTo(file));
 	}
 
@@ -41,10 +40,11 @@ public class TestResourceResolver extends BaseTest {
 		// a resolver in a chain says "not mine" with null
 		assertThat(resolver.resolve(missing, true), nullValue());
 
-		assertThat(resolver.resolveOrUnresolvable(missing), instanceOf(ResourceRef.UnresolvableResourceRef.class));
+		assertThat(resolver.resolveOrUnresolvable(missing).isResolved(), equalTo(false));
 
 		ResourceRef ref = resolver.resolveOrUnresolvable(missing, true);
-		assertThat(ref, instanceOf(ResourceRef.UnresolvableResourceRef.class));
+		assertThat(ref.isResolved(), equalTo(false));
+		assertThat(ref.getUnresolvedReason().get(), equalTo("not resolvable from " + resolver.description()));
 		assertThat(ref.getOriginalResource(), equalTo(missing));
 		assertThat(ref.exists(), equalTo(false));
 
@@ -74,5 +74,13 @@ public class TestResourceResolver extends BaseTest {
 		// TrustingResourceResolver makes resolve(String) a trusted request
 		trusting.resolveOrUnresolvable("anything");
 		assertThat(trustedArgs, contains(true));
+	}
+
+	@Test
+	void testWrappedRefPassesOnResolvedState() {
+		ResourceRef unresolved = ResourceRef.forUnresolvable("missing.java", "some reason");
+		ResourceRef wrapped = new ResourceRef.WrappedResourceRef(unresolved);
+		assertThat(wrapped.isResolved(), equalTo(false));
+		assertThat(wrapped.getUnresolvedReason().get(), equalTo("some reason"));
 	}
 }
