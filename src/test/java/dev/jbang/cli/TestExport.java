@@ -729,4 +729,57 @@ public class TestExport extends BaseTest {
 		}
 	}
 
+	/**
+	 * Shared input for the testExport*SourceDependency tests: a script with a
+	 * source dependency (//DEPS Two.java). See #2909.
+	 *
+	 * @return the output of the export command
+	 */
+	private CaptureResult<Integer> exportWithSourceDependency(String type, Path temp) throws Exception {
+		Util.writeString(temp.resolve("Two.java"),
+				"public class Two { public static String hi() { return \"two\"; } }\n");
+		Path src = temp.resolve("srcdepmain.java");
+		Util.writeString(src, "//DEPS Two.java\n"
+				+ "public class srcdepmain { public static void main(String... args) { System.out.println(Two.hi()); } }\n");
+		Path out = temp.resolve("out");
+		Files.createDirectories(out);
+		String target = "maven".equals(type) || "gradle".equals(type) || "mavenrepo".equals(type)
+				? out.toString()
+				: out.resolve("srcdepmain.jar").toString();
+		CaptureResult<Integer> result = checkedRun("export", type, "--force", "-O", target, "--group=test.group",
+				src.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		return result;
+	}
+
+	private static final String SOURCE_DEPENDENCY_WARNING = "Source dependency 'Two.java' is not exported";
+
+	@Test
+	void testExportMavenProjectWarnsAboutSourceDependency(@TempDir Path temp) throws Exception {
+		CaptureResult<Integer> result = exportWithSourceDependency("maven", temp);
+		assertThat(result.err, containsString(SOURCE_DEPENDENCY_WARNING));
+		assertThat(result.err, containsString("The exported project will not have its classes"));
+	}
+
+	@Test
+	void testExportGradleProjectWarnsAboutSourceDependency(@TempDir Path temp) throws Exception {
+		CaptureResult<Integer> result = exportWithSourceDependency("gradle", temp);
+		assertThat(result.err, containsString(SOURCE_DEPENDENCY_WARNING));
+		assertThat(result.err, containsString("The exported project will not have its classes"));
+	}
+
+	@Test
+	void testExportMavenRepoWarnsAboutSourceDependency(@TempDir Path temp) throws Exception {
+		CaptureResult<Integer> result = exportWithSourceDependency("mavenrepo", temp);
+		assertThat(result.err, containsString(SOURCE_DEPENDENCY_WARNING));
+		assertThat(result.err, containsString("The exported artifact will not have its classes"));
+	}
+
+	/** export portable includes the source dependency, so there is no warning. */
+	@Test
+	void testExportPortableDoesNotWarnAboutSourceDependency(@TempDir Path temp) throws Exception {
+		CaptureResult<Integer> result = exportWithSourceDependency("portable", temp);
+		assertThat(result.err, not(containsString("is not exported")));
+		assertThat(temp.resolve("out/lib/Two.jar").toFile(), anExistingFile());
+	}
 }
