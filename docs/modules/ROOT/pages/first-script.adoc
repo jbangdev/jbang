@@ -134,7 +134,7 @@ You can control this with environment variables:
 export JBANG_DEFAULT_JAVA_VERSION=17
 
 # Set JDK vendor
-export JBANG_JDK_VENDOR=temurin
+export JBANG_JAVA_VENDOR=temurin
 
 # Run with specific version
 JBANG_DEFAULT_JAVA_VERSION=17 jbang hello.java
