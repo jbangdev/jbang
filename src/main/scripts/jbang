@@ -236,6 +236,18 @@ case "$(uname -m)" in
     ;;
 esac
 
+## arch of the native binary (jbang.bin-<os>-<arch>), must match what jbang
+## itself picks (App.AppInstall.getNativePlatform()):
+## - Windows only has an x64 native build (GraalVM can't build for Windows
+##   ARM64), and ARM64 Windows runs it under emulation.
+## - macOS uses the hardware arch, so a Rosetta shell finds the arm64 binary.
+native_arch=$arch
+if [[ $os == windows ]]; then
+  native_arch=x64
+elif [[ $os == mac && "$(sysctl -n hw.optional.arm64 2>/dev/null)" == 1 ]]; then
+  native_arch=aarch64
+fi
+
 ## when using cygwin fall out to just running the bat file.
 if [[ $os == windows && -f "$abs_jbang_dir/jbang.cmd" && "$(uname -s)" == CYGWIN* ]]; then
   cmd /c "$(cygpath -m "$abs_jbang_dir"/jbang.cmd)" "$@"
@@ -258,8 +270,8 @@ if [[ -z "$JBANG_USE_NATIVE" ]]; then JBANG_USE_NATIVE="false"; fi
 ## apply a staged native binary update (Windows can't overwrite the running exe,
 ## so `jbang version --update` stages it as .exe.new). mv keeps .new on failure
 ## so the update is retried on the next run.
-if [[ "$os" == "windows" && -f "$abs_jbang_dir/jbang.bin-${os}-${arch}.exe.new" ]]; then
-  mv -f "$abs_jbang_dir/jbang.bin-${os}-${arch}.exe.new" "$abs_jbang_dir/jbang.bin-${os}-${arch}.exe" \
+if [[ "$os" == "windows" && -f "$abs_jbang_dir/jbang.bin-${os}-${native_arch}.exe.new" ]]; then
+  mv -f "$abs_jbang_dir/jbang.bin-${os}-${native_arch}.exe.new" "$abs_jbang_dir/jbang.bin-${os}-${native_arch}.exe" \
     || echo "WARNING: could not apply staged JBang native update, will retry next time" 1>&2
 fi
 
@@ -270,20 +282,20 @@ if [[ "$JBANG_USE_NATIVE" == "true" ]]; then
   # Look for platform-specific native binary first (e.g. jbang.bin-linux-x64),
   # then fall back to generic jbang.bin for manually placed binaries
   if [[ "$os" == "windows" ]]; then
-    if [ -f "$abs_jbang_dir/jbang.bin-${os}-${arch}.exe" ] && [ -x "$abs_jbang_dir/jbang.bin-${os}-${arch}.exe" ]; then
-      binaryPath="$abs_jbang_dir/jbang.bin-${os}-${arch}.exe"
+    if [ -f "$abs_jbang_dir/jbang.bin-${os}-${native_arch}.exe" ] && [ -x "$abs_jbang_dir/jbang.bin-${os}-${native_arch}.exe" ]; then
+      binaryPath="$abs_jbang_dir/jbang.bin-${os}-${native_arch}.exe"
     elif [ -f "$abs_jbang_dir/jbang.bin.exe" ] && [ -x "$abs_jbang_dir/jbang.bin.exe" ]; then
       binaryPath="$abs_jbang_dir/jbang.bin.exe"
     else
-      echo "WARNING: JBang native binary (jbang.bin-${os}-${arch}.exe or jbang.bin.exe) not found in $abs_jbang_dir" 1>&2
+      echo "WARNING: JBang native binary (jbang.bin-${os}-${native_arch}.exe or jbang.bin.exe) not found in $abs_jbang_dir" 1>&2
     fi
   else
-    if [ -f "$abs_jbang_dir/jbang.bin-${os}-${arch}" ] && [ -x "$abs_jbang_dir/jbang.bin-${os}-${arch}" ]; then
-      binaryPath="$abs_jbang_dir/jbang.bin-${os}-${arch}"
+    if [ -f "$abs_jbang_dir/jbang.bin-${os}-${native_arch}" ] && [ -x "$abs_jbang_dir/jbang.bin-${os}-${native_arch}" ]; then
+      binaryPath="$abs_jbang_dir/jbang.bin-${os}-${native_arch}"
     elif [ -f "$abs_jbang_dir/jbang.bin" ] && [ -x "$abs_jbang_dir/jbang.bin" ]; then
       binaryPath="$abs_jbang_dir/jbang.bin"
     else
-      echo "WARNING: JBang native binary (jbang.bin-${os}-${arch} or jbang.bin) not found or not executable in $abs_jbang_dir" 1>&2
+      echo "WARNING: JBang native binary (jbang.bin-${os}-${native_arch} or jbang.bin) not found or not executable in $abs_jbang_dir" 1>&2
     fi
   fi
 fi
@@ -298,7 +310,7 @@ fi
 if [[ -z "$binaryPath" && -z "$jarPath" ]]; then
   if [[ ! -f "$JBDIR/bin/jbang.jar" || ! -f "$JBDIR/bin/jbang" ]]; then
     if [[ "$JBANG_USE_NATIVE" == "true" ]]; then
-      bundleName="jbang-${os}-${arch}.tar"
+      bundleName="jbang-${os}-${native_arch}.tar"
     else
       bundleName="jbang.tar"
     fi
