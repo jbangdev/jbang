@@ -350,13 +350,14 @@ public class ProjectBuilder {
 
 	/**
 	 * Resolves a non-GAV entry from a <code>//DEPS</code> directive (or
-	 * <code>--deps</code> option) to the source or jar it references, failing with
-	 * a proper error message when the entry can't be resolved instead of returning
-	 * <code>null</code>.
+	 * <code>--deps</code> option) to the source or jar it references. When no
+	 * resolver recognizes the entry, the error names the entry and the file that
+	 * has it. It also explains the usual cause that is specific to
+	 * <code>//DEPS</code>: a comma separates dependencies.
 	 */
 	private static ResourceRef resolveSourceDependency(ResourceResolver resolver, String srcDep, ResourceRef fromRef) {
-		ResourceRef subRef = resolver.resolve(srcDep, true);
-		if (subRef == null) {
+		ResourceRef subRef = resolver.resolveOrUnresolvable(srcDep, true);
+		if (subRef instanceof ResourceRef.UnresolvableResourceRef) {
 			String msg = "Could not resolve dependency '" + srcDep + "' referenced from "
 					+ fromRef.getOriginalResource()
 					+ ", it is neither a valid Maven coordinate nor a known source reference.";
