@@ -34,26 +34,31 @@ public class FileResourceResolver implements ResourceResolver {
 		return "File Resource resolver";
 	}
 
+	/**
+	 * The file that this resolver looks at for the resource string, or
+	 * <code>null</code> if the string is not a valid path. <code>resolve()</code>
+	 * and <code>candidateFiles()</code> both use it, so that the error message
+	 * names the file that was looked at.
+	 */
+	private static @Nullable Path probe(String resource) {
+		try {
+			return Util.getCwd().resolve(resource).normalize();
+		} catch (InvalidPathException e) {
+			return null;
+		}
+	}
+
 	@Override
 	public @NonNull List<Path> candidateFiles(String resource) {
-		try {
-			return Collections.singletonList(Util.getCwd().resolve(resource).normalize());
-		} catch (InvalidPathException e) {
-			return Collections.emptyList();
-		}
+		Path probe = probe(resource);
+		return probe != null ? Collections.singletonList(probe) : Collections.emptyList();
 	}
 
 	@Override
 	public ResourceRef resolve(String resource) {
 		ResourceRef result = null;
 
-		Path probe = null;
-		try {
-			probe = Util.getCwd().resolve(resource).normalize();
-		} catch (InvalidPathException e) {
-			// Ignore
-		}
-
+		Path probe = probe(resource);
 		if (probe != null && Files.isReadable(probe)) {
 			result = new FileResourceRef(resource, probe, this);
 		}
@@ -154,22 +159,22 @@ public class FileResourceResolver implements ResourceResolver {
 					return file.isPresent() ? Files.walk(file.get(), FileVisitOption.FOLLOW_LINKS) : Stream.empty();
 				}
 
+				// used by resolve() and candidateFiles(), null if not a valid path
+				private @Nullable String childRef(String resource) {
+					return Util.isValidPath(resource) ? Paths.get(originalResource).resolve(resource).toString()
+							: null;
+				}
+
 				@Override
 				public @Nullable ResourceRef resolve(String resource, boolean trusted) {
-					if (!Util.isValidPath(resource)) {
-						return null;
-					}
-					Path baseDir = Paths.get(originalResource);
-					String childRef = baseDir.resolve(resource).toString();
-					return resolver.resolve(childRef, trusted);
+					String childRef = childRef(resource);
+					return childRef != null ? resolver.resolve(childRef, trusted) : null;
 				}
 
 				@Override
 				public @NonNull List<Path> candidateFiles(String resource) {
-					if (!Util.isValidPath(resource)) {
-						return Collections.emptyList();
-					}
-					return resolver.candidateFiles(Paths.get(originalResource).resolve(resource).toString());
+					String childRef = childRef(resource);
+					return childRef != null ? resolver.candidateFiles(childRef) : Collections.emptyList();
 				}
 
 				@Override
@@ -184,22 +189,23 @@ public class FileResourceResolver implements ResourceResolver {
 			};
 		}
 
+		// used by resolve() and candidateFiles(), null if not a valid path
+		private @Nullable String siblingRef(String resource) {
+			return Util.isValidPath(resource)
+					? Paths.get(originalResource).resolveSibling(resource).normalize().toString()
+					: null;
+		}
+
 		@Override
 		public @Nullable ResourceRef resolve(String resource, boolean trusted) {
-			if (!Util.isValidPath(resource)) {
-				return null;
-			}
-			Path baseDir = Paths.get(originalResource);
-			String sibRef = baseDir.resolveSibling(resource).normalize().toString();
-			return resolver.resolve(sibRef, trusted);
+			String sibRef = siblingRef(resource);
+			return sibRef != null ? resolver.resolve(sibRef, trusted) : null;
 		}
 
 		@Override
 		public @NonNull List<Path> candidateFiles(String resource) {
-			if (!Util.isValidPath(resource)) {
-				return Collections.emptyList();
-			}
-			return resolver.candidateFiles(Paths.get(originalResource).resolveSibling(resource).normalize().toString());
+			String sibRef = siblingRef(resource);
+			return sibRef != null ? resolver.candidateFiles(sibRef) : Collections.emptyList();
 		}
 
 		@Override
