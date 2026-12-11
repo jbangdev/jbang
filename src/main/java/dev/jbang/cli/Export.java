@@ -323,6 +323,7 @@ public class Export extends BaseCommand {
 			if (pomTemplate == null) {
 				Util.warnMsg("Could not locate pom.xml template");
 			} else {
+				DependencyData dependencyData = DependencyData.forProject(prj);
 				String pomfile = pomTemplate
 					.data("baseName",
 							Util.getBaseName(
@@ -331,7 +332,8 @@ public class Export extends BaseCommand {
 					.data("artifact", artifact)
 					.data("version", version)
 					.data("description", prj.getDescription().orElse(""))
-					.data("dependencies", ctx.resolveClassPath().getArtifacts())
+					.data("boms", dependencyData.getBoms())
+					.data("dependencies", dependencyData.getDirectDependencies())
 					.render();
 				Util.infoMsg("Writing " + pomPath);
 				Util.writeString(pomPath, pomfile);
@@ -779,8 +781,9 @@ public class Export extends BaseCommand {
 			ResourceRef templateRef = ResourceRef.forResource("classpath:/export-build.qute.gradle");
 			Path destination = projectDir.resolve("build.gradle");
 
+			DependencyData.addSubProjectBomRepositories(prj);
 			List<MavenRepo> repositories = prj.getRepositories();
-			List<String> dependencies = prj.getMainSourceSet().getDependencies();
+			List<String> dependencies = DependencyData.declaredWithSubProjectBoms(prj);
 			List<String> depIds = dependencies.stream()
 				.map(JitPackUtil::ensureGAV)
 				.collect(Collectors.toList());
@@ -886,8 +889,9 @@ public class Export extends BaseCommand {
 			ResourceRef templateRef = ResourceRef.forResource("classpath:/export-pom.qute.xml");
 			Path destination = projectDir.resolve("pom.xml");
 
+			DependencyData.addSubProjectBomRepositories(prj);
 			List<MavenRepo> repositories = prj.getRepositories();
-			List<String> dependencies = prj.getMainSourceSet().getDependencies();
+			List<String> dependencies = DependencyData.declaredWithSubProjectBoms(prj);
 			List<String> depIds = dependencies.stream()
 				.map(JitPackUtil::ensureGAV)
 				.collect(Collectors.toList());
