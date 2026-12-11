@@ -16,7 +16,6 @@ import dev.jbang.ExitException;
 import dev.jbang.Settings;
 
 public class VersionChecker {
-	private static final String jbangVersionUrl = "https://www.jbang.dev/releases/latest/download/version.txt";
 
 	private static final long DELAY_DAYS = 1;
 	private static final int CONNECT_TIMEOUT = 3000;
@@ -181,9 +180,13 @@ public class VersionChecker {
 		return versionCheckResult;
 	}
 
+	static String getVersionUrl() {
+		return Settings.getDownloadBaseUrl() + "/latest/download/version.txt";
+	}
+
 	// Determines and returns the latest JBang version from GitHub
 	private static String retrieveLatestVersion() throws IOException {
-		Path versionFile = NetUtil.downloadFile(jbangVersionUrl, Settings.getCacheDir(), CONNECT_TIMEOUT);
+		Path versionFile = NetUtil.downloadFile(getVersionUrl(), Settings.getCacheDir(), CONNECT_TIMEOUT);
 		List<String> lines = Files.readAllLines(versionFile);
 		if (!lines.isEmpty()) {
 			return lines.get(0);

@@ -589,6 +589,10 @@ These are read by the scripts themselves before Java or JBang's Java code is inv
   `aoj` (others)
 | JDK distribution to download. Passed as the `distro` parameter to the https://foojay.io[Foojay Disco API].
 
+| `JBANG_DOWNLOAD_BASEURL`
+| `https://github.com/jbangdev/jbang/releases`
+| Base URL of the JBang releases, used to download JBang (`<base>/latest/download/<file>` or `<base>/download/<tag>/<file>`) and, by JBang itself, to check for and install updates. Useful for mirrors or for testing against a local server. `JBANG_DOWNLOAD_URL` takes precedence for the initial download.
+
 | `JBANG_DOWNLOAD_RETRY`
 | `5`
 | Number of retry attempts for downloading JDK or JBang archives. Set to `0` to disable retries.
@@ -611,7 +615,7 @@ These are read by the scripts themselves before Java or JBang's Java code is inv
 
 | `JBANG_USE_NATIVE`
 | `false`
-| When set to `true`, use the native binary (`jbang.bin` / `jbang.bin.exe`) instead of the JAR. The `jbang version --update` command downloads and installs the native package matching the current platform when this variable is `true` or JBang is already running as a native executable.
+| When set to `true`, use the native binary (`jbang.bin-<os>-<arch>`, e.g. `jbang.bin-linux-x64`, or `jbang.bin-windows-x64.exe`) instead of the JAR. Installing and `jbang version --update` download the native package matching the current platform when this variable is `true` or JBang is already running as a native executable. Native packages are only published for some platforms (currently `linux-x64`, `mac-aarch64` and `windows-x64`); on other platforms JBang falls back to the JAR with a warning.
 
 | `JBANG_NO_VERSION_CHECK`
 | _(unset)_

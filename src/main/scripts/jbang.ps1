@@ -80,8 +80,24 @@ if (-not (Test-Path env:JBANG_DOWNLOAD_BASEURL)) { $jbangDownloadBaseUrl='https:
 if (-not (Test-Path env:JBANG_DOWNLOAD_RETRY)) { $downloadRetry=5 } else { $downloadRetry=[int]$env:JBANG_DOWNLOAD_RETRY }
 if (-not (Test-Path env:JBANG_DOWNLOAD_RETRY_DELAY)) { $downloadRetryDelay=0 } else { $downloadRetryDelay=[int]$env:JBANG_DOWNLOAD_RETRY_DELAY }
 
+# URL of a JBang release asset, honoring JBANG_DOWNLOAD_BASEURL and JBANG_DOWNLOAD_VERSION
+function Get-ReleaseUrl {
+    param([string]$bundleName)
+    if (-not (Test-Path env:JBANG_DOWNLOAD_VERSION)) {
+        return "$jbangDownloadBaseUrl/latest/download/$bundleName"
+    }
+    # Numeric versions get a 'v' prefix (e.g. 0.120.0 -> v0.120.0); named
+    # release tags (e.g. 'early-access', '1.0.0-rc1') are used as-is.
+    if ($env:JBANG_DOWNLOAD_VERSION -match '^[0-9]+(\.[0-9]+)*$') {
+        $jbtag = "v$env:JBANG_DOWNLOAD_VERSION"
+    } else {
+        $jbtag = $env:JBANG_DOWNLOAD_VERSION
+    }
+    return "$jbangDownloadBaseUrl/download/$jbtag/$bundleName"
+}
+
 function Invoke-Download {
-    param([string]$url, [string]$outFile)
+    param([string]$url, [string]$outFile, [int]$retries = $downloadRetry)
     $attempt=0
     while ($true) {
         $attempt++
@@ -89,7 +105,7 @@ function Invoke-Download {
             Invoke-WebRequest -UseBasicParsing "$url" -OutFile "$outFile"
             return $true
         } catch {
-            if ($attempt -gt $downloadRetry) {
+            if ($attempt -gt $retries) {
                 return $false
             }
             if ($downloadRetryDelay -gt 0) {
@@ -98,7 +114,7 @@ function Invoke-Download {
                 # Exponential backoff: 1, 2, 4, 8, ...
                 $sleepSeconds = [Math]::Pow(2, $attempt - 1)
             }
-            [Console]::Error.WriteLine("Download $attempt/$($downloadRetry + 1) failed. Retry in $sleepSeconds second(s)...")
+            [Console]::Error.WriteLine("Download $attempt/$($retries + 1) failed. Retry in $sleepSeconds second(s)...")
             if ($attempt -eq 1) {
                 [Console]::Error.WriteLine("(Set JBANG_DOWNLOAD_RETRY=0 to disable retries)")
             }
@@ -174,32 +190,31 @@ if (-not $binaryPath) {
 }
 if (-not $binaryPath -and -not $jarPath) {
   if (-not (Test-Path "$JBDIR\bin\jbang.jar") -or -not (Test-Path "$JBDIR\bin\jbang.ps1")) {
-    if ($env:JBANG_USE_NATIVE -eq "true") {
-      $bundleName = "jbang-windows-${jbang_arch}.zip"
-    } else {
-      $bundleName = "jbang.zip"
-    }
     New-Item -ItemType Directory -Force -Path "$TDIR\urls" >$null 2>&1
+    $dlVersion = if ($env:JBANG_DOWNLOAD_VERSION) { $env:JBANG_DOWNLOAD_VERSION } else { 'latest' }
+    $ok = $false
     if (Test-Path env:JBANG_DOWNLOAD_URL) {
         $jburl=$env:JBANG_DOWNLOAD_URL
-    } elseif (-not (Test-Path env:JBANG_DOWNLOAD_VERSION)) {
-        $jburl="$jbangDownloadBaseUrl/latest/download/$bundleName"
-    } else {
-        # Numeric versions get a 'v' prefix (e.g. 0.120.0 -> v0.120.0); named
-        # release tags (e.g. 'early-access', '1.0.0-rc1') are used as-is.
-        if ($env:JBANG_DOWNLOAD_VERSION -match '^[0-9]+(\.[0-9]+)*$') {
-            $jbtag = "v$env:JBANG_DOWNLOAD_VERSION"
-        } else {
-            $jbtag = $env:JBANG_DOWNLOAD_VERSION
+    } elseif ($env:JBANG_USE_NATIVE -eq "true") {
+        # Not every platform has a native bundle, so try it once and fall back to
+        # the jar-only bundle instead of failing (or retrying a 404)
+        $jburl = Get-ReleaseUrl "jbang-windows-${jbang_arch}.zip"
+        [Console]::Error.WriteLine("Downloading JBang $dlVersion from $jburl...")
+        $ok = Invoke-Download "$jburl" "$TDIR\urls\jbang.zip" 0
+        if (-not ($ok)) {
+            [Console]::Error.WriteLine("WARNING: No native JBang bundle available for windows-${jbang_arch}, falling back to the jar")
+            $jburl = Get-ReleaseUrl "jbang.zip"
         }
-        $jburl="$jbangDownloadBaseUrl/download/$jbtag/$bundleName";
+    } else {
+        $jburl = Get-ReleaseUrl "jbang.zip"
     }
-    $dlVersion = if ($env:JBANG_DOWNLOAD_VERSION) { $env:JBANG_DOWNLOAD_VERSION } else { 'latest' }
-    [Console]::Error.WriteLine("Downloading JBang $dlVersion from $jburl...")
-    $ok = Invoke-Download "$jburl" "$TDIR\urls\jbang.zip"
     if (-not ($ok)) {
-      [Console]::Error.WriteLine("Error downloading JBang from $jburl to $TDIR\urls\jbang.zip")
-      exit 1
+        [Console]::Error.WriteLine("Downloading JBang $dlVersion from $jburl...")
+        $ok = Invoke-Download "$jburl" "$TDIR\urls\jbang.zip"
+        if (-not ($ok)) {
+            [Console]::Error.WriteLine("Error downloading JBang from $jburl to $TDIR\urls\jbang.zip")
+            exit 1
+        }
     }
     [Console]::Error.WriteLine("Installing JBang...")
     Remove-Item -LiteralPath "$TDIR\urls\jbang" -Force -Recurse -ErrorAction Ignore >$null 2>&1
