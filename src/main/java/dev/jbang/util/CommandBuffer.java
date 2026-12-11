@@ -173,6 +173,16 @@ public class CommandBuffer {
 	}
 
 	private static String escapePowershellArgument(String arg) {
+		return escapePowershellArgument(arg, Util.isPowershellLegacyArgumentPassing());
+	}
+
+	static String escapePowershellArgument(String arg, boolean legacyArgumentPassing) {
+		if (arg.isEmpty() && legacyArgumentPassing) {
+			// Windows PowerShell 5.1 drops '' when it calls a native program,
+			// but it passes '""' as an empty argument. PowerShell 7.3 and later
+			// passes '""' as two quote characters, so use it only when needed.
+			return "'\"\"'";
+		}
 		if (arg.isEmpty() || !pwrSafeChars.matcher(arg).matches()) {
 			arg = arg.replaceAll("(['])", "''");
 			arg = "'" + arg + "'";

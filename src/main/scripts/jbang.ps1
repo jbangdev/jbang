@@ -111,8 +111,21 @@ function Invoke-Download {
 function Invoke-JBang {
     param([string]$binaryPath, [string]$jarPath, [string]$javaExec, [Parameter(ValueFromRemainingArguments=$true)]$args)
     
-    $oldShell, $oldNotty, $oldCmd=$env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD
+    $oldShell, $oldNotty, $oldCmd, $oldLegacy=$env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD, $env:JBANG_PS_LEGACY_ARGUMENT_PASSING
     $env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD="powershell", $MyInvocation.ExpectingInput, $PSCommandPath
+
+    # Windows PowerShell 5.1 drops an empty argument when it calls a native
+    # program. PowerShell 7 does the same before 7.3, or when
+    # $PSNativeCommandArgumentPassing is 'Legacy'. Then pass '""', which arrives
+    # as an empty argument. JBANG_PS_LEGACY_ARGUMENT_PASSING tells JBang to do
+    # the same in the command that it generates.
+    $passing = Get-Variable PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue
+    if ($null -eq $passing -or "$passing" -eq 'Legacy') {
+      $env:JBANG_PS_LEGACY_ARGUMENT_PASSING="true"
+      $args = @($args | ForEach-Object { if ($_ -is [string] -and $_ -eq '') { '""' } else { $_ } })
+    } else {
+      $env:JBANG_PS_LEGACY_ARGUMENT_PASSING="false"
+    }
     
     if ($binaryPath) {
         # Run native binary
@@ -133,7 +146,7 @@ function Invoke-JBang {
       Write-Output $output
     }
     
-    $env:JAVA_HOME, $env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD=$oldJavaHome, $oldShell, $oldNotty, $oldCmd
+    $env:JAVA_HOME, $env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD, $env:JBANG_PS_LEGACY_ARGUMENT_PASSING=$oldJavaHome, $oldShell, $oldNotty, $oldCmd, $oldLegacy
 }
 
 # detect architecture for platform-specific binary lookup

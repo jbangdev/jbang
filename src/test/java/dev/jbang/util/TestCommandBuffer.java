@@ -187,6 +187,15 @@ public class TestCommandBuffer extends BaseTest {
 	}
 
 	@Test
+	void testEmptyArgumentForLegacyPowershell() {
+		assertThat(CommandBuffer.escapePowershellArgument("", true), equalTo("'\"\"'"));
+		assertThat(CommandBuffer.escapePowershellArgument("", false), equalTo("''"));
+		// only an empty argument changes
+		assertThat(CommandBuffer.escapePowershellArgument("a b", true), equalTo("'a b'"));
+		assertThat(CommandBuffer.escapePowershellArgument("x", true), equalTo("x"));
+	}
+
+	@Test
 	void testUsingArgsFileKeepsEmptyArgument() throws IOException {
 		ProcessBuilder pb = CommandBuffer.of("java", "", "x").usingArgsFile().asProcessBuilder();
 		Path argsFile = Paths.get(pb.command().get(1).replace("\"", "").substring(1));

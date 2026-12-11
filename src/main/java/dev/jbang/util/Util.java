@@ -87,6 +87,7 @@ public class Util {
 	public static final String JBANG_RUNTIME_SHELL = "JBANG_RUNTIME_SHELL";
 	public static final String JBANG_LAUNCH_CMD = "JBANG_LAUNCH_CMD";
 	public static final String JBANG_STDIN_NOTTY = "JBANG_STDIN_NOTTY";
+	public static final String JBANG_PS_LEGACY_ARGUMENT_PASSING = "JBANG_PS_LEGACY_ARGUMENT_PASSING";
 	public static final String JBANG_PREFER_GUI = "JBANG_PREFER_GUI";
 	private static final String JBANG_DOWNLOAD_SOURCES = "JBANG_DOWNLOAD_SOURCES";
 
@@ -627,6 +628,16 @@ public class Util {
 
 	public static boolean isWindows() {
 		return OsUtils.isWindows();
+	}
+
+	/**
+	 * Tells if the PowerShell that runs jbang.ps1 drops an empty argument when it
+	 * calls a native program. Windows PowerShell 5.1 does this, and PowerShell 7
+	 * does it before 7.3 or with <code>$PSNativeCommandArgumentPassing</code> set
+	 * to <code>Legacy</code>. jbang.ps1 sets JBANG_PS_LEGACY_ARGUMENT_PASSING.
+	 */
+	public static boolean isPowershellLegacyArgumentPassing() {
+		return "true".equalsIgnoreCase(System.getenv(JBANG_PS_LEGACY_ARGUMENT_PASSING));
 	}
 
 	public static Shell getShell() {
