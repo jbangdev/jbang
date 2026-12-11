@@ -1,16 +1,17 @@
 package dev.jbang.resources;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.instanceOf;
-import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -26,7 +27,8 @@ public class TestResourceResolver extends BaseTest {
 
 		ResourceRef ref = resolver.resolveOrUnresolvable(file.toString(), true);
 
-		assertThat(ref, not(instanceOf(ResourceRef.UnresolvableResourceRef.class)));
+		assertThat(ref.isResolved(), equalTo(true));
+		assertThat(ref.getUnresolvedReason().isPresent(), equalTo(false));
 		assertThat(ref.getFile(), equalTo(file));
 	}
 
@@ -38,8 +40,11 @@ public class TestResourceResolver extends BaseTest {
 		// a resolver in a chain says "not mine" with null
 		assertThat(resolver.resolve(missing, true), nullValue());
 
+		assertThat(resolver.resolveOrUnresolvable(missing).isResolved(), equalTo(false));
+
 		ResourceRef ref = resolver.resolveOrUnresolvable(missing, true);
-		assertThat(ref, instanceOf(ResourceRef.UnresolvableResourceRef.class));
+		assertThat(ref.isResolved(), equalTo(false));
+		assertThat(ref.getUnresolvedReason().get(), equalTo("not resolvable from " + resolver.description()));
 		assertThat(ref.getOriginalResource(), equalTo(missing));
 		assertThat(ref.exists(), equalTo(false));
 
@@ -47,5 +52,35 @@ public class TestResourceResolver extends BaseTest {
 		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class, ref::getFile);
 		assertThat(e.getMessage(), containsString(missing));
 		assertThat(e.getMessage(), containsString("not resolvable from " + resolver.description()));
+	}
+
+	@Test
+	void testResolveOrUnresolvableKeepsTheTrustOfResolve() {
+		List<Boolean> trustedArgs = new ArrayList<>();
+		ResourceResolver recording = new ResourceResolver() {
+			@Override
+			public ResourceRef resolve(String resource, boolean trusted) {
+				trustedArgs.add(trusted);
+				return null;
+			}
+
+			@Override
+			public String description() {
+				return "recording resolver";
+			}
+		};
+		ResourceResolver trusting = ResourceResolver.trusting(recording);
+
+		// TrustingResourceResolver makes resolve(String) a trusted request
+		trusting.resolveOrUnresolvable("anything");
+		assertThat(trustedArgs, contains(true));
+	}
+
+	@Test
+	void testWrappedRefPassesOnResolvedState() {
+		ResourceRef unresolved = ResourceRef.forUnresolvable("missing.java", "some reason");
+		ResourceRef wrapped = new ResourceRef.WrappedResourceRef(unresolved);
+		assertThat(wrapped.isResolved(), equalTo(false));
+		assertThat(wrapped.getUnresolvedReason().get(), equalTo("some reason"));
 	}
 }

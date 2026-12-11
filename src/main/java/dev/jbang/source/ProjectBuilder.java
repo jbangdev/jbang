@@ -337,7 +337,7 @@ public class ProjectBuilder {
 		}
 
 		Project prj;
-		if (resourceRef instanceof ResourceRef.UnresolvableResourceRef) {
+		if (!resourceRef.isResolved()) {
 			// A //DEPS entry that no resolver recognizes. Keep it as an empty project,
 			// so that commands like "info" still work. The build fails later, when
 			// it needs the file, with the reason (as for a missing //SOURCES file).
@@ -654,12 +654,11 @@ public class ProjectBuilder {
 		}
 
 		try {
-			ResourceRef ref = siblingResolver.resolve(src);
-			if (ref == null) {
-				ref = ResourceRef.forUnresolvable(src, "not resolvable from " + siblingResolver.description());
-			}
+			ResourceRef ref = siblingResolver.resolveOrUnresolvable(src);
 			if (dest != null && dest.endsWith("/")) {
-				p = p.resolve(ref.getFile().getFileName());
+				// an unresolvable ref has no file, so use the name from the entry
+				Path name = ref.isResolved() ? ref.getFile().getFileName() : Paths.get(src).getFileName();
+				p = p.resolve(name);
 			}
 			return RefTarget.create(ref, p);
 		} catch (ResourceNotFoundException rnfe) {
@@ -710,7 +709,7 @@ public class ProjectBuilder {
 		if (!isAlreadyIncluded(prj, srcRef)) {
 			SourceSet ss = prj.getMainSourceSet();
 			ss.addSource(srcRef);
-			if (srcRef instanceof ResourceRef.UnresolvableResourceRef) {
+			if (!srcRef.isResolved()) {
 				Util.verboseMsg("Skipping unresolvable source: " + srcRef);
 				return prj;
 			}
@@ -778,7 +777,7 @@ public class ProjectBuilder {
 	}
 
 	private static Object resolveSourceIdentity(ResourceRef ref) {
-		if (!(ref instanceof ResourceRef.UnresolvableResourceRef)) {
+		if (ref.isResolved()) {
 			try {
 				Path file = ref.getFile();
 				if (Files.exists(file)) {

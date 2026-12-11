@@ -12,11 +12,11 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasEntry;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
-import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.iterableWithSize;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -46,6 +46,46 @@ import dev.jbang.util.WarTestFixtures;
 public class TestProjectBuilder extends BaseTest {
 
 	/**
+	 * A //SOURCES, //FILES or //DOCS entry that no resolver recognizes is kept as
+	 * an unresolvable reference with the same reason, so that the project still
+	 * builds (for "jbang info"). A //FILES entry into a folder ("dir/=file") gets
+	 * the file name from the entry, and its reason is not wrapped in a second error
+	 * (#2914).
+	 */
+	@Test
+	void testUnresolvableSourcesFilesAndDocs() throws IOException {
+		Path src = cwdDir.resolve("missingrefs.java");
+		Files.write(src, ("//SOURCES nosuchsource.java\n"
+				+ "//FILES conf/=nosuchfile.txt\n"
+				+ "//DOCS nosuchdoc.md\n"
+				+ "public class missingrefs { public static void main(String... a) {} }\n")
+			.getBytes());
+		Project prj = Project.builder().build(src);
+
+		ResourceRef srcRef = prj.getMainSourceSet()
+			.getSources()
+			.stream()
+			.filter(r -> "nosuchsource.java".equals(r.getOriginalResource()))
+			.findFirst()
+			.get();
+		assertUnresolvable(srcRef);
+
+		assertThat(prj.getMainSourceSet().getResources(), hasSize(1));
+		RefTarget file = prj.getMainSourceSet().getResources().get(0);
+		assertUnresolvable(file.getSource());
+		assertThat(file.getTarget(), equalTo(Paths.get("conf", "nosuchfile.txt")));
+
+		assertThat(prj.getDocs(), hasSize(1));
+		DocRef doc = prj.getDocs().get(0);
+		assertUnresolvable(doc.getRef());
+	}
+
+	private static void assertUnresolvable(ResourceRef ref) {
+		assertThat(ref.isResolved(), is(false));
+		assertThat(ref.getUnresolvedReason().get(), startsWith("not resolvable from "));
+	}
+
+	/**
 	 * A //DEPS entry that is not a Maven coordinate and not a file that exists must
 	 * not give a NullPointerException (#2330). As for a missing //SOURCES file, the
 	 * project builds (so "jbang info" works), and the code build fails with an
@@ -60,7 +100,7 @@ public class TestProjectBuilder extends BaseTest {
 		Project prj = Project.builder().build(src);
 		assertThat(prj.getSubProjects(), hasSize(1));
 		ResourceRef depRef = prj.getSubProjects().get(0).getResourceRef();
-		assertThat(depRef, instanceOf(ResourceRef.UnresolvableResourceRef.class));
+		assertThat(depRef.isResolved(), is(false));
 		assertThat(depRef.getOriginalResource(), equalTo("nosuchfile.java"));
 
 		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class, prj::codeBuilder);
@@ -490,7 +530,7 @@ public class TestProjectBuilder extends BaseTest {
 		assertThat(prj.getMainSourceSet()
 			.getResources()
 			.stream()
-			.filter(rt -> rt.getSource() instanceof ResourceRef.UnresolvableResourceRef)
+			.filter(rt -> !rt.getSource().isResolved())
 			.collect(Collectors.toList()), iterableWithSize(2));
 	}
 
@@ -500,12 +540,12 @@ public class TestProjectBuilder extends BaseTest {
 		Path src = examplesTestFolder.resolve("badtags.java");
 		Project prj = pb.build(src);
 		assertThat(prj.getMainSourceSet().getSources(), iterableWithSize(2));
-		assertThat(prj.getMainSourceSet().getSources().get(1), instanceOf(ResourceRef.UnresolvableResourceRef.class));
+		assertThat(prj.getMainSourceSet().getSources().get(1).isResolved(), is(false));
 		assertThat(prj.getMainSourceSet().getResources(), iterableWithSize(2));
 		assertThat(prj.getMainSourceSet()
 			.getResources()
 			.stream()
-			.filter(rt -> rt.getSource() instanceof ResourceRef.UnresolvableResourceRef)
+			.filter(rt -> !rt.getSource().isResolved())
 			.collect(Collectors.toList()), iterableWithSize(2));
 	}
 

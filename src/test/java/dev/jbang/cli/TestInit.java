@@ -32,6 +32,7 @@ import dev.jbang.BaseTest;
 import dev.jbang.ExitException;
 import dev.jbang.ai.AIProvider;
 import dev.jbang.ai.AIProviderFactory;
+import dev.jbang.resources.ResourceNotFoundException;
 import dev.jbang.resources.ResourceRef;
 import dev.jbang.source.RefTarget;
 import dev.jbang.util.JavaUtil;
@@ -632,5 +633,45 @@ public class TestInit extends BaseTest {
 		// extension, and the reference soure also has the .tf extension
 		path = Init.resolveBaseName("template-for-{basename}.tf", "template-for-script.tf", scriptName);
 		assertThat(path.toString(), containsString("template-for-result.tf"));
+	}
+
+	/**
+	 * A template file that was deleted after "template add" must give an error that
+	 * names the file, and not a NullPointerException (#2396).
+	 */
+	@Test
+	void testInitWithMissingTemplateFile() throws Exception {
+		Path cwd = Util.getCwd();
+		Path tpl = Files.write(cwd.resolve("gone.java.qute"), "class X {}".getBytes());
+		Path out = cwd.resolve("result.java");
+		JBang.execute("template", "add", "-f", cwd.toString(), "--name=gone-template",
+				"{filename}=" + tpl.toAbsolutePath());
+		Files.delete(tpl);
+
+		ExitException e = assertThrows(ExitException.class,
+				() -> checkedRun("init", "--template=gone-template", out.toString()));
+		assertThat(e.getMessage(), containsString("Could not find or load template"));
+		assertThat(e.getMessage(), containsString("gone.java.qute"));
+		assertThat(out.toFile().exists(), is(false));
+	}
+
+	/**
+	 * The same for a template file that is not a Qute template: it is copied, and
+	 * the error has the reason from the resolver.
+	 */
+	@Test
+	void testInitWithMissingPlainTemplateFile() throws Exception {
+		Path cwd = Util.getCwd();
+		Path tpl = Files.write(cwd.resolve("gone.java"), "class X {}".getBytes());
+		Path out = cwd.resolve("result.java");
+		JBang.execute("template", "add", "-f", cwd.toString(), "--name=gone-plain-template",
+				"{filename}=" + tpl.toAbsolutePath());
+		Files.delete(tpl);
+
+		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class,
+				() -> checkedRun("init", "--template=gone-plain-template", out.toString()));
+		assertThat(e.getMessage(), containsString("gone.java"));
+		assertThat(e.getMessage(), containsString("not resolvable from"));
+		assertThat(out.toFile().exists(), is(false));
 	}
 }

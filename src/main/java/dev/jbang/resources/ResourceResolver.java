@@ -78,6 +78,24 @@ public interface ResourceResolver {
 		return ref != null ? ref : ResourceRef.forUnresolvable(resource, "not resolvable from " + description());
 	}
 
+	/**
+	 * Resolves the given resource string like {@link #resolve(String)}, but never
+	 * returns <code>null</code>. See
+	 * {@link #resolveOrUnresolvable(String, boolean)}.
+	 * <p>
+	 * This calls {@link #resolve(String)} and not <code>resolve(resource,
+	 * false)</code>, because a resolver can override <code>resolve(String)</code>
+	 * (for example {@link TrustingResourceResolver} trusts the request).
+	 *
+	 * @param resource The resource string to resolve
+	 * @return A <code>ResourceRef</code>, never <code>null</code>
+	 */
+	@NonNull
+	default ResourceRef resolveOrUnresolvable(String resource) {
+		ResourceRef ref = resolve(resource);
+		return ref != null ? ref : ResourceRef.forUnresolvable(resource, "not resolvable from " + description());
+	}
+
 	@NonNull
 	String description();
 
