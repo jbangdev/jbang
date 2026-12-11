@@ -81,6 +81,7 @@ import dev.jbang.source.ProjectBuilder;
 import dev.jbang.source.Source;
 import dev.jbang.source.buildsteps.JarBuildStep;
 import dev.jbang.source.generators.JshCmdGenerator;
+import dev.jbang.source.generators.NativeCmdGenerator;
 import dev.jbang.source.sources.JavaSource;
 import dev.jbang.util.CommandBuffer;
 import dev.jbang.util.JavaUtil;
@@ -2817,10 +2818,35 @@ public class TestRun extends BaseTest {
 	}
 
 	@Test
+	void testNativeWarningShowsOnlyTheFlagOfAnOption() {
+		assertThat(NativeCmdGenerator.redactOption("-Dapi.token=secret"), equalTo("-Dapi.token"));
+		assertThat(NativeCmdGenerator.redactOption("-javaagent:/home/me/agent.jar"), equalTo("-javaagent"));
+		assertThat(NativeCmdGenerator.redactOption("-javaagent:/home/me/agent.jar=key=secret"),
+				equalTo("-javaagent"));
+		assertThat(NativeCmdGenerator.redactOption("-agentlib:jdwp=transport=dt_socket,address=4004"),
+				equalTo("-agentlib"));
+		assertThat(NativeCmdGenerator.redactOption("-Xbootclasspath/a:/secret/path.jar"),
+				equalTo("-Xbootclasspath/a"));
+		assertThat(NativeCmdGenerator.redactOption("-Xlog:gc*:file=/tmp/gc.log"), equalTo("-Xlog"));
+		assertThat(NativeCmdGenerator.redactOption("--add-opens=java.base/java.lang=ALL-UNNAMED"),
+				equalTo("--add-opens"));
+		// the ':' after -XX is part of the flag
+		assertThat(NativeCmdGenerator.redactOption("-XX:+UseG1GC"), equalTo("-XX:+UseG1GC"));
+		assertThat(NativeCmdGenerator.redactOption("-XX:HeapDumpPath=/secret/dir"), equalTo("-XX:HeapDumpPath"));
+		assertThat(NativeCmdGenerator.redactOption("-XX:OnError=sh:/secret.sh"), equalTo("-XX:OnError"));
+		// no separator: nothing to remove
+		assertThat(NativeCmdGenerator.redactOption("-Xmx256m"), equalTo("-Xmx256m"));
+		assertThat(NativeCmdGenerator.redactOption("--enable-preview"), equalTo("--enable-preview"));
+		// a separate value, as in "-cp /secret/path"
+		assertThat(NativeCmdGenerator.redactOption("/secret/path"), equalTo("<arg>"));
+	}
+
+	@Test
 	void testNativeWarnsOnIgnoredPropertiesAndRuntimeOptions() throws Exception {
 		Path src = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
 		Run run = JBang.parseCommand("run", "--native", "-Dapi.token=secretValue", "--runtime-option=-Xmx256m",
-				"--runtime-option=-Druntime.token=runtimeSecret", src.toString());
+				"--runtime-option=-Druntime.token=runtimeSecret",
+				"--runtime-option=-javaagent:/secret/agent.jar", src.toString());
 		ProjectBuilder pb = run.createProjectBuilderForRun();
 		Project prj = pb.build(src.toString());
 		BuildContext ctx = BuildContext.forProject(prj);
@@ -2841,6 +2867,8 @@ public class TestRun extends BaseTest {
 			assertThat(cap.err, containsString("-Dbar"));
 			assertThat(cap.err, containsString("-Druntime.token"));
 			assertThat(cap.err, not(containsString("runtimeSecret")));
+			assertThat(cap.err, containsString("-javaagent"));
+			assertThat(cap.err, not(containsString("/secret/agent.jar")));
 			assertThat(cap.err, not(containsString("=bar")));
 			assertThat(cap.err, not(containsString("aap noot mies")));
 		} finally {

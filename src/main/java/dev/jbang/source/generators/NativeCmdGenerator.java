@@ -71,13 +71,21 @@ public class NativeCmdGenerator extends BaseCmdGenerator<NativeCmdGenerator> {
 		}
 	}
 
-	private static String redactOption(String option) {
+	/**
+	 * Returns only the flag of a runtime option, without its value, so that a
+	 * warning does not print paths or secrets. The value starts at the first '=' or
+	 * ':'. For -XX: options the ':' is part of the flag.
+	 */
+	public static String redactOption(String option) {
 		if (!option.startsWith("-")) {
 			return "<arg>";
 		}
-		int eqIdx = option.indexOf('=');
-		if (eqIdx >= 0) {
-			return option.substring(0, eqIdx);
+		int start = option.startsWith("-XX:") ? "-XX:".length() : 0;
+		for (int i = start; i < option.length(); i++) {
+			char c = option.charAt(i);
+			if (c == '=' || c == ':') {
+				return option.substring(0, i);
+			}
 		}
 		return option;
 	}
