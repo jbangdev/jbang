@@ -6,9 +6,12 @@ import static org.hamcrest.Matchers.aMapWithSize;
 import static org.hamcrest.Matchers.anEmptyMap;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasEntry;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.iterableWithSize;
@@ -34,12 +37,57 @@ import org.junit.jupiter.api.io.TempDir;
 import dev.jbang.BaseTest;
 import dev.jbang.ExitException;
 import dev.jbang.dependencies.MavenRepo;
+import dev.jbang.resources.ResourceNotFoundException;
 import dev.jbang.resources.ResourceRef;
 import dev.jbang.resources.resolvers.AliasResourceResolver;
 import dev.jbang.util.Util;
 import dev.jbang.util.WarTestFixtures;
 
 public class TestProjectBuilder extends BaseTest {
+
+	/**
+	 * A //DEPS entry that is not a Maven coordinate and not a file that exists must
+	 * not give a NullPointerException (#2330). As for a missing //SOURCES file, the
+	 * project builds (so "jbang info" works), and the code build fails with an
+	 * error that names the entry.
+	 */
+	@Test
+	void testDepsWithUnresolvableSourceRef() throws IOException {
+		Path src = cwdDir.resolve("missingdep.java");
+		Files.write(src, ("//DEPS nosuchfile.java\n"
+				+ "public class missingdep { public static void main(String... a) {} }\n")
+			.getBytes());
+		Project prj = Project.builder().build(src);
+		assertThat(prj.getSubProjects(), hasSize(1));
+		ResourceRef depRef = prj.getSubProjects().get(0).getResourceRef();
+		assertThat(depRef, instanceOf(ResourceRef.UnresolvableResourceRef.class));
+		assertThat(depRef.getOriginalResource(), equalTo("nosuchfile.java"));
+
+		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class, prj::codeBuilder);
+		assertThat(e.getMessage(), containsString("'nosuchfile.java'"));
+		assertThat(e.getMessage(), containsString("not resolvable from"));
+	}
+
+	/**
+	 * A comma separates dependencies, so "g:a:v:mac,linux,win" gives the entries
+	 * "linux" and "win". Each one is an unresolvable entry like any other.
+	 */
+	@Test
+	void testDepsWithCommaSeparatedClassifiers() throws IOException {
+		Path src = cwdDir.resolve("classifiers.java");
+		Files.write(src, ("//DEPS org.openjfx:javafx-controls:21.0.5:mac,linux,win\n"
+				+ "public class classifiers { public static void main(String... a) {} }\n")
+			.getBytes());
+		Project prj = Project.builder().build(src);
+		assertThat(prj.getMainSourceSet().getDependencies(), hasItem("org.openjfx:javafx-controls:21.0.5:mac"));
+		assertThat(prj.getSubProjects()
+			.stream()
+			.map(p -> p.getResourceRef().getOriginalResource())
+			.collect(Collectors.toList()), contains("linux", "win"));
+
+		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class, prj::codeBuilder);
+		assertThat(e.getMessage(), containsString("'linux'"));
+	}
 
 	@Test
 	void testDuplicateAnonRepos() {
