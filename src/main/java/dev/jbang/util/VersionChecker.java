@@ -39,36 +39,32 @@ public class VersionChecker {
 	}
 
 	/**
-	 * Very specialized function used to check if jbang can be updated. It returns
-	 * `true` when we're running a managed jbang and either there is a newer version
-	 * or `checkForUpdate` was disabled. In all other cases it will return `false`
-	 * and informing the user that either jbang is already up-to-date or telling
-	 * them how to update jbang themselves (if `checkForUpdate` was disabled).
+	 * Decides if `jbang version --update` should install jbang. Returns `true` when
+	 * running a managed jbang and there is a newer version, or when `force` is set.
+	 * Otherwise tells the user they are up-to-date, or how to update a jbang that
+	 * we do not manage (package manager installs).
 	 * 
-	 * @param checkForUpdate do we check for a new version or not?
+	 * @param force install even when already on the latest version
 	 * @return do we update jbang or not?
 	 */
-	public static boolean updateOrInform(boolean checkForUpdate) {
+	public static boolean updateOrInform(boolean force) {
 		try {
-			if (Util.runningManagedJBang()) {
-				String latestVersion = retrieveLatestVersionAsync().get();
-				if (!checkForUpdate || isNewer(latestVersion)) {
-					return true;
-				} else if (checkForUpdate) {
-					inform(latestVersion, false);
-				}
+			if (!Util.runningManagedJBang()) {
+				showManualInstallMessage();
+			} else if (force || isNewer(retrieveLatestVersionAsync().get())) {
+				// We are updating now, so don't suggest an update afterwards
+				informed = true;
+				return true;
 			} else {
-				if (checkForUpdate) {
-					checkNowAndInform();
-				} else if (!informed) {
-					showManualInstallMessage();
-				}
+				Util.infoMsg("jbang " + Util.getJBangVersion() + " is up-to-date."
+						+ " Run 'jbang version --update --force' to re-install it.");
 			}
 		} catch (ExecutionException e) {
 			throw new ExitException(ExitException.EXIT_GENERIC_ERROR, "Couldn't retrieve latest jbang version");
 		} catch (InterruptedException e) {
 			// Ignore
 		}
+		informed = true;
 		return false;
 	}
 
@@ -166,7 +162,7 @@ public class VersionChecker {
 	 * Checks if we're running the latest version of JBang by comparing its version
 	 * against the latest version on GitHub.
 	 */
-	private static boolean isNewer(String latestVersion) {
+	static boolean isNewer(String latestVersion) {
 		return (latestVersion != null && compareVersions(latestVersion, Util.getJBangVersion()) > 0);
 	}
 
@@ -191,7 +187,7 @@ public class VersionChecker {
 		return null;
 	}
 
-	private static int compareVersions(String v1, String v2) {
+	static int compareVersions(String v1, String v2) {
 		String[] v1p = v1.split("\\.");
 		String[] v2p = v2.split("\\.");
 		int maxl = Math.max(v1p.length, v2p.length);
@@ -219,4 +215,9 @@ public class VersionChecker {
 		return 0;
 	}
 
+	// For tests: supply the result of the version check instead of downloading it
+	public static void setVersionCheckResult(Future<String> result) {
+		versionCheckResult = result;
+		informed = false;
+	}
 }
