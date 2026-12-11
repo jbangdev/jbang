@@ -2,6 +2,7 @@ package dev.jbang.catalog;
 
 import static dev.jbang.ExitException.EXIT_INVALID_INPUT;
 import static dev.jbang.ExitException.EXIT_UNEXPECTED_STATE;
+import static java.lang.Boolean.TRUE;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -324,7 +325,7 @@ public class Catalog {
 
 	static Catalog findImportedCatalogsWith(Catalog catalog, Function<Catalog, Catalog> accept) {
 		for (CatalogRef cr : catalog.catalogs.values()) {
-			if (cr.importItems() == Boolean.TRUE) {
+			if (TRUE.equals(cr.importItems())) {
 				try {
 					Catalog cat = Catalog.getByRef(cr.catalogRef());
 					Catalog result = accept.apply(cat);

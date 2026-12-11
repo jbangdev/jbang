@@ -45,6 +45,32 @@ runs:
           </mirrors>
         </settings>
         EOF
+        # Gradle does not read settings.xml; an init script puts the same mirror in front
+        # of mavenCentral() (https://docs.gradle.org/current/userguide/init_scripts.html)
+        mkdir -p ~/.gradle/init.d
+        cat > ~/.gradle/init.d/ci-maven-central-mirror.init.gradle <<'EOF'
+        def mirror = System.getenv('JBANG_CI_MAVEN_CENTRAL_MIRROR')
+        if (mirror) {
+          // Put the mirror in front of Maven Central. Gradle asks Central only for what
+          // the mirror does not have, such as a release from the last hours.
+          def addMirror = { RepositoryHandler repos ->
+            repos.all { repo ->
+              if (repo instanceof MavenArtifactRepository
+                  && repo.url.toString().startsWith('https://repo.maven.apache.org/maven2')
+                  && repos.findByName('ciMavenCentralMirror') == null) {
+                def m = repos.maven { name = 'ciMavenCentralMirror'; url = mirror }
+                repos.remove(m)
+                repos.add(repos.indexOf(repo), m)
+              }
+            }
+          }
+          beforeSettings { settings -> addMirror(settings.pluginManagement.repositories) }
+          allprojects {
+            addMirror(repositories)
+            buildscript { addMirror(repositories) }
+          }
+        }
+        EOF
     # Caches the Gradle User Home; see "Caching" in .github/workflows/step-ci-build.yml.
     # Defaults we rely on: cache-read-only (only the default branch writes, PRs restore)
     # and cache-cleanup: on-success (stale files are removed before saving).

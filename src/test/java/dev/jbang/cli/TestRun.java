@@ -528,6 +528,21 @@ public class TestRun extends BaseTest {
 	}
 
 	@Test
+	void testGAVJarIsOnTheClassPathOnce() throws IOException {
+		environmentVariables.clear("JAVA_HOME");
+		String jar = "com.github.lalyos:jfiglet:0.0.9";
+
+		Run run = JBang.parseCommand("run", jar);
+
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project code = pb.build(jar);
+
+		String cmd = run.updateGeneratorForRun(CmdGenerator.builder(code)).build().generate();
+
+		assertThat(cmd.split(Pattern.quote("jfiglet-0.0.9.jar"), -1).length - 1, equalTo(1));
+	}
+
+	@Test
 	void testHelloWorldGAVWithExplicitMainClass() throws IOException {
 		environmentVariables.clear("JAVA_HOME");
 		String jar = "info.picocli:picocli-codegen:4.6.3";
@@ -914,6 +929,27 @@ public class TestRun extends BaseTest {
 	}
 
 	@Test
+	void testGenArgsEscapesProperties() {
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("dir", "C:\\temp\\new")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"dir\",\"C:\\\\temp\\\\new\");"));
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("msg", "say \"hi\"")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"msg\",\"say \\\"hi\\\"\");"));
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("a\\b", "x")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"a\\\\b\",\"x\");"));
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("plain.key", "plain value")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"plain.key\",\"plain value\");"));
+
+	}
+
+	@Test
 	void testBuildPom(@TempDir File output) throws IOException, ParserConfigurationException, SAXException {
 
 		String base = "///usr/bin/env jbang \"$0\" \"$@\" ; exit $?\n" +
@@ -1248,6 +1284,24 @@ public class TestRun extends BaseTest {
 					() -> run.updateGeneratorForRun(CmdGenerator.builder(code)).build().generate());
 			assertThat(cap.err, containsString("ClassDataSharing can only be used on Java versions 13 and later"));
 		}
+	}
+
+	@Test
+	void testCDSCreatesArchiveFolderForJar() throws IOException {
+		assumeTrue(JavaUtil.getCurrentMajorJavaVersion() >= 13);
+		String jar = examplesTestFolder.resolve("hellojar.jar").toAbsolutePath().toString();
+
+		Run run = JBang.parseCommand("run", "--cds", jar);
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		pb.mainClass("fakemain");
+		Project prj = pb.build(jar);
+		Path jsaDir = BuildContext.forProject(prj).getJsaFile().getParent();
+		assertThat(Files.exists(jsaDir), is(false));
+
+		String commandLine = run.updateGeneratorForRun(CmdGenerator.builder(prj)).build().generate();
+
+		assertThat(commandLine, containsString("-XX:ArchiveClassesAtExit="));
+		assertThat(Files.isDirectory(jsaDir), is(true));
 	}
 
 	@Test
