@@ -10,6 +10,8 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasEntry;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.iterableWithSize;
@@ -45,7 +47,9 @@ public class TestProjectBuilder extends BaseTest {
 
 	/**
 	 * A //DEPS entry that is not a Maven coordinate and not a file that exists must
-	 * give an error that names the entry, and not a NullPointerException (#2330).
+	 * not give a NullPointerException (#2330). As for a missing //SOURCES file, the
+	 * project builds (so "jbang info" works), and the code build fails with an
+	 * error that names the entry.
 	 */
 	@Test
 	void testDepsWithUnresolvableSourceRef() throws IOException {
@@ -53,8 +57,13 @@ public class TestProjectBuilder extends BaseTest {
 		Files.write(src, ("//DEPS nosuchfile.java\n"
 				+ "public class missingdep { public static void main(String... a) {} }\n")
 			.getBytes());
-		ProjectBuilder pb = Project.builder();
-		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class, () -> pb.build(src));
+		Project prj = Project.builder().build(src);
+		assertThat(prj.getSubProjects(), hasSize(1));
+		ResourceRef depRef = prj.getSubProjects().get(0).getResourceRef();
+		assertThat(depRef, instanceOf(ResourceRef.UnresolvableResourceRef.class));
+		assertThat(depRef.getOriginalResource(), equalTo("nosuchfile.java"));
+
+		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class, prj::codeBuilder);
 		assertThat(e.getMessage(), containsString("'nosuchfile.java'"));
 		assertThat(e.getMessage(), containsString("not resolvable from"));
 	}
@@ -69,8 +78,14 @@ public class TestProjectBuilder extends BaseTest {
 		Files.write(src, ("//DEPS org.openjfx:javafx-controls:21.0.5:mac,linux,win\n"
 				+ "public class classifiers { public static void main(String... a) {} }\n")
 			.getBytes());
-		ProjectBuilder pb = Project.builder();
-		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class, () -> pb.build(src));
+		Project prj = Project.builder().build(src);
+		assertThat(prj.getMainSourceSet().getDependencies(), hasItem("org.openjfx:javafx-controls:21.0.5:mac"));
+		assertThat(prj.getSubProjects()
+			.stream()
+			.map(p -> p.getResourceRef().getOriginalResource())
+			.collect(Collectors.toList()), contains("linux", "win"));
+
+		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class, prj::codeBuilder);
 		assertThat(e.getMessage(), containsString("'linux'"));
 	}
 

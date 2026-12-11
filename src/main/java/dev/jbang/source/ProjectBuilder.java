@@ -337,7 +337,12 @@ public class ProjectBuilder {
 		}
 
 		Project prj;
-		if (Project.hasExecutableExtension(resourceRef.getFile())) {
+		if (resourceRef instanceof ResourceRef.UnresolvableResourceRef) {
+			// A //DEPS entry that no resolver recognizes. Keep it as an empty project,
+			// so that commands like "info" still work. The build fails later, when
+			// it needs the file, with the reason (as for a missing //SOURCES file).
+			prj = new Project(resourceRef);
+		} else if (Project.hasExecutableExtension(resourceRef.getFile())) {
 			prj = createJarProject(resourceRef);
 		} else if (Util.isPreview()
 				&& resourceRef.getFile().getFileName().toString().equals(Project.BuildFile.jbang.fileName)) {
