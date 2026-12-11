@@ -831,23 +831,28 @@ public class TestExport extends BaseTest {
 	 *
 	 * @return the main script
 	 */
+	// CI keeps the local Maven repository of the tests between runs. Artifacts
+	// with the same coordinates must always have the same content, so this
+	// fixture has a group of its own. Change the group if you change the POMs.
+	private static final String SRCDEP_GROUP = "srcdepbom";
+
 	private Path writeSubProjectBomScripts(Path temp) throws IOException {
 		Path repo = temp.resolve("repo");
-		writeTestBom(repo, "example", "sub-bom", "1.0", "example", "managed-dep", "1.0");
-		writeTestArtifactWithGroup(repo, "example", "managed-dep", "1.0");
-		writeTestArtifactWithGroup(repo, "example", "sub-only-dep", "1.0");
-		writeTestArtifactWithGroup(repo, "example", "main-dep", "2.0");
+		writeTestBom(repo, SRCDEP_GROUP, "sub-bom", "1.0", SRCDEP_GROUP, "managed-dep", "1.0");
+		writeTestArtifactWithGroup(repo, SRCDEP_GROUP, "managed-dep", "1.0");
+		writeTestArtifactWithGroup(repo, SRCDEP_GROUP, "sub-only-dep", "1.0");
+		writeTestArtifactWithGroup(repo, SRCDEP_GROUP, "main-dep", "2.0");
 
 		Util.writeString(temp.resolve("Sub.java"), "//REPOS testrepo=" + repo.toUri() + "\n"
-				+ "//DEPS example:sub-bom:1.0@pom\n"
-				+ "//DEPS example:sub-only-dep:1.0\n"
+				+ "//DEPS srcdepbom:sub-bom:1.0@pom\n"
+				+ "//DEPS srcdepbom:sub-only-dep:1.0\n"
 				+ "public class Sub {}\n");
 
 		Path src = temp.resolve("mymain.java");
 		Util.writeString(src, "//REPOS testrepo=" + repo.toUri() + "\n"
 				+ "//DEPS Sub.java\n"
-				+ "//DEPS example:main-dep:2.0\n"
-				+ "//DEPS example:managed-dep\n"
+				+ "//DEPS srcdepbom:main-dep:2.0\n"
+				+ "//DEPS srcdepbom:managed-dep\n"
 				+ "public class mymain { public static void main(String... args) {} }\n");
 		return src;
 	}
@@ -924,9 +929,9 @@ public class TestExport extends BaseTest {
 		Path out = exportSubProjectBomScripts("gradle", temp);
 
 		String build = Util.readString(out.resolve("build.gradle"));
-		assertThat(build, containsString("implementation platform ('example:sub-bom:1.0')"));
-		assertThat(build, containsString("implementation 'example:main-dep:2.0'"));
-		assertThat(build, containsString("implementation 'example:managed-dep'"));
+		assertThat(build, containsString("implementation platform ('srcdepbom:sub-bom:1.0')"));
+		assertThat(build, containsString("implementation 'srcdepbom:main-dep:2.0'"));
+		assertThat(build, containsString("implementation 'srcdepbom:managed-dep'"));
 		assertThat(build, not(containsString("sub-only-dep")));
 	}
 
