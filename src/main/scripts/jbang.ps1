@@ -76,6 +76,11 @@ if (-not (Test-Path env:JBANG_USE_NATIVE)) { $env:JBANG_USE_NATIVE="false" }
 # Example: $env:JBANG_DOWNLOAD_BASEURL='http://localhost:18080'
 if (-not (Test-Path env:JBANG_DOWNLOAD_BASEURL)) { $jbangDownloadBaseUrl='https://github.com/jbangdev/jbang/releases' } else { $jbangDownloadBaseUrl=$env:JBANG_DOWNLOAD_BASEURL }
 
+# Base URL for downloading the bootstrap JDK (foojay Disco API).
+# Override for testing or corporate mirrors.
+# Example: $env:JBANG_JDK_DOWNLOAD_BASEURL='http://localhost:18080'
+if (-not (Test-Path env:JBANG_JDK_DOWNLOAD_BASEURL)) { $jdkDownloadBaseUrl='https://api.foojay.io' } else { $jdkDownloadBaseUrl=$env:JBANG_JDK_DOWNLOAD_BASEURL }
+
 # Number of retry attempts for downloads
 if (-not (Test-Path env:JBANG_DOWNLOAD_RETRY)) { $downloadRetry=5 } else { $downloadRetry=[int]$env:JBANG_DOWNLOAD_RETRY }
 if (-not (Test-Path env:JBANG_DOWNLOAD_RETRY_DELAY)) { $downloadRetryDelay=0 } else { $downloadRetryDelay=[int]$env:JBANG_DOWNLOAD_RETRY_DELAY }
@@ -265,7 +270,7 @@ if (-not $binaryPath) {
         # If not, download and install it
         New-Item -ItemType Directory -Force -Path "$TDIR\jdks" >$null 2>&1
         [Console]::Error.WriteLine("Downloading JDK $javaVersion. Be patient, this can take several minutes...")
-        $jdkurl="https://api.foojay.io/disco/v3.0/directuris?distro=$distro&javafx_bundled=false&libc_type=$libc_type&archive_type=zip&operating_system=$os&package_type=jdk&version=$javaVersion&architecture=$arch&latest=available"
+        $jdkurl="$jdkDownloadBaseUrl/disco/v3.0/directuris?distro=$distro&javafx_bundled=false&libc_type=$libc_type&archive_type=zip&operating_system=$os&package_type=jdk&version=$javaVersion&architecture=$arch&latest=available"
         $ok = Invoke-Download "$jdkurl" "$TDIR\bootstrap-jdk.zip"
         if (-not ($ok)) { [Console]::Error.WriteLine("Error downloading JDK"); exit 1 }
         [Console]::Error.WriteLine("Installing JDK $javaVersion...")
@@ -284,8 +289,15 @@ if (-not $binaryPath) {
         # Check if the JDK was installed properly
         $ok=$false; try { & $TDIR\jdks\$javaVersion.tmp\bin\javac -version >$null 2>&1; $ok=$true } catch {}
         if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); break }
-        # Activate the downloaded JDK giving it its proper name
-        Rename-Item -Path "$TDIR\jdks\$javaVersion.tmp" -NewName "$javaVersion" >$null 2>&1
+        # Activate the downloaded JDK giving it its proper name. Retried because
+        # Windows releases the just-run javac's file mappings asynchronously (and
+        # AV scanners may briefly hold handles), which makes an immediate rename
+        # fail with access denied
+        $ok=$false
+        for ($i=0; $i -lt 10; $i++) {
+          try { Rename-Item -Path "$TDIR\jdks\$javaVersion.tmp" -NewName "$javaVersion" -ErrorAction Stop; $ok=$true; break } catch { Start-Sleep -Milliseconds 500 }
+        }
+        if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); exit 1 }
         # Set the current JDK
         & "$JAVA_EXEC" -jar "$jarPath" jdk default $javaVersion
       }
