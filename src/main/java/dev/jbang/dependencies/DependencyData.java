@@ -46,7 +46,9 @@ public class DependencyData {
 			.filter(d -> d.endsWith("@pom"))
 			.map(MavenCoordinate::fromString)
 			.filter(c -> c.getVersion() != null && !c.getVersion().isEmpty())
-			.filter(c -> seen.add(c.getManagementKey()))
+			// Keep two versions of one BOM: JBang applies both, and the first one wins
+			// where they manage the same dependency. Maven does the same with two imports.
+			.filter(c -> seen.add(c.getManagementKey() + ":" + c.getVersion()))
 			.collect(Collectors.toList());
 	}
 
@@ -70,6 +72,24 @@ public class DependencyData {
 		return new DependencyData(
 				extractBoms(project, project.getSubProjects()),
 				directDependencies(project));
+	}
+
+	/**
+	 * Adds to the project the repositories of the source dependencies that declare
+	 * a BOM. An exported build imports those BOMs, so it must be able to find them.
+	 */
+	public static void addSubProjectBomRepositories(Project project) {
+		for (Project sub : project.getSubProjects()) {
+			boolean hasBom = sub.getMainSourceSet().getDependencies().stream().anyMatch(d -> d.endsWith("@pom"));
+			if (!hasBom) {
+				continue;
+			}
+			for (MavenRepo repo : sub.getRepositories()) {
+				if (!project.getRepositories().contains(repo)) {
+					project.addRepository(repo);
+				}
+			}
+		}
 	}
 
 	/**

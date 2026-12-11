@@ -935,6 +935,87 @@ public class TestExport extends BaseTest {
 		assertThat(build, not(containsString("sub-only-dep")));
 	}
 
+	// See SRCDEP_GROUP: a fixture group of its own, because CI keeps the local
+	// Maven repository of the tests between runs.
+	private static final String SRCDEP2_GROUP = "srcdepbom2";
+
+	/**
+	 * Shared input for the testExport*SubProjectBomOwnRepoAndVersion tests. The
+	 * main script imports sub-bom 1.0 from its repository. The source dependency
+	 * imports sub-bom 2.0 from a repository that only it declares. Only version 2.0
+	 * manages "dep-b", which the main script uses without a version.
+	 *
+	 * @return the output folder of the export
+	 */
+	private Path exportSubProjectBomOwnRepoAndVersion(String type, Path temp) throws Exception {
+		Path mainRepo = temp.resolve("mainrepo");
+		writeTestBom(mainRepo, SRCDEP2_GROUP, "sub-bom", "1.0", SRCDEP2_GROUP, "dep-a", "1.0");
+		writeTestArtifactWithGroup(mainRepo, SRCDEP2_GROUP, "dep-a", "1.0");
+		writeTestArtifactWithGroup(mainRepo, SRCDEP2_GROUP, "dep-b", "1.0");
+		Path subRepo = temp.resolve("subrepo");
+		writeTestBom(subRepo, SRCDEP2_GROUP, "sub-bom", "2.0", SRCDEP2_GROUP, "dep-b", "1.0");
+
+		Util.writeString(temp.resolve("Sub.java"), "//REPOS subrepo=" + subRepo.toUri() + "\n"
+				+ "//DEPS " + SRCDEP2_GROUP + ":sub-bom:2.0@pom\n"
+				+ "public class Sub {}\n");
+		Path src = temp.resolve("mymain.java");
+		Util.writeString(src, "//REPOS mainrepo=" + mainRepo.toUri() + "\n"
+				+ "//DEPS Sub.java\n"
+				+ "//DEPS " + SRCDEP2_GROUP + ":sub-bom:1.0@pom\n"
+				+ "//DEPS " + SRCDEP2_GROUP + ":dep-a\n"
+				+ "//DEPS " + SRCDEP2_GROUP + ":dep-b\n"
+				+ "public class mymain { public static void main(String... args) {} }\n");
+
+		File outFile = temp.resolve("out").toFile();
+		outFile.mkdirs();
+		CaptureResult<Integer> result = checkedRun("export", type, "--force",
+				"-O", outFile.toString(), "--group=test.group", src.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		return outFile.toPath();
+	}
+
+	private static final String BOM_IMPORT = "<artifactId>sub-bom</artifactId><version>%s</version><type>pom</type><scope>import</scope>";
+
+	/**
+	 * Both versions of the BOM are imported, the one of the main script first, as
+	 * JBang applies them.
+	 */
+	@Test
+	void testExportMavenRepoSubProjectBomOwnRepoAndVersion(@TempDir Path temp) throws Exception {
+		Path out = exportSubProjectBomOwnRepoAndVersion("mavenrepo", temp);
+
+		String pom = withoutWhitespace(
+				Util.readString(out.resolve("test/group/mymain/999-SNAPSHOT/mymain-999-SNAPSHOT.pom")));
+		assertThat(pom, stringContainsInOrder(String.format(BOM_IMPORT, "1.0"), String.format(BOM_IMPORT, "2.0")));
+		assertThat(pom, containsString("<artifactId>dep-b</artifactId><scope>compile</scope>"));
+	}
+
+	/**
+	 * The repository that only the source dependency declares is exported too.
+	 * Without it the exported build cannot find the BOM of the source dependency.
+	 */
+	@Test
+	void testExportMavenProjectSubProjectBomOwnRepoAndVersion(@TempDir Path temp) throws Exception {
+		Path out = exportSubProjectBomOwnRepoAndVersion("maven", temp);
+
+		String pom = withoutWhitespace(Util.readString(out.resolve("pom.xml")));
+		assertThat(pom, stringContainsInOrder(String.format(BOM_IMPORT, "1.0"), String.format(BOM_IMPORT, "2.0")));
+		assertThat(pom, containsString("<id>mainrepo</id>"));
+		assertThat(pom, containsString("<id>subrepo</id>"));
+	}
+
+	@Test
+	void testExportGradleProjectSubProjectBomOwnRepoAndVersion(@TempDir Path temp) throws Exception {
+		Path out = exportSubProjectBomOwnRepoAndVersion("gradle", temp);
+
+		String build = Util.readString(out.resolve("build.gradle"));
+		assertThat(build, stringContainsInOrder(
+				"implementation platform ('" + SRCDEP2_GROUP + ":sub-bom:1.0')",
+				"implementation platform ('" + SRCDEP2_GROUP + ":sub-bom:2.0')"));
+		assertThat(build, containsString(temp.resolve("mainrepo").toUri().toString()));
+		assertThat(build, containsString(temp.resolve("subrepo").toUri().toString()));
+	}
+
 	private static void writeTestArtifactWithGroup(Path repo, String groupId, String artifactId, String version)
 			throws IOException {
 		Path dir = Files.createDirectories(repo.resolve(groupId.replace('.', '/')).resolve(artifactId));

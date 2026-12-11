@@ -781,6 +781,7 @@ public class Export extends BaseCommand {
 			ResourceRef templateRef = ResourceRef.forResource("classpath:/export-build.qute.gradle");
 			Path destination = projectDir.resolve("build.gradle");
 
+			DependencyData.addSubProjectBomRepositories(prj);
 			List<MavenRepo> repositories = prj.getRepositories();
 			List<String> dependencies = DependencyData.declaredWithSubProjectBoms(prj);
 			List<String> depIds = dependencies.stream()
@@ -888,6 +889,7 @@ public class Export extends BaseCommand {
 			ResourceRef templateRef = ResourceRef.forResource("classpath:/export-pom.qute.xml");
 			Path destination = projectDir.resolve("pom.xml");
 
+			DependencyData.addSubProjectBomRepositories(prj);
 			List<MavenRepo> repositories = prj.getRepositories();
 			List<String> dependencies = DependencyData.declaredWithSubProjectBoms(prj);
 			List<String> depIds = dependencies.stream()
