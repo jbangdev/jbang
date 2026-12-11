@@ -31,8 +31,10 @@ def allureVersion = '2.29.1'
 def aspectJVersion = '1.9.27'
 def assertjVersion = '3.27.7'
 def aeshVersion = '3.19.3'
+// aesh-readline (readline-api and the terminal modules) has its own releases
+def aeshReadlineVersion = '3.19.3'
 def devkitmanVersion = '0.4.13'
-def junitBomVersion = '5.14.4'
+def junitBomVersion = '5.14.5'
 def testcontainersVersion = '2.0.5'
 def tambouiVersion = '0.4.0'
 def wiremockVersion = '3.13.2'
@@ -169,7 +171,11 @@ dependencies {
 	implementation("org.aesh:aesh:${aeshVersion}") {
 		exclude group: 'org.aesh', module: 'readline'
 	}
-	implementation 'org.aesh:readline-api:3.19.2'
+	implementation "org.aesh:readline-api:${aeshReadlineVersion}"
+	// aesh still asks for the older terminal modules; these have the Windows console fixes
+	implementation "org.aesh:terminal-api:${aeshReadlineVersion}"
+	implementation "org.aesh:terminal-detect:${aeshReadlineVersion}"
+	implementation "org.aesh:terminal-tty:${aeshReadlineVersion}"
 	annotationProcessor "org.aesh:aesh-processor:${aeshVersion}"
 	implementation 'io.quarkus.qute:qute-core:1.13.7.Final'
 	implementation 'org.codehaus.plexus:plexus-java:1.5.2'

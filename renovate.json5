@@ -12,7 +12,56 @@
   ignorePresets: [
     'helpers:pinGitHubActionDigests',
   ],
+  customManagers: [
+    {
+      // update-version.sh regenerates the Maven wrapper that jbang export uses. Keep its
+      // version equal to the one in .mvn/wrapper/maven-wrapper.properties:
+      // https://docs.renovatebot.com/modules/manager/regex/
+      customType: 'regex',
+      description: 'Maven version in the script that regenerates the exported Maven wrapper',
+      managerFilePatterns: [
+        '/^src/main/resources/dist/maven/update-version\\.sh$/',
+      ],
+      matchStrings: [
+        'MAVEN_VERSION=(?<currentValue>\\S+)',
+      ],
+      depNameTemplate: 'maven',
+      packageNameTemplate: 'org.apache.maven:apache-maven',
+      datasourceTemplate: 'maven',
+    },
+    {
+      // The same for the Gradle wrapper that jbang export uses
+      customType: 'regex',
+      description: 'Gradle version in the script that regenerates the exported Gradle wrapper',
+      managerFilePatterns: [
+        '/^src/main/resources/dist/gradle/update-version\\.sh$/',
+      ],
+      matchStrings: [
+        'GRADLE_VERSION=(?<currentValue>\\S+)',
+      ],
+      depNameTemplate: 'gradle',
+      datasourceTemplate: 'gradle-version',
+      versioningTemplate: 'gradle',
+    },
+  ],
   packageRules: [
+    {
+      description: 'Update the Maven wrapper and update-version.sh in one PR',
+      groupName: 'maven',
+      matchPackageNames: [
+        'org.apache.maven:apache-maven',
+      ],
+    },
+    {
+      description: 'Update the exported Gradle wrapper and its update-version.sh in one PR, apart from the wrapper of the jbang build',
+      groupName: 'exported gradle wrapper',
+      matchDatasources: [
+        'gradle-version',
+      ],
+      matchFileNames: [
+        'src/main/resources/dist/gradle/**',
+      ],
+    },
     {
       description: 'Qute 2.0 requires Java 17',
       matchPackageNames: [
@@ -47,6 +96,7 @@
       description: 'Lets not update to Maven 4 by default yet',
       matchManagers: [
         'maven-wrapper',
+        'custom.regex',
       ],
       matchUpdateTypes: [
         'major',
