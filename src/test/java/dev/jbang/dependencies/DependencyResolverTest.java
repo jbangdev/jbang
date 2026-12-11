@@ -13,6 +13,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -450,6 +451,27 @@ class DependencyResolverTest extends BaseTest {
 		assertThrows(ExitException.class, () -> toMavenRepo("="));
 		assertThrows(ExitException.class, () -> toMavenRepo("acme="));
 		assertThrows(ExitException.class, () -> toMavenRepo("=https://example.com"));
+	}
+
+	@Test
+	void testWildcardClassPathEntry(@TempDir Path dir) throws IOException {
+		Path lib = Files.createDirectories(dir.resolve("lib"));
+		Path a = Files.createFile(lib.resolve("a.jar"));
+		Path b = Files.createFile(lib.resolve("B.JAR"));
+		Files.createFile(lib.resolve("notes.txt"));
+
+		for (String entry : Arrays.asList(lib + "/*", lib + File.separator + "*")) {
+			ModularClassPath mcp = new DependencyResolver().addClassPath(entry).resolve();
+			assertThat(mcp.getArtifacts().stream().map(ArtifactInfo::getFile).collect(Collectors.toList()))
+				.containsExactlyInAnyOrder(a, b);
+		}
+	}
+
+	@Test
+	void testWildcardClassPathEntryWithoutFolder(@TempDir Path dir) {
+		ModularClassPath mcp = new DependencyResolver().addClassPath(dir.resolve("missing") + "/*").resolve();
+
+		assertThat(mcp.getArtifacts()).isEmpty();
 	}
 
 }

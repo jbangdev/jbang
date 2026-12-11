@@ -1,6 +1,7 @@
 package dev.jbang.dependencies;
 
 import java.io.File;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -73,10 +74,33 @@ public class DependencyResolver {
 			// WARN need File here because it's more lenient about paths than Path!
 			Stream<ArtifactInfo> cpas = classPaths
 				.stream()
-				.map(p -> new ArtifactInfo(null, new File(p).toPath()));
+				.flatMap(DependencyResolver::expandClassPath)
+				.map(p -> new ArtifactInfo(null, p));
 			List<ArtifactInfo> arts = Stream.concat(mcp.getArtifacts().stream(), cpas)
 				.collect(Collectors.toList());
 			return new ModularClassPath(arts);
 		}
+	}
+
+	/**
+	 * Turns a class path entry into paths. An entry ending in "*" is a wildcard
+	 * that stands for every jar file in that folder, as it does for the java
+	 * launcher; it cannot be turned into a Path on Windows, so it is expanded here.
+	 */
+	static Stream<Path> expandClassPath(String entry) {
+		if (entry.equals("*") || entry.endsWith("/*") || entry.endsWith(File.separator + "*")) {
+			File dir = new File(entry.substring(0, entry.length() - 1));
+			if (entry.equals("*")) {
+				dir = new File(".");
+			}
+			File[] jars = dir.listFiles(f -> f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".jar"));
+			if (jars == null) {
+				return Stream.empty();
+			}
+			Arrays.sort(jars);
+			return Arrays.stream(jars).map(File::toPath);
+		}
+		// WARN need File here because it's more lenient about paths than Path!
+		return Stream.of(new File(entry).toPath());
 	}
 }
