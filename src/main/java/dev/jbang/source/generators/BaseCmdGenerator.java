@@ -11,6 +11,7 @@ public abstract class BaseCmdGenerator<T extends CmdGenerator> implements CmdGen
 	protected final BuildContext ctx;
 
 	protected List<String> arguments = Collections.emptyList();
+	protected List<String> runtimeOptions = Collections.emptyList();
 	protected Map<String, String> debugString;
 	protected String flightRecorderString;
 
@@ -19,6 +20,12 @@ public abstract class BaseCmdGenerator<T extends CmdGenerator> implements CmdGen
 	@SuppressWarnings("unchecked")
 	public T arguments(List<String> arguments) {
 		this.arguments = arguments != null ? arguments : Collections.emptyList();
+		return (T) this;
+	}
+
+	@SuppressWarnings("unchecked")
+	public T runtimeOptions(List<String> runtimeOptions) {
+		this.runtimeOptions = runtimeOptions != null ? runtimeOptions : Collections.emptyList();
 		return (T) this;
 	}
 
