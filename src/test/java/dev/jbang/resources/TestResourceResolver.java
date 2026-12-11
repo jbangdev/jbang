@@ -1,6 +1,7 @@
 package dev.jbang.resources;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.instanceOf;
@@ -11,6 +12,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -38,6 +41,8 @@ public class TestResourceResolver extends BaseTest {
 		// a resolver in a chain says "not mine" with null
 		assertThat(resolver.resolve(missing, true), nullValue());
 
+		assertThat(resolver.resolveOrUnresolvable(missing), instanceOf(ResourceRef.UnresolvableResourceRef.class));
+
 		ResourceRef ref = resolver.resolveOrUnresolvable(missing, true);
 		assertThat(ref, instanceOf(ResourceRef.UnresolvableResourceRef.class));
 		assertThat(ref.getOriginalResource(), equalTo(missing));
@@ -47,5 +52,27 @@ public class TestResourceResolver extends BaseTest {
 		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class, ref::getFile);
 		assertThat(e.getMessage(), containsString(missing));
 		assertThat(e.getMessage(), containsString("not resolvable from " + resolver.description()));
+	}
+
+	@Test
+	void testResolveOrUnresolvableKeepsTheTrustOfResolve() {
+		List<Boolean> trustedArgs = new ArrayList<>();
+		ResourceResolver recording = new ResourceResolver() {
+			@Override
+			public ResourceRef resolve(String resource, boolean trusted) {
+				trustedArgs.add(trusted);
+				return null;
+			}
+
+			@Override
+			public String description() {
+				return "recording resolver";
+			}
+		};
+		ResourceResolver trusting = ResourceResolver.trusting(recording);
+
+		// TrustingResourceResolver makes resolve(String) a trusted request
+		trusting.resolveOrUnresolvable("anything");
+		assertThat(trustedArgs, contains(true));
 	}
 }

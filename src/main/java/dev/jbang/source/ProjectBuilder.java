@@ -654,12 +654,12 @@ public class ProjectBuilder {
 		}
 
 		try {
-			ResourceRef ref = siblingResolver.resolve(src);
-			if (ref == null) {
-				ref = ResourceRef.forUnresolvable(src, "not resolvable from " + siblingResolver.description());
-			}
+			ResourceRef ref = siblingResolver.resolveOrUnresolvable(src);
 			if (dest != null && dest.endsWith("/")) {
-				p = p.resolve(ref.getFile().getFileName());
+				// an unresolvable ref has no file, so use the name from the entry
+				Path name = ref instanceof ResourceRef.UnresolvableResourceRef ? Paths.get(src).getFileName()
+						: ref.getFile().getFileName();
+				p = p.resolve(name);
 			}
 			return RefTarget.create(ref, p);
 		} catch (ResourceNotFoundException rnfe) {

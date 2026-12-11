@@ -17,6 +17,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.iterableWithSize;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -44,6 +45,47 @@ import dev.jbang.util.Util;
 import dev.jbang.util.WarTestFixtures;
 
 public class TestProjectBuilder extends BaseTest {
+
+	/**
+	 * A //SOURCES, //FILES or //DOCS entry that no resolver recognizes is kept as
+	 * an unresolvable reference with the same reason, so that the project still
+	 * builds (for "jbang info"). A //FILES entry into a folder ("dir/=file") gets
+	 * the file name from the entry, and its reason is not wrapped in a second error
+	 * (#2914).
+	 */
+	@Test
+	void testUnresolvableSourcesFilesAndDocs() throws IOException {
+		Path src = cwdDir.resolve("missingrefs.java");
+		Files.write(src, ("//SOURCES nosuchsource.java\n"
+				+ "//FILES conf/=nosuchfile.txt\n"
+				+ "//DOCS nosuchdoc.md\n"
+				+ "public class missingrefs { public static void main(String... a) {} }\n")
+			.getBytes());
+		Project prj = Project.builder().build(src);
+
+		ResourceRef srcRef = prj.getMainSourceSet()
+			.getSources()
+			.stream()
+			.filter(r -> "nosuchsource.java".equals(r.getOriginalResource()))
+			.findFirst()
+			.get();
+		assertUnresolvable(srcRef);
+
+		assertThat(prj.getMainSourceSet().getResources(), hasSize(1));
+		RefTarget file = prj.getMainSourceSet().getResources().get(0);
+		assertUnresolvable(file.getSource());
+		assertThat(file.getTarget(), equalTo(Paths.get("conf", "nosuchfile.txt")));
+
+		assertThat(prj.getDocs(), hasSize(1));
+		DocRef doc = prj.getDocs().get(0);
+		assertUnresolvable(doc.getRef());
+	}
+
+	private static void assertUnresolvable(ResourceRef ref) {
+		assertThat(ref, instanceOf(ResourceRef.UnresolvableResourceRef.class));
+		String reason = ((ResourceRef.UnresolvableResourceRef) ref).getReason();
+		assertThat(reason, startsWith("not resolvable from "));
+	}
 
 	/**
 	 * A //DEPS entry that is not a Maven coordinate and not a file that exists must
