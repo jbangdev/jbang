@@ -50,6 +50,8 @@ Windows Powershell:
 iex "& { $(iwr -useb https://ps.jbang.dev) } app setup"
 ----
 
+NOTE: On Windows, PowerShell must allow scripts. If the command stops with "PowerShell requires an execution policy", run `Set-ExecutionPolicy RemoteSigned -Scope CurrentUser` one time, and then run the command again. See <<powershell-execution-policy>>.
+
 === Zero Install (curl/bash and Powershell)
 
 Linux/OSX/Windows/AIX Bash:
@@ -69,6 +71,8 @@ iex "& { $(iwr -useb https://ps.jbang.dev) } <arguments>"
 ----
 
 For example `iex "& { $(iwr -useb https://ps.jbang.dev) } properties@jbangdev"`
+
+NOTE: On Windows, PowerShell must allow scripts. If the command stops with "PowerShell requires an execution policy", run `Set-ExecutionPolicy RemoteSigned -Scope CurrentUser` one time, and then run the command again. See <<powershell-execution-policy>>.
 
 === Manual install
 
@@ -183,6 +187,31 @@ dnf install jbang
 The COPR currently includes builds from various versions of CentOS, Fedora, Mageia and OpenSuse.
 
 == Windows
+
+[[powershell-execution-policy]]
+=== PowerShell execution policy
+
+JBang uses a PowerShell script (`jbang.ps1`) on Windows: the install command `iex "& { $(iwr -useb https://ps.jbang.dev) } ..."` runs it, and the `jbang` command runs it in PowerShell. PowerShell runs scripts only when its execution policy allows them. The default policy on Windows client computers is `Restricted`, which does not allow scripts.
+
+Run this one time in PowerShell, before you install JBang or use it:
+
+[source,powershell]
+----
+Set-ExecutionPolicy RemoteSigned -Scope CurrentUser
+----
+
+`RemoteSigned` allows local scripts, such as the installed `jbang.ps1`, and scripts from the internet that have a signature. `-Scope CurrentUser` changes the policy only for your user, so you do not need administrator rights. Other tools that install with PowerShell, such as https://scoop.sh[Scoop], need the same setting.
+
+If the policy does not allow scripts, you see one of these errors:
+
+* From the install command: `PowerShell requires an execution policy in [Unrestricted, RemoteSigned, ByPass] to continue.`
+* From the `jbang` command: `jbang.ps1 cannot be loaded because running scripts is disabled on this system.`
+
+In the Command Prompt (`cmd`), the `jbang` command uses `jbang.cmd`. It runs `jbang.ps1` with `-ExecutionPolicy Bypass` when it must download JBang or a JDK, so it works without this setting.
+
+To see the current policy, run `Get-ExecutionPolicy -List`. A policy that your organization sets with a group policy (`MachinePolicy` or `UserPolicy`) has priority over `CurrentUser` and over `-ExecutionPolicy Bypass`. Then ask your administrator.
+
+For more information, see https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_execution_policies[about_Execution_Policies].
 
 === Chocolatey
 
