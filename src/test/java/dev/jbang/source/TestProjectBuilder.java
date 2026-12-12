@@ -109,6 +109,44 @@ public class TestProjectBuilder extends BaseTest {
 						+ " (referenced from " + src + ")"));
 	}
 
+	/**
+	 * "//FILES alias=folder" puts all files of the folder into the folder "alias",
+	 * also files in subfolders. Before, the alias was a folder only for a glob, so
+	 * all files got the target "alias", and only one of them was in the jar
+	 * (#1664).
+	 */
+	@Test
+	void testFilesWithFolderAndAlias() throws IOException {
+		Path templates = Files.createDirectories(cwdDir.resolve("resources").resolve("templates"));
+		Files.write(templates.resolve("a.txt"), "a".getBytes());
+		Files.write(templates.resolve("b.txt"), "b".getBytes());
+		Files.write(Files.createDirectories(templates.resolve("sub")).resolve("c.txt"), "c".getBytes());
+		Path app = Files.createDirectories(cwdDir.resolve("app"));
+		Path src = app.resolve("folderfiles.java");
+		Files.write(src, ("//FILES templates=../resources/templates\n"
+				+ "//FILES slash/=../resources/templates\n"
+				+ "//FILES sourceslash=../resources/templates/\n"
+				+ "//FILES one.txt=../resources/templates/a.txt\n"
+				+ "public class folderfiles { public static void main(String... a) {} }\n")
+			.getBytes());
+		Project prj = Project.builder().build(src);
+
+		List<Path> targets = prj.getMainSourceSet()
+			.getResources()
+			.stream()
+			.map(RefTarget::getTarget)
+			.collect(Collectors.toList());
+		assertThat(targets, containsInAnyOrder(
+				Paths.get("templates", "a.txt"), Paths.get("templates", "b.txt"),
+				Paths.get("templates", "sub", "c.txt"),
+				Paths.get("slash", "a.txt"), Paths.get("slash", "b.txt"), Paths.get("slash", "sub", "c.txt"),
+				// a "/" at the end of the source does not change anything
+				Paths.get("sourceslash", "a.txt"), Paths.get("sourceslash", "b.txt"),
+				Paths.get("sourceslash", "sub", "c.txt"),
+				// a single file keeps the alias as its name
+				Paths.get("one.txt")));
+	}
+
 	private static void assertUnresolvable(ResourceRef ref) {
 		assertThat(ref.isResolved(), is(false));
 		assertThat(ref.getUnresolvedReason().get(), startsWith("not found at "));
