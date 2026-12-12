@@ -1,6 +1,5 @@
 package dev.jbang.source;
 
-import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -144,17 +143,7 @@ public class SourceSet {
 	protected Stream<String> getStableIdInfo() {
 		Stream<String> srcs = sources.stream().map(this::safeFileContents);
 		Stream<String> ress = resources.stream().map(res -> safeFileContents(res.getSource()));
-		// the files on the class path (--cp) and their state, so that a changed,
-		// added or removed jar gives a new build
-		Stream<String> cps = classPaths.stream()
-			.flatMap(cp -> DependencyResolver.expandClassPath(cp, false).stream())
-			.map(SourceSet::classPathFileInfo);
-		return Stream.concat(Stream.concat(srcs, ress), cps);
-	}
-
-	private static String classPathFileInfo(Path file) {
-		File f = file.toFile();
-		return f.getAbsolutePath() + "|" + f.length() + "|" + f.lastModified();
+		return Stream.concat(srcs, ress);
 	}
 
 	private String safeFileContents(ResourceRef ref) {

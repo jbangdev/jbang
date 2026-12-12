@@ -28,7 +28,6 @@ import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -92,31 +91,6 @@ public class TestProjectBuilder extends BaseTest {
 	 * project builds (so "jbang info" works), and the code build fails with an
 	 * error that names the entry.
 	 */
-	/**
-	 * The files on the class path (--cp) are part of the build key, so that a
-	 * changed, added or removed jar gives a new build. Before, a script was only
-	 * rebuilt when its sources or resources changed.
-	 */
-	@Test
-	void testClassPathFilesArePartOfTheStableId() throws IOException {
-		Path src = cwdDir.resolve("cpid.java");
-		Files.write(src, "public class cpid { public static void main(String... a) {} }\n".getBytes());
-		Path lib = Files.createDirectories(cwdDir.resolve("lib"));
-		Path a = Files.write(lib.resolve("a.jar"), "a".getBytes());
-		List<String> cp = Collections.singletonList("lib/*.jar");
-
-		String id1 = Project.builder().additionalClasspaths(cp).build(src).getStableId();
-		assertThat(Project.builder().additionalClasspaths(cp).build(src).getStableId(), equalTo(id1));
-
-		Files.write(a, "changed".getBytes());
-		String id2 = Project.builder().additionalClasspaths(cp).build(src).getStableId();
-		assertThat(id2, not(equalTo(id1)));
-
-		Files.write(lib.resolve("b.jar"), "b".getBytes());
-		String id3 = Project.builder().additionalClasspaths(cp).build(src).getStableId();
-		assertThat(id3, not(equalTo(id2)));
-	}
-
 	@Test
 	void testDepsWithUnresolvableSourceRef() throws IOException {
 		Path src = cwdDir.resolve("missingdep.java");
