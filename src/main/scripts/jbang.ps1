@@ -21,7 +21,7 @@ $global:progresspreference='SilentlyContinue'
 if (($PSVersionTable.PSVersion.Major) -lt 5) {
     [Console]::Error.WriteLine("PowerShell 5 or later is required to run. For instruction on how to update,")
     [Console]::Error.WriteLine("see: https://docs.microsoft.com/en-us/powershell/scripting/setup/installing-windows-powershell")
-    break
+    exit 1
 }
 
 # Check that the correct Execution Policy is set. This matters when we're run through
@@ -41,13 +41,13 @@ if ($executionPolicy.ToString() -notin $allowedExecutionPolicy) {
     [Console]::Error.WriteLine("PowerShell requires an execution policy in [$($allowedExecutionPolicy -join ", ")] to continue.")
     [Console]::Error.WriteLine("For example, to set the execution policy to 'RemoteSigned' please run :")
     [Console]::Error.WriteLine("'Set-ExecutionPolicy RemoteSigned -scope CurrentUser'")
-    break
+    exit 1
 }
 
 if ([System.Enum]::GetNames([System.Net.SecurityProtocolType]) -notcontains 'Tls12') {
     [Console]::Error.WriteLine(".NET Framework 4.5 or later is required to run. For instructions on how to update,")
     [Console]::Error.WriteLine("see: https://www.microsoft.com/net/download")
-    break
+    exit 1
 }
 
 # The Java version to install when it's not installed on the system yet
@@ -233,7 +233,7 @@ if (-not $binaryPath -and -not $jarPath) {
     if (-not ($ok)) {
       [Console]::Error.WriteLine("Error unzipping JBang from $TDIR\urls\jbang.zip to $TDIR\urls")
       [Console]::Error.WriteLine($err)
-      break
+      exit 1
     }
     New-Item -ItemType Directory -Force -Path "$JBDIR\bin" >$null 2>&1
     Remove-Item -LiteralPath "$JBDIR\bin\jbang" -Force -ErrorAction Ignore >$null 2>&1
@@ -288,11 +288,11 @@ if (-not $binaryPath) {
         [Console]::Error.WriteLine("Installing JDK $javaVersion...")
         Remove-Item -LiteralPath "$TDIR\jdks\$javaVersion.tmp" -Force -Recurse -ErrorAction Ignore >$null 2>&1
         try {
-          # see the note at the JBang unzip above
-          if ($PSVersionTable.PSVersion.Major -le 5) { Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Archive') }
-          Expand-Archive -Path "$TDIR\bootstrap-jdk.zip" -DestinationPath "$TDIR\jdks\$javaVersion.tmp"; $ok=$?
-        } catch { $ok=$false }
-        if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); break }
+        # see the note at the JBang unzip above
+        if ($PSVersionTable.PSVersion.Major -le 5) { Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Archive') }
+        Expand-Archive -Path "$TDIR\bootstrap-jdk.zip" -DestinationPath "$TDIR\jdks\$javaVersion.tmp"; $ok=$?
+      } catch { $ok=$false }
+      if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); exit 1 }
         $dirs=Get-ChildItem -Directory -Path "$TDIR\jdks\$javaVersion.tmp"
         foreach ($d in $dirs) {
           $p=$d.FullName
@@ -300,7 +300,7 @@ if (-not $binaryPath) {
         }
         # Check if the JDK was installed properly
         $ok=$false; try { & $TDIR\jdks\$javaVersion.tmp\bin\javac -version >$null 2>&1; $ok=$true } catch {}
-        if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); break }
+        if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); exit 1 }
         # Activate the downloaded JDK giving it its proper name
         Rename-Item -Path "$TDIR\jdks\$javaVersion.tmp" -NewName "$javaVersion" >$null 2>&1
         # Set the current JDK
