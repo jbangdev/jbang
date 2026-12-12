@@ -1,5 +1,9 @@
 package dev.jbang.resources;
 
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.List;
+
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -75,7 +79,7 @@ public interface ResourceResolver {
 	@NonNull
 	default ResourceRef resolveOrUnresolvable(String resource, boolean trusted) {
 		ResourceRef ref = resolve(resource, trusted);
-		return ref != null ? ref : ResourceRef.forUnresolvable(resource, "not resolvable from " + description());
+		return ref != null ? ref : ResourceRef.forUnresolvable(resource, this);
 	}
 
 	/**
@@ -93,7 +97,32 @@ public interface ResourceResolver {
 	@NonNull
 	default ResourceRef resolveOrUnresolvable(String resource) {
 		ResourceRef ref = resolve(resource);
-		return ref != null ? ref : ResourceRef.forUnresolvable(resource, "not resolvable from " + description());
+		return ref != null ? ref : ResourceRef.forUnresolvable(resource, this);
+	}
+
+	/**
+	 * Gives the files that this resolver looks at for the given resource string.
+	 * When no resolver recognizes a resource, the error message shows these files,
+	 * so that the user knows where JBang looked.
+	 *
+	 * @param resource The resource string
+	 * @return The files, or an empty list if this resolver does not look at files
+	 */
+	@NonNull
+	default List<Path> candidateFiles(String resource) {
+		return Collections.emptyList();
+	}
+
+	/**
+	 * Gives the resource that this resolver resolves other resources from, for
+	 * example the script for its <code>//SOURCES</code>. The error message for a
+	 * resource that no resolver recognizes names it.
+	 *
+	 * @return The resource, or <code>null</code> if there is none
+	 */
+	@Nullable
+	default ResourceRef getReferrer() {
+		return null;
 	}
 
 	@NonNull

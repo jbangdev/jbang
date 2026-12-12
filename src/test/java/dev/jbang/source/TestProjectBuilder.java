@@ -28,6 +28,7 @@ import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -69,6 +70,8 @@ public class TestProjectBuilder extends BaseTest {
 			.findFirst()
 			.get();
 		assertUnresolvable(srcRef);
+		assertThat(srcRef.getUnresolvedReason().get(),
+				startsWith("not found at " + src.resolveSibling("nosuchsource.java")));
 
 		assertThat(prj.getMainSourceSet().getResources(), hasSize(1));
 		RefTarget file = prj.getMainSourceSet().getResources().get(0);
@@ -80,9 +83,35 @@ public class TestProjectBuilder extends BaseTest {
 		assertUnresolvable(doc.getRef());
 	}
 
+	/**
+	 * An absolute //FILES path is not allowed. The reason tells which part is
+	 * absolute: the file or its target.
+	 */
+	@Test
+	void testFilesWithAbsolutePaths() throws IOException {
+		Files.write(cwdDir.resolve("local.txt"), "hi".getBytes());
+		Path absolute = cwdDir.resolve("abs.txt").toAbsolutePath();
+		Path absoluteTarget = cwdDir.resolve("out").toAbsolutePath();
+		Path src = cwdDir.resolve("absfiles.java");
+		Files.write(src, ("//FILES " + absoluteTarget + "=local.txt\n"
+				+ "//FILES " + absolute + "\n"
+				+ "public class absfiles { public static void main(String... a) {} }\n")
+			.getBytes());
+		Project prj = Project.builder().build(src);
+
+		List<RefTarget> files = prj.getMainSourceSet().getResources();
+		assertThat(files, hasSize(2));
+		assertThat(files.get(0).getSource().getUnresolvedReason().get(),
+				equalTo("its target " + absoluteTarget + " is an absolute path, and //FILES allows only relative paths"
+						+ " (referenced from " + src + ")"));
+		assertThat(files.get(1).getSource().getUnresolvedReason().get(),
+				equalTo("it is an absolute path, and //FILES allows only relative paths"
+						+ " (referenced from " + src + ")"));
+	}
+
 	private static void assertUnresolvable(ResourceRef ref) {
 		assertThat(ref.isResolved(), is(false));
-		assertThat(ref.getUnresolvedReason().get(), startsWith("not resolvable from "));
+		assertThat(ref.getUnresolvedReason().get(), startsWith("not found at "));
 	}
 
 	/**
@@ -104,8 +133,7 @@ public class TestProjectBuilder extends BaseTest {
 		assertThat(depRef.getOriginalResource(), equalTo("nosuchfile.java"));
 
 		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class, prj::codeBuilder);
-		assertThat(e.getMessage(), containsString("'nosuchfile.java'"));
-		assertThat(e.getMessage(), containsString("not resolvable from"));
+		assertThat(e.getMessage(), startsWith("Could not read 'nosuchfile.java': not found at "));
 	}
 
 	/**

@@ -647,9 +647,15 @@ public class ProjectBuilder {
 
 		Path p = dest != null ? Paths.get(dest) : null;
 
-		if (Paths.get(src).isAbsolute() || (p != null && p.isAbsolute())) {
+		if (Paths.get(src).isAbsolute()) {
 			ResourceRef ref = ResourceRef.forUnresolvable(src,
-					"Only relative paths allowed in //FILES. Found absolute path");
+					"it is an absolute path, and //FILES allows only relative paths", siblingResolver);
+			return RefTarget.create(ref, p);
+		}
+		if (p != null && p.isAbsolute()) {
+			ResourceRef ref = ResourceRef.forUnresolvable(src,
+					"its target " + dest + " is an absolute path, and //FILES allows only relative paths",
+					siblingResolver);
 			return RefTarget.create(ref, p);
 		}
 
@@ -662,8 +668,7 @@ public class ProjectBuilder {
 			}
 			return RefTarget.create(ref, p);
 		} catch (ResourceNotFoundException rnfe) {
-			ResourceRef ref = ResourceRef.forUnresolvable(src,
-					"error `" + rnfe.getMessage() + "' while resolving from " + siblingResolver.description());
+			ResourceRef ref = ResourceRef.forUnresolvable(src, rnfe.getMessage(), siblingResolver);
 			return RefTarget.create(ref, p);
 		}
 	}

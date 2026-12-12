@@ -1,5 +1,8 @@
 package dev.jbang.resources.resolvers;
 
+import java.nio.file.Path;
+import java.util.List;
+
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -21,6 +24,16 @@ public class TrustingResourceResolver implements ResourceResolver {
 	@Override
 	public @Nullable ResourceRef resolve(String resource) {
 		return resolve(resource, true);
+	}
+
+	@Override
+	public @NonNull List<Path> candidateFiles(String resource) {
+		return resolver.candidateFiles(resource);
+	}
+
+	@Override
+	public @Nullable ResourceRef getReferrer() {
+		return resolver.getReferrer();
 	}
 
 	@Override
