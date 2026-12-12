@@ -125,6 +125,7 @@ public class TestProjectBuilder extends BaseTest {
 		Path src = app.resolve("folderfiles.java");
 		Files.write(src, ("//FILES templates=../resources/templates\n"
 				+ "//FILES slash/=../resources/templates\n"
+				+ "//FILES sourceslash=../resources/templates/\n"
 				+ "//FILES one.txt=../resources/templates/a.txt\n"
 				+ "public class folderfiles { public static void main(String... a) {} }\n")
 			.getBytes());
@@ -139,6 +140,9 @@ public class TestProjectBuilder extends BaseTest {
 				Paths.get("templates", "a.txt"), Paths.get("templates", "b.txt"),
 				Paths.get("templates", "sub", "c.txt"),
 				Paths.get("slash", "a.txt"), Paths.get("slash", "b.txt"), Paths.get("slash", "sub", "c.txt"),
+				// a "/" at the end of the source does not change anything
+				Paths.get("sourceslash", "a.txt"), Paths.get("sourceslash", "b.txt"),
+				Paths.get("sourceslash", "sub", "c.txt"),
 				// a single file keeps the alias as its name
 				Paths.get("one.txt")));
 	}
