@@ -560,6 +560,16 @@ class DependencyResolverTest extends BaseTest {
 	}
 
 	@Test
+	void testEmptyClassPathPartIsTheCurrentFolder() throws IOException {
+		Path other = Files.createFile(cwdDir.resolve("other.jar"));
+		// as for java: "" and an empty part ("a.jar:", ":a.jar", "a.jar::b.jar") are
+		// the current folder
+		assertThat(classPathOf("")).containsExactly(Paths.get(""));
+		assertThat(classPathOf(other + File.pathSeparator)).containsExactly(other, Paths.get(""));
+		assertThat(classPathOf(File.pathSeparator + other)).containsExactly(Paths.get(""), other);
+	}
+
+	@Test
 	void testPlainClassPathEntryIsKept() {
 		// no glob: the entry is used as it is, also when it does not exist (yet)
 		assertThat(classPathOf("classes", "nosuch.jar")).containsExactly(Paths.get("classes"),

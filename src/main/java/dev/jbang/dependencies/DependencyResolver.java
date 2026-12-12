@@ -92,6 +92,7 @@ public class DependencyResolver {
 	 * <ul>
 	 * <li>An entry can have more than one path, joined with the path separator
 	 * (<code>:</code>, or <code>;</code> on Windows), as for <code>java -cp</code>.
+	 * An empty part is the current folder, as for <code>java -cp</code>.
 	 * <li>A path with <code>*</code> or <code>?</code> is a glob, relative to the
 	 * current folder, as for <code>//SOURCES</code>: <code>lib/*.jar</code> is the
 	 * jar files in <code>lib</code>, <code>lib/**.jar</code> also the jar files in
@@ -109,8 +110,11 @@ public class DependencyResolver {
 	 */
 	public static List<Path> expandClassPath(String entry, boolean warn) {
 		List<Path> result = new ArrayList<>();
-		for (String part : entry.split(Pattern.quote(File.pathSeparator))) {
+		// -1: keep empty parts, also at the end ("a.jar:")
+		for (String part : entry.split(Pattern.quote(File.pathSeparator), -1)) {
 			if (part.isEmpty()) {
+				// as for java, an empty part is the current folder
+				result.add(Paths.get(""));
 				continue;
 			}
 			if (Util.isPattern(part)) {
