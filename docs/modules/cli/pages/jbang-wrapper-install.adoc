@@ -33,6 +33,8 @@ The folder to install the wrapper into.
 *-f*, *--force*::
 Force installation of wrapper even if files already exist
 
+=== Global options
+
 *-h*, *--help*::
 Display this help and exit
 

@@ -29,14 +29,14 @@ jbang deps search --query=jackson --target=build.jbang
 
 *--max*=<max>::
 Maximum number of results to return.
-+
-Default: `100`
 
 *-q*, *--query*=<query>::
 Artifact pattern to search for.
 
 *--target*=<target>::
 Target where to add the dependency, i.e. app.java or build.jbang
+
+=== Global options
 
 *-h*, *--help*::
 Display this help and exit

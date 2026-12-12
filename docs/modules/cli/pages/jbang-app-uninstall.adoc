@@ -13,6 +13,8 @@ jbang app uninstall [OPTIONS] <name>
 
 == OPTIONS
 
+=== Global options
+
 *-h*, *--help*::
 Display this help and exit
 
