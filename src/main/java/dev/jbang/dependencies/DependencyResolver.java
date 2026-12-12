@@ -1,11 +1,15 @@
 package dev.jbang.dependencies;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import dev.jbang.ExitException;
 import dev.jbang.util.Util;
 
 public class DependencyResolver {
@@ -71,10 +75,9 @@ public class DependencyResolver {
 		if (classPaths.isEmpty()) {
 			return mcp;
 		} else {
-			// WARN need File here because it's more lenient about paths than Path!
 			Stream<ArtifactInfo> cpas = classPaths
 				.stream()
-				.flatMap(DependencyResolver::expandClassPath)
+				.flatMap(cp -> expandClassPath(cp, true).stream())
 				.map(p -> new ArtifactInfo(null, p));
 			List<ArtifactInfo> arts = Stream.concat(mcp.getArtifacts().stream(), cpas)
 				.collect(Collectors.toList());
@@ -83,24 +86,70 @@ public class DependencyResolver {
 	}
 
 	/**
-	 * Turns a class path entry into paths. An entry ending in "*" is a wildcard
-	 * that stands for every jar file in that folder, as it does for the java
-	 * launcher; it cannot be turned into a Path on Windows, so it is expanded here.
+	 * Turns a class path entry (from <code>--cp</code> or an alias) into the files
+	 * it stands for.
+	 * <ul>
+	 * <li>An entry can have more than one path, joined with the path separator
+	 * (<code>:</code>, or <code>;</code> on Windows), as for <code>java -cp</code>.
+	 * <li>A path with <code>*</code> or <code>?</code> is a glob, relative to the
+	 * current folder, as for <code>//SOURCES</code>: <code>lib/*.jar</code> is the
+	 * jar files in <code>lib</code>, <code>lib/**.jar</code> also the jar files in
+	 * its subfolders, and <code>lib/*</code> all files in <code>lib</code>. A glob
+	 * matches files, not folders. The result is sorted.
+	 * <li>Other paths stay as they are.
+	 * </ul>
+	 * JBang does the expansion itself, and does not leave it to <code>java</code>:
+	 * export, the jar manifest and <code>javac</code> argument files need the real
+	 * files.
+	 *
+	 * @param entry the class path entry
+	 * @param warn  true to warn when a glob matches no files
+	 * @return the files, in order
 	 */
-	static Stream<Path> expandClassPath(String entry) {
-		if (entry.equals("*") || entry.endsWith("/*") || entry.endsWith(File.separator + "*")) {
-			File dir = new File(entry.substring(0, entry.length() - 1));
-			if (entry.equals("*")) {
-				dir = new File(".");
+	public static List<Path> expandClassPath(String entry, boolean warn) {
+		List<Path> result = new ArrayList<>();
+		for (String part : entry.split(Pattern.quote(File.pathSeparator))) {
+			if (part.isEmpty()) {
+				continue;
 			}
-			File[] jars = dir.listFiles(f -> f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".jar"));
-			if (jars == null) {
-				return Stream.empty();
+			if (Util.isPattern(part)) {
+				List<Path> files = expandGlob(part);
+				if (files.isEmpty() && warn) {
+					Util.warnMsg("Class path entry '" + part + "' matches no files");
+				}
+				result.addAll(files);
+			} else {
+				try {
+					// WARN need File here because it's more lenient about paths than Path!
+					result.add(new File(part).toPath());
+				} catch (InvalidPathException e) {
+					throw new ExitException(ExitException.EXIT_INVALID_INPUT,
+							"Class path entry '" + part + "' is not a valid path: " + e.getMessage(), e);
+				}
 			}
-			Arrays.sort(jars);
-			return Arrays.stream(jars).map(File::toPath);
 		}
-		// WARN need File here because it's more lenient about paths than Path!
-		return Stream.of(new File(entry).toPath());
+		return result;
+	}
+
+	private static List<Path> expandGlob(String glob) {
+		// a glob uses '/', also on Windows, where a backslash escapes the next
+		// character
+		String pattern = Util.isWindows() ? glob.replace('\\', '/') : glob;
+		Path cwd = Util.getCwd();
+		Path base;
+		try {
+			base = cwd.resolve(Util.basePathWithoutPattern(pattern));
+		} catch (InvalidPathException e) {
+			throw new ExitException(ExitException.EXIT_INVALID_INPUT,
+					"Class path entry '" + glob + "' is not a valid path: " + e.getMessage(), e);
+		}
+		if (!Files.isDirectory(base)) {
+			return Collections.emptyList();
+		}
+		return Util.explode(null, cwd, pattern)
+			.stream()
+			.map(f -> cwd.resolve(f).normalize())
+			.sorted()
+			.collect(Collectors.toList());
 	}
 }

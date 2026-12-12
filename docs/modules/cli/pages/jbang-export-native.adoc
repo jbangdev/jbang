@@ -96,7 +96,7 @@ Add additional dependencies (Use commas to separate them).
 Add additional repositories.
 
 *--cp*=<cp>::
-Add class path entries.
+Add class path entries. A path with * or ? is a glob.
 +
 Aliases: `--class-path`
 

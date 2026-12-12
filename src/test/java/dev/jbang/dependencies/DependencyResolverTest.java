@@ -17,6 +17,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -28,6 +29,8 @@ import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import dev.jbang.BaseTest;
@@ -453,25 +456,88 @@ class DependencyResolverTest extends BaseTest {
 		assertThrows(ExitException.class, () -> toMavenRepo("=https://example.com"));
 	}
 
-	@Test
-	void testWildcardClassPathEntry(@TempDir Path dir) throws IOException {
-		Path lib = Files.createDirectories(dir.resolve("lib"));
-		Path a = Files.createFile(lib.resolve("a.jar"));
-		Path b = Files.createFile(lib.resolve("B.JAR"));
-		Files.createFile(lib.resolve("notes.txt"));
-
-		for (String entry : Arrays.asList(lib + "/*", lib + File.separator + "*")) {
-			ModularClassPath mcp = new DependencyResolver().addClassPath(entry).resolve();
-			assertThat(mcp.getArtifacts().stream().map(ArtifactInfo::getFile).collect(Collectors.toList()))
-				.containsExactlyInAnyOrder(a, b);
+	private List<Path> classPathOf(String... entries) {
+		DependencyResolver resolver = new DependencyResolver();
+		for (String entry : entries) {
+			resolver.addClassPath(entry);
 		}
+		return resolver.resolve().getArtifacts().stream().map(ArtifactInfo::getFile).collect(Collectors.toList());
+	}
+
+	private Path lib() throws IOException {
+		Path lib = Files.createDirectories(cwdDir.resolve("lib"));
+		Files.createFile(lib.resolve("a.jar"));
+		Files.createFile(lib.resolve("b.jar"));
+		Files.createFile(lib.resolve("notes.txt"));
+		Files.createDirectories(lib.resolve("area"));
+		Files.createFile(lib.resolve("area").resolve("c.jar"));
+		return lib;
 	}
 
 	@Test
-	void testWildcardClassPathEntryWithoutFolder(@TempDir Path dir) {
-		ModularClassPath mcp = new DependencyResolver().addClassPath(dir.resolve("missing") + "/*").resolve();
+	void testClassPathGlobStarIsAllFilesInTheFolder() throws IOException {
+		Path lib = lib();
+		// a glob, as for //SOURCES: files only, no subfolders, sorted
+		assertThat(classPathOf("lib/*")).containsExactly(lib.resolve("a.jar"), lib.resolve("b.jar"),
+				lib.resolve("notes.txt"));
+	}
 
-		assertThat(mcp.getArtifacts()).isEmpty();
+	@Test
+	void testClassPathGlobForJars() throws IOException {
+		Path lib = lib();
+		assertThat(classPathOf("lib/*.jar")).containsExactly(lib.resolve("a.jar"), lib.resolve("b.jar"));
+	}
+
+	@Test
+	void testClassPathGlobInSubfolders() throws IOException {
+		Path lib = lib();
+		assertThat(classPathOf("lib/**.jar")).containsExactly(lib.resolve("a.jar"),
+				lib.resolve("area").resolve("c.jar"), lib.resolve("b.jar"));
+	}
+
+	@Test
+	void testClassPathGlobWithAbsolutePath() throws IOException {
+		Path lib = lib();
+		assertThat(classPathOf(lib.toAbsolutePath() + "/*.jar")).containsExactly(lib.resolve("a.jar"),
+				lib.resolve("b.jar"));
+	}
+
+	@Test
+	void testClassPathEntryWithPathSeparator() throws IOException {
+		Path lib = lib();
+		Path other = Files.createFile(cwdDir.resolve("other.jar"));
+		// one entry with two paths, as for "java -cp"; the order is kept
+		assertThat(classPathOf(other + File.pathSeparator + "lib/*.jar")).containsExactly(other,
+				lib.resolve("a.jar"), lib.resolve("b.jar"));
+	}
+
+	@Test
+	void testClassPathGlobWithoutMatch() throws IOException {
+		Path lib = lib();
+		assertThat(classPathOf("missing/*.jar", "lib/*.zip", "lib/a.jar")).containsExactly(Paths.get("lib/a.jar"));
+	}
+
+	@Test
+	void testPlainClassPathEntryIsKept() {
+		// no glob: the entry is used as it is, also when it does not exist (yet)
+		assertThat(classPathOf("classes", "nosuch.jar")).containsExactly(Paths.get("classes"),
+				Paths.get("nosuch.jar"));
+	}
+
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testClassPathGlobWithBackslashOnWindows() throws IOException {
+		Path lib = lib();
+		assertThat(classPathOf("lib\\*.jar")).containsExactly(lib.resolve("a.jar"), lib.resolve("b.jar"));
+		assertThat(classPathOf("lib\\**.jar")).containsExactly(lib.resolve("a.jar"),
+				lib.resolve("area").resolve("c.jar"), lib.resolve("b.jar"));
+	}
+
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testInvalidClassPathEntryOnWindows() {
+		ExitException e = assertThrows(ExitException.class, () -> classPathOf("lib|x.jar"));
+		assertThat(e.getMessage()).contains("Class path entry 'lib|x.jar' is not a valid path");
 	}
 
 }
