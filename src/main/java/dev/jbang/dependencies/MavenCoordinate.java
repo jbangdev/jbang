@@ -20,11 +20,13 @@ import org.jspecify.annotations.Nullable;
  * dpeendencies. Or resolve it fully into an artifact. a
  */
 public class MavenCoordinate {
-	private final String groupId;
-	private final String artifactId;
-	private final String version;
-	private final String classifier;
-	private final String type;
+	// Non-final because Gson sets them reflectively when reading the
+	// dependency cache (and Java 26+ blocks setting final fields that way)
+	private String groupId;
+	private String artifactId;
+	private String version;
+	private String classifier;
+	private String type;
 
 	public static final String DUMMY_GROUP = "group";
 	public static final String DEFAULT_VERSION = "999-SNAPSHOT";
@@ -94,6 +96,10 @@ public class MavenCoordinate {
 		String type = Optional.ofNullable(gav.group("type")).orElse("jar");
 
 		return new MavenCoordinate(groupId, artifactId, version, classifier, type);
+	}
+
+	private MavenCoordinate() {
+		// Used by Gson when deserializing, see ArtifactInfo()
 	}
 
 	public MavenCoordinate(@NonNull String groupId, @NonNull String artifactId, @NonNull String version) {

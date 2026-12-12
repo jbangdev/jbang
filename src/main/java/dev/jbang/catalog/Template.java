@@ -13,6 +13,11 @@ public class Template extends CatalogItem {
 	private String description;
 	private Map<String, TemplateProperty> properties;
 
+	private Template() {
+		// Used by Gson when deserializing, see Catalog()
+		super(null);
+	}
+
 	public Template(Map<String, String> fileRefs, String description, Map<String, TemplateProperty> properties,
 			Catalog catalog) {
 		super(catalog);

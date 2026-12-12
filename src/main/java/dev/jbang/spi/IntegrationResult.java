@@ -9,6 +9,12 @@ public class IntegrationResult {
 	private String mainClass;
 	private List<String> javaArgs;
 
+	private IntegrationResult() {
+		// Used by Gson when deserializing; a no-args constructor means Gson
+		// doesn't need sun.misc.Unsafe (absent on jlink'ed runtimes without
+		// the jdk.unsupported module)
+	}
+
 	public IntegrationResult(Path nativeImagePath, String mainClass, List<String> javaArgs) {
 		this.nativeImagePath = nativeImagePath;
 		this.mainClass = mainClass;
