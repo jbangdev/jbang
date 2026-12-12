@@ -193,18 +193,35 @@ public class TestUtil extends BaseTest {
 	}
 
 	/**
-	 * A glob matches files, not folders. Before, a link to a folder was matched as
-	 * a file, and "//FILES res/*" then failed the build.
+	 * A link to a folder is a folder: a glob does not match it, and "**" goes into
+	 * it, as for any other folder. Before, a link to a folder was matched as a file
+	 * (so "//FILES res/*" failed the build), and "**" did not go into it.
 	 */
 	@Test
 	@DisabledOnOs(OS.WINDOWS)
-	void testExplodeSkipsLinkToFolder() throws IOException {
+	void testExplodeTreatsLinkToFolderAsFolder() throws IOException {
 		Path res = Files.createDirectories(cwdDir.resolve("res"));
 		Files.createFile(res.resolve("a.txt"));
-		Path real = Files.createDirectories(cwdDir.resolve("realdir"));
-		Files.createFile(real.resolve("inner.txt"));
-		Files.createSymbolicLink(res.resolve("linkdir"), Paths.get("../realdir"));
+		Files.createFile(Files.createDirectories(res.resolve("realdir")).resolve("inreal.txt"));
+		Path elsewhere = Files.createDirectories(cwdDir.resolve("elsewhere"));
+		Files.createFile(elsewhere.resolve("inlinked.txt"));
+		Files.createSymbolicLink(res.resolve("linkdir"), Paths.get("../elsewhere"));
+
 		assertThat(Util.explode(".", cwdDir, "res/*"), containsInAnyOrder("res/a.txt"));
+		assertThat(Util.explode(".", cwdDir, "res/**.txt"),
+				containsInAnyOrder("res/a.txt", "res/realdir/inreal.txt", "res/linkdir/inlinked.txt"));
+	}
+
+	/**
+	 * A link to a folder above it is a loop. The walk skips it and stops.
+	 */
+	@Test
+	@DisabledOnOs(OS.WINDOWS)
+	void testExplodeStopsAtLinkLoop() throws IOException {
+		Path res = Files.createDirectories(cwdDir.resolve("res"));
+		Files.createFile(res.resolve("a.txt"));
+		Files.createSymbolicLink(res.resolve("loop"), Paths.get(".."));
+		assertThat(Util.explode(".", cwdDir, "res/**.txt"), containsInAnyOrder("res/a.txt"));
 	}
 
 	@Test

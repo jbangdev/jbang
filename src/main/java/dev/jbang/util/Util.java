@@ -16,6 +16,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystems;
+import java.nio.file.FileVisitOption;
 import java.nio.file.FileVisitResult;
 import java.nio.file.FileVisitor;
 import java.nio.file.Files;
@@ -38,6 +39,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -402,7 +404,8 @@ public class Util {
 			@Override
 			public FileVisitResult visitFile(Path file, BasicFileAttributes attribs) {
 				if (Files.isDirectory(file)) {
-					// a folder at the maximum depth; a glob matches files only
+					// a folder (or a link to one) at the maximum depth; a glob matches
+					// files only
 					return FileVisitResult.CONTINUE;
 				}
 				Path relpath = bd.relativize(file);
@@ -428,13 +431,17 @@ public class Util {
 					// the folder to search in does not exist or cannot be read
 					throw exc;
 				}
+				// for example a folder that cannot be read, or a link to a folder that
+				// contains the link (FileSystemLoopException)
 				verboseMsg("Skipping " + file + " while looking for " + fp + ": " + exc);
 				return FileVisitResult.CONTINUE;
 			}
 		};
 
 		try {
-			Files.walkFileTree(bd, Collections.emptySet(), maxDepth, matcherVisitor);
+			// follow links: a link to a folder is a folder, so "**" goes into it, as it
+			// goes into any other folder
+			Files.walkFileTree(bd, EnumSet.of(FileVisitOption.FOLLOW_LINKS), maxDepth, matcherVisitor);
 		} catch (IOException e) {
 			throw new ExitException(ExitException.EXIT_INTERNAL_ERROR,
 					"Problem looking for " + fp + " in " + bd + ": " + e, e);
