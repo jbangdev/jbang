@@ -22,7 +22,7 @@ public class DependencyInfoMixin {
 	List<String> repositories;
 
 	@OptionList(name = "cp", aliases = {
-			"class-path" }, helpGroup = "Dependency options", description = "Add class path entries. A path with * or ? is a glob.")
+			"class-path" }, helpGroup = "Dependency options", description = "Add class path entries.")
 	List<String> classpaths;
 
 	@Option(name = "ignore-transitive-repositories", aliases = {
