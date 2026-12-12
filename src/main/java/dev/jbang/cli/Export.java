@@ -206,13 +206,21 @@ public class Export extends BaseCommand {
 				// lib/a.jar and lib/sub/a.jar from --cp 'lib/**.jar'), so give each file
 				// its own name in lib/, and copy a file only one time
 				Map<Path, String> copied = new HashMap<>();
+				Map<String, Path> firstWithName = new HashMap<>();
 				Set<String> names = new HashSet<>();
 				for (ArtifactInfo dep : deps) {
 					Path file = dep.getFile().toAbsolutePath();
 					if (copied.containsKey(file)) {
 						continue;
 					}
-					String name = uniqueName(file.getFileName().toString(), names);
+					String fileName = file.getFileName().toString();
+					String name = uniqueName(fileName, names);
+					if (name.equals(fileName)) {
+						firstWithName.put(fileName, file);
+					} else {
+						Util.warnMsg(file + " has the same name as " + firstWithName.get(fileName)
+								+ ", so it is copied as " + LIB + "/" + name);
+					}
 					copied.put(file, name);
 					if (force) {
 						Files.copy(file, libDir.resolve(name), StandardCopyOption.REPLACE_EXISTING);

@@ -121,6 +121,8 @@ public class TestExport extends BaseTest {
 		CaptureResult<Integer> result = checkedRun("export", "portable", "--cp", "cplib/**.jar", "-O",
 				out.toString(), src);
 		assertThat(result.err, matchesPattern("(?s).*Exported to.*helloworld.jar.*"));
+		assertThat(result.err, containsString("has the same name as"));
+		assertThat(result.err, containsString("so it is copied as lib/a-2.jar"));
 		Path outLib = out.getParent().resolve(Export.ExportPortable.LIB);
 		assertThat(outLib.resolve("a.jar").toFile(), anExistingFile());
 		assertThat(outLib.resolve("a-2.jar").toFile(), anExistingFile());

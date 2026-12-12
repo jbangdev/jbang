@@ -4,6 +4,7 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.*;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -120,8 +121,7 @@ public class DependencyResolver {
 				result.addAll(files);
 			} else {
 				try {
-					// WARN need File here because it's more lenient about paths than Path!
-					result.add(new File(part).toPath());
+					result.add(Paths.get(part));
 				} catch (InvalidPathException e) {
 					throw new ExitException(ExitException.EXIT_INVALID_INPUT,
 							"Class path entry '" + part + "' is not a valid path: " + e.getMessage(), e);
