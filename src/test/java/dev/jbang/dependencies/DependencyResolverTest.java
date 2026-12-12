@@ -531,6 +531,18 @@ class DependencyResolverTest extends BaseTest {
 		assertThat(classPathOf("lib\\*.jar")).containsExactly(lib.resolve("a.jar"), lib.resolve("b.jar"));
 		assertThat(classPathOf("lib\\**.jar")).containsExactly(lib.resolve("a.jar"),
 				lib.resolve("area").resolve("c.jar"), lib.resolve("b.jar"));
+		// a backslash after the first wildcard is a path separator too
+		assertThat(classPathOf("lib\\**\\*.jar")).containsExactly(lib.resolve("area").resolve("c.jar"));
+	}
+
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testClassPathWithDriveLettersOnWindows() throws IOException {
+		Path lib = lib().toAbsolutePath();
+		Path other = Files.createFile(cwdDir.resolve("other.jar")).toAbsolutePath();
+		// ';' separates the paths on Windows, so the ':' of a drive letter does not
+		assertThat(classPathOf(other + ";" + lib + "\\*.jar")).containsExactly(other, lib.resolve("a.jar"),
+				lib.resolve("b.jar"));
 	}
 
 	@Test

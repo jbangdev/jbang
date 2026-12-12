@@ -375,6 +375,14 @@ public class Util {
 			}
 		}
 
+		// A glob uses '/' as the path separator. On Windows a backslash is also a
+		// path separator, but the glob matcher reads it as an escape, so that a
+		// backslash after the first wildcard made the glob match nothing. Windows
+		// file names cannot contain the glob characters, so nothing needs escaping.
+		if (isWindows()) {
+			filePattern = filePattern.replace('\\', '/');
+		}
+
 		// it is a non-url let's try to locate it
 		final Path bd;
 		final boolean useAbsPath;

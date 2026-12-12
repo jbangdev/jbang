@@ -206,6 +206,7 @@ jbang --cp 'classes:lib/*.jar' app.java   # more paths in one value (use ; on Wi
 * A path with `*` or `?` is a glob, as for `//SOURCES`. JBang finds the files when it builds the script. `*` does not go into subfolders, and `**` does. A glob matches files, not folders, and the files are added in sorted order. If a glob matches no files, JBang shows a warning.
 * `lib/*` is all files in `lib`. Use `lib/*.jar` to get only the jar files. This is different from `java -cp lib/*`, which takes only the `.jar` and `.JAR` files.
 * Relative paths are relative to the current folder.
+* Use `/` in a glob to make it work on all platforms. On Windows, `\` also works.
 * Put a glob in quotes, so that your shell does not expand it.
 
 When a file on the class path changes, or when a glob matches other files, JBang builds the script again.

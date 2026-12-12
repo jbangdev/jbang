@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 import dev.jbang.BaseTest;
 import dev.jbang.catalog.Catalog;
@@ -167,6 +169,21 @@ public class TestUtil extends BaseTest {
 		assertThat(p, containsInAnyOrder("res/resource.java"));
 		assertThat(p, not(hasItem("test.java")));
 
+	}
+
+	/**
+	 * On Windows a backslash is a path separator also after the first wildcard.
+	 * Before, "**\\*.java" matched nothing, because the glob matcher reads a
+	 * backslash as an escape.
+	 */
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testExplodeWithBackslashOnWindows() throws IOException {
+		Path baseDir = examplesTestFolder;
+		assertThat(Util.explode(".", baseDir, "res\\*.java"), hasItem("res/resource.java"));
+		assertThat(Util.explode(".", baseDir, "**\\*.java"), hasItem("res/resource.java"));
+		assertThat(Util.explode(".", baseDir, "res\\**\\*.java"), not(hasItem("quote.java")));
+		assertThat(Util.explode(".", baseDir, "**\\*.java"), not(hasItem("quote.java")));
 	}
 
 	@Test

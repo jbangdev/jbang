@@ -131,19 +131,18 @@ public class DependencyResolver {
 		return result;
 	}
 
-	private static List<Path> expandGlob(String glob) {
-		// a glob uses '/', also on Windows, where a backslash escapes the next
-		// character
-		String pattern = Util.isWindows() ? glob.replace('\\', '/') : glob;
+	private static List<Path> expandGlob(String pattern) {
 		Path cwd = Util.getCwd();
 		Path base;
 		try {
 			base = cwd.resolve(Util.basePathWithoutPattern(pattern));
 		} catch (InvalidPathException e) {
 			throw new ExitException(ExitException.EXIT_INVALID_INPUT,
-					"Class path entry '" + glob + "' is not a valid path: " + e.getMessage(), e);
+					"Class path entry '" + pattern + "' is not a valid path: " + e.getMessage(), e);
 		}
 		if (!Files.isDirectory(base)) {
+			// java ignores a class path entry that does not exist, so do not fail
+			// here (Util.explode fails for a folder that does not exist)
 			return Collections.emptyList();
 		}
 		return Util.explode(null, cwd, pattern)
