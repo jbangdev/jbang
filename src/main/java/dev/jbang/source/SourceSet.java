@@ -1,6 +1,8 @@
 package dev.jbang.source;
 
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -8,6 +10,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import dev.jbang.dependencies.DependencyResolver;
 import dev.jbang.resources.ResourceRef;
@@ -51,14 +54,66 @@ public class SourceSet {
 
 	@NonNull
 	public SourceSet addResource(RefTarget resource) {
+		warnForSameTarget(resource);
 		resources.add(resource);
 		return this;
 	}
 
 	@NonNull
 	public SourceSet addResources(Collection<RefTarget> resources) {
-		this.resources.addAll(resources);
+		resources.forEach(this::addResource);
 		return this;
+	}
+
+	/**
+	 * Warns when a //FILES entry goes to the same place in the jar as an earlier
+	 * entry with another source. The files are copied in order, so the last one is
+	 * used, and the other one is lost. The same entry two times gives no warning.
+	 * This compares the entries as written, so that it does not read (or download)
+	 * the files.
+	 */
+	private void warnForSameTarget(RefTarget resource) {
+		String target = targetName(resource);
+		String source = resource.getSource().getOriginalResource();
+		if (target == null || source == null) {
+			return;
+		}
+		for (RefTarget earlier : resources) {
+			String earlierSource = earlier.getSource().getOriginalResource();
+			if (target.equals(targetName(earlier)) && earlierSource != null && !earlierSource.equals(source)) {
+				Util.warnMsg("//FILES: '" + display(earlierSource) + "' and '" + display(source) + "' both go to '"
+						+ target + "' in the jar. Only '" + display(source) + "' is used.");
+				return;
+			}
+		}
+	}
+
+	// a path below the current folder is shown relative to it, other paths as they
+	// are
+	private static String display(String source) {
+		try {
+			Path p = Paths.get(source);
+			Path cwd = Util.getCwd();
+			if (p.isAbsolute() && p.startsWith(cwd)) {
+				return cwd.relativize(p).toString();
+			}
+		} catch (InvalidPathException e) {
+			// for example a URL on Windows
+		}
+		return source;
+	}
+
+	// the path in the jar, as RefTarget.to() makes it, but without reading the file
+	@Nullable
+	private static String targetName(RefTarget resource) {
+		if (resource.getTarget() != null) {
+			return resource.getTarget().normalize().toString().replace('\\', '/');
+		}
+		String source = resource.getSource().getOriginalResource();
+		if (source == null) {
+			return null;
+		}
+		return source.substring(Math.max(source.lastIndexOf('/'), source.lastIndexOf('\\')) + 1);
 	}
 
 	@NonNull

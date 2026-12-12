@@ -147,6 +147,35 @@ public class TestProjectBuilder extends BaseTest {
 				Paths.get("one.txt")));
 	}
 
+	/**
+	 * Two //FILES entries with other sources that go to the same place in the jar
+	 * give a warning: only the last one is used. The same entry two times, and a
+	 * folder with an alias, give no warning.
+	 */
+	@Test
+	void testFilesWithSameTargetWarns() throws Exception {
+		Files.write(cwdDir.resolve("x.txt"), "x".getBytes());
+		Files.write(cwdDir.resolve("y.txt"), "y".getBytes());
+		Path templates = Files.createDirectories(cwdDir.resolve("templates"));
+		Files.write(templates.resolve("a.txt"), "a".getBytes());
+		Files.write(templates.resolve("b.txt"), "b".getBytes());
+		Path src = cwdDir.resolve("samefiles.java");
+		Files.write(src, ("//FILES a.txt=x.txt\n"
+				+ "//FILES a.txt=y.txt\n"
+				+ "//FILES x.txt\n"
+				+ "//FILES x.txt\n"
+				+ "//FILES tpl=templates\n"
+				+ "public class samefiles { public static void main(String... a) {} }\n")
+			.getBytes());
+
+		CaptureResult<Project> result = captureOutput(() -> Project.builder().build(src));
+
+		assertThat(result.err, containsString("//FILES: 'x.txt' and 'y.txt' both go to 'a.txt' in the jar."
+				+ " Only 'y.txt' is used."));
+		// one warning only: not for "x.txt" two times, and not for the folder
+		assertThat(result.err.split("both go to", -1).length - 1, equalTo(1));
+	}
+
 	private static void assertUnresolvable(ResourceRef ref) {
 		assertThat(ref.isResolved(), is(false));
 		assertThat(ref.getUnresolvedReason().get(), startsWith("not found at "));
