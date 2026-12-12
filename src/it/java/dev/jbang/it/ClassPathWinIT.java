@@ -2,6 +2,7 @@ package dev.jbang.it;
 
 import static dev.jbang.it.CommandResultAssert.assertThat;
 import static java.lang.System.lineSeparator;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.io.IOException;
 
@@ -29,14 +30,26 @@ public class ClassPathWinIT extends BaseIT {
 		rmrf("cpglob");
 	}
 
+	/**
+	 * The native jbang.exe expands a "*" in its own arguments on Windows, also when
+	 * the argument is quoted, so JBang gets "--cp lib\a.jar lib\b.jar". The tests
+	 * with a glob that matches more than one file cannot pass then: #2922.
+	 */
+	private static void assumeNotNative() {
+		assumeFalse(Boolean.parseBoolean(System.getenv("JBANG_USE_NATIVE")),
+				"the native jbang.exe expands * in its arguments: #2922");
+	}
+
 	@Test
 	public void shouldExpandClassPathGlobWithBackslash() {
+		assumeNotNative();
 		assertThat(shell("jbang --cp \"cpglob\\lib\\*.jar\" cpglob\\cpres.java")).succeeded()
 			.outIsExactly("[a, b]" + lineSeparator());
 	}
 
 	@Test
 	public void shouldExpandJavaStyleWildcard() {
+		assumeNotNative();
 		// the command of #2904
 		assertThat(shell("jbang --cp \"cpglob\\lib\\*\" cpglob\\cpres.java")).succeeded()
 			.outIsExactly("[a, b]" + lineSeparator());
@@ -44,6 +57,7 @@ public class ClassPathWinIT extends BaseIT {
 
 	@Test
 	public void shouldExpandClassPathGlobInSubfolders() {
+		assumeNotNative();
 		assertThat(shell("jbang --cp \"cpglob\\lib\\**\\*.jar\" cpglob\\cpres.java")).succeeded()
 			.outIsExactly("[c]" + lineSeparator());
 		assertThat(shell("jbang --cp \"cpglob\\lib\\**.jar\" cpglob\\cpres.java")).succeeded()
