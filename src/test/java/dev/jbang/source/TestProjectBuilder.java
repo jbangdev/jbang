@@ -176,6 +176,29 @@ public class TestProjectBuilder extends BaseTest {
 		assertThat(result.err.split("both go to", -1).length - 1, equalTo(1));
 	}
 
+	/**
+	 * The //FILES entries of all files of a project go into one jar, so two entries
+	 * in different files (the script and a //SOURCES file) with the same target
+	 * also give a warning.
+	 */
+	@Test
+	void testFilesWithSameTargetInOtherFileWarns() throws Exception {
+		Files.write(cwdDir.resolve("x.txt"), "x".getBytes());
+		Files.write(cwdDir.resolve("y.txt"), "y".getBytes());
+		Path lib = Files.createDirectories(cwdDir.resolve("lib"));
+		Files.write(lib.resolve("Other.java"), "//FILES a.txt=../y.txt\nclass Other {}\n".getBytes());
+		Path src = cwdDir.resolve("twofiles.java");
+		Files.write(src, ("//SOURCES lib/Other.java\n"
+				+ "//FILES a.txt=x.txt\n"
+				+ "public class twofiles { public static void main(String... a) {} }\n")
+			.getBytes());
+
+		CaptureResult<Project> result = captureOutput(() -> Project.builder().build(src));
+
+		assertThat(result.err, containsString("//FILES: 'x.txt' and 'y.txt' both go to 'a.txt' in the jar."
+				+ " Only 'y.txt' is used."));
+	}
+
 	private static void assertUnresolvable(ResourceRef ref) {
 		assertThat(ref.isResolved(), is(false));
 		assertThat(ref.getUnresolvedReason().get(), startsWith("not found at "));
