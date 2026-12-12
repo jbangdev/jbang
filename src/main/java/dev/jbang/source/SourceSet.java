@@ -6,7 +6,9 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.NonNull;
@@ -26,6 +28,9 @@ import dev.jbang.util.Util;
 public class SourceSet {
 	private final List<ResourceRef> sources = new ArrayList<>();
 	private final List<RefTarget> resources = new ArrayList<>();
+	// the target in the jar of each //FILES entry, and the source that goes there
+	// now
+	private final Map<String, String> sourceByTarget = new HashMap<>();
 	private final List<String> dependencies = new ArrayList<>();
 	private final List<String> classPaths = new ArrayList<>();
 	private final List<String> compileOptions = new ArrayList<>();
@@ -81,13 +86,11 @@ public class SourceSet {
 		if (target == null || source == null) {
 			return;
 		}
-		for (RefTarget earlier : resources) {
-			String earlierSource = earlier.getSource().getOriginalResource();
-			if (target.equals(targetName(earlier)) && earlierSource != null && !earlierSource.equals(source)) {
-				Util.warnMsg("//FILES: '" + display(earlierSource) + "' and '" + display(source) + "' both go to '"
-						+ target + "' in the jar. Only '" + display(source) + "' is used.");
-				return;
-			}
+		// one lookup for each entry, so that a glob with many files stays fast
+		String earlierSource = sourceByTarget.put(target, source);
+		if (earlierSource != null && !earlierSource.equals(source)) {
+			Util.warnMsg("//FILES: '" + display(earlierSource) + "' and '" + display(source) + "' both go to '"
+					+ target + "' in the jar. Only '" + display(source) + "' is used.");
 		}
 	}
 
