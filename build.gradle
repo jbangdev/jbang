@@ -924,7 +924,11 @@ tasks.register('nativeImage', Exec) {
 			"--enable-https",
 			"--exact-reachability-metadata", // https://www.graalvm.org/latest/reference-manual/native-image/metadata/ & https://github.com/oracle/graal/issues/7962
 			"--enable-url-protocols=jar", // to allow urlclassloader to scan file. https://github.com/oracle/graal/issues/1956 https://www.graalvm.org/jdk25/reference-manual/native-image/dynamic-features/URLProtocols/
-			"-H:-ParseRuntimeOptions" // so -Dkey=value will continue to be passed to jbang
+			"-H:-ParseRuntimeOptions", // so -Dkey=value will continue to be passed to jbang
+			// On Windows native-image links setargv.obj, so the C runtime expands "*" in all
+			// arguments, also quoted ones ("lib\*.jar"). java.exe expands only unquoted ones.
+			// Turn it off, so that JBang gets the arguments as the user typed them. See #2922.
+			"-H:-EnableWildcardExpansion"
 
 
 	doFirst {
