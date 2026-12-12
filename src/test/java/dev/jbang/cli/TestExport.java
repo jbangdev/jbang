@@ -9,11 +9,14 @@ import static org.hamcrest.io.FileMatchers.anExistingFileOrDirectory;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarInputStream;
@@ -93,6 +96,66 @@ public class TestExport extends BaseTest {
 		}
 
 		Files.delete(jar.toPath());
+	}
+
+	@Test
+	void testExportPortableUniqueNames() {
+		Set<String> used = new HashSet<>();
+		assertThat(Export.ExportPortable.uniqueName("a.jar", used), equalTo("a.jar"));
+		assertThat(Export.ExportPortable.uniqueName("a.jar", used), equalTo("a-2.jar"));
+		assertThat(Export.ExportPortable.uniqueName("a.jar", used), equalTo("a-3.jar"));
+		assertThat(Export.ExportPortable.uniqueName("b.jar", used), equalTo("b.jar"));
+	}
+
+	/**
+	 * Two jars with the same name (lib/a.jar and lib/sub/a.jar from --cp
+	 * 'lib/**.jar') must both be in lib/, with their own names.
+	 */
+	@Test
+	void testExportPortableWithSameJarNames() throws Exception {
+		Path lib = Files.createDirectories(cwdDir.resolve("cplib"));
+		writeJar(lib.resolve("a.jar"), "one.txt");
+		writeJar(Files.createDirectories(lib.resolve("sub")).resolve("a.jar"), "two.txt");
+		String src = examplesTestFolder.resolve("helloworld.java").toString();
+		Path out = Files.createDirectories(cwdDir.resolve("out")).resolve("helloworld.jar");
+		CaptureResult<Integer> result = checkedRun("export", "portable", "--cp", "cplib/**.jar", "-O",
+				out.toString(), src);
+		assertThat(result.err, matchesPattern("(?s).*Exported to.*helloworld.jar.*"));
+		assertThat(result.err, containsString("has the same name as"));
+		assertThat(result.err, containsString("so it is copied as lib/a-2.jar"));
+		Path outLib = out.getParent().resolve(Export.ExportPortable.LIB);
+		assertThat(outLib.resolve("a.jar").toFile(), anExistingFile());
+		assertThat(outLib.resolve("a-2.jar").toFile(), anExistingFile());
+		try (JarInputStream jarStream = new JarInputStream(new FileInputStream(out.toFile()))) {
+			String cp = jarStream.getManifest().getMainAttributes().getValue(Attributes.Name.CLASS_PATH);
+			assertThat(cp, containsString("lib/a.jar"));
+			assertThat(cp, containsString("lib/a-2.jar"));
+		}
+	}
+
+	/**
+	 * A file that is two times on the class path is copied one time, without a new
+	 * name and without a warning.
+	 */
+	@Test
+	void testExportPortableWithSameFileTwice() throws Exception {
+		Path lib = Files.createDirectories(cwdDir.resolve("cplib"));
+		writeJar(lib.resolve("a.jar"), "one.txt");
+		String src = examplesTestFolder.resolve("helloworld.java").toString();
+		Path out = Files.createDirectories(cwdDir.resolve("out")).resolve("helloworld.jar");
+		// absolute: a plain relative entry is relative to the folder of the process
+		CaptureResult<Integer> result = checkedRun("export", "portable", "--cp",
+				lib.resolve("a.jar").toAbsolutePath().toString(), "--cp", "cplib/*.jar", "-O", out.toString(), src);
+		assertThat(result.err, not(containsString("has the same name as")));
+		Path outLib = out.getParent().resolve(Export.ExportPortable.LIB);
+		assertThat(outLib.toFile().list(), arrayContaining("a.jar"));
+	}
+
+	private static void writeJar(Path jar, String entry) throws IOException {
+		try (JarOutputStream jos = new JarOutputStream(Files.newOutputStream(jar))) {
+			jos.putNextEntry(new JarEntry(entry));
+			jos.closeEntry();
+		}
 	}
 
 	@Test

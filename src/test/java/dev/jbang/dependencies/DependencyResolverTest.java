@@ -12,10 +12,14 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -27,6 +31,9 @@ import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import dev.jbang.BaseTest;
@@ -450,6 +457,244 @@ class DependencyResolverTest extends BaseTest {
 		assertThrows(ExitException.class, () -> toMavenRepo("="));
 		assertThrows(ExitException.class, () -> toMavenRepo("acme="));
 		assertThrows(ExitException.class, () -> toMavenRepo("=https://example.com"));
+	}
+
+	private List<Path> classPathOf(String... entries) {
+		DependencyResolver resolver = new DependencyResolver();
+		for (String entry : entries) {
+			resolver.addClassPath(entry);
+		}
+		return resolver.resolve().getArtifacts().stream().map(ArtifactInfo::getFile).collect(Collectors.toList());
+	}
+
+	private Path lib() throws IOException {
+		Path lib = Files.createDirectories(cwdDir.resolve("lib"));
+		Files.createFile(lib.resolve("a.jar"));
+		Files.createFile(lib.resolve("b.jar"));
+		Files.createFile(lib.resolve("notes.txt"));
+		Files.createDirectories(lib.resolve("area"));
+		Files.createFile(lib.resolve("area").resolve("c.jar"));
+		return lib;
+	}
+
+	@Test
+	void testClassPathGlobStarIsAllFilesInTheFolder() throws IOException {
+		Path lib = lib();
+		// a glob, as for //SOURCES: files only, no subfolders, sorted
+		assertThat(classPathOf("lib/*")).containsExactly(lib.resolve("a.jar"), lib.resolve("b.jar"),
+				lib.resolve("notes.txt"));
+	}
+
+	@Test
+	void testClassPathGlobForJars() throws IOException {
+		Path lib = lib();
+		assertThat(classPathOf("lib/*.jar")).containsExactly(lib.resolve("a.jar"), lib.resolve("b.jar"));
+	}
+
+	@Test
+	void testClassPathGlobInSubfolders() throws IOException {
+		Path lib = lib();
+		assertThat(classPathOf("lib/**.jar")).containsExactly(lib.resolve("a.jar"),
+				lib.resolve("area").resolve("c.jar"), lib.resolve("b.jar"));
+	}
+
+	@Test
+	void testClassPathGlobWithAbsolutePath() throws IOException {
+		Path lib = lib();
+		assertThat(classPathOf(lib.toAbsolutePath() + "/*.jar")).containsExactly(lib.resolve("a.jar"),
+				lib.resolve("b.jar"));
+	}
+
+	@Test
+	void testClassPathEntryWithPathSeparator() throws IOException {
+		Path lib = lib();
+		Path other = Files.createFile(cwdDir.resolve("other.jar"));
+		// one entry with two paths, as for "java -cp"; the order is kept
+		assertThat(classPathOf(other + File.pathSeparator + "lib/*.jar")).containsExactly(other,
+				lib.resolve("a.jar"), lib.resolve("b.jar"));
+	}
+
+	@Test
+	void testClassPathGlobWithoutMatch() throws IOException {
+		Path lib = lib();
+		assertThat(classPathOf("missing/*.jar", "lib/*.zip", "lib/a.jar")).containsExactly(Paths.get("lib/a.jar"));
+	}
+
+	@Test
+	void testClassPathGlobWithDoubleSlash() throws IOException {
+		Path lib = lib();
+		// the part after the folder must stay "*.jar", also when the path has "//"
+		assertThat(classPathOf("lib//*.jar")).containsExactly(lib.resolve("a.jar"), lib.resolve("b.jar"));
+	}
+
+	@Test
+	@DisabledOnOs(OS.WINDOWS)
+	void testClassPathGlobSkipsUnreadableFolder() throws IOException {
+		Path lib = lib();
+		Path blocked = Files.createDirectories(lib.resolve("blocked"));
+		Files.createFile(blocked.resolve("d.jar"));
+		Files.setPosixFilePermissions(blocked, Collections.emptySet());
+		try {
+			assumeFalse(Files.isReadable(blocked), "the test needs a folder that cannot be read (not root)");
+			// "*" does not go into subfolders, so the blocked folder is not opened
+			assertThat(classPathOf("lib/*.jar")).containsExactly(lib.resolve("a.jar"), lib.resolve("b.jar"));
+			// "**" goes into subfolders and skips the one that cannot be read
+			assertThat(classPathOf("lib/**.jar")).containsExactly(lib.resolve("a.jar"),
+					lib.resolve("area").resolve("c.jar"), lib.resolve("b.jar"));
+		} finally {
+			Files.setPosixFilePermissions(blocked, PosixFilePermissions.fromString("rwx------"));
+		}
+	}
+
+	@Test
+	@DisabledOnOs(OS.WINDOWS)
+	void testClassPathGlobThroughSymlink() throws IOException {
+		Path target = Files.createDirectories(cwdDir.resolve("outside").resolve("target"));
+		Path jar = Files.createFile(Files.createDirectories(cwdDir.resolve("outside").resolve("lib")).resolve("x.jar"));
+		Files.createSymbolicLink(cwdDir.resolve("alias"), target);
+		// "alias/.." is "outside" for the file system, so the path must not be
+		// normalized to "lib/x.jar"
+		List<Path> cp = classPathOf("alias/../lib/*.jar");
+		assertThat(cp).hasSize(1);
+		assertThat(Files.isSameFile(cp.get(0), jar)).isTrue();
+	}
+
+	@Test
+	void testEmptyClassPathPartIsTheCurrentFolder() throws IOException {
+		Path other = Files.createFile(cwdDir.resolve("other.jar"));
+		// as for java: "" and an empty part ("a.jar:", ":a.jar", "a.jar::b.jar") are
+		// the current folder
+		assertThat(classPathOf("")).containsExactly(Paths.get(""));
+		assertThat(classPathOf(other + File.pathSeparator)).containsExactly(other, Paths.get(""));
+		assertThat(classPathOf(File.pathSeparator + other)).containsExactly(Paths.get(""), other);
+	}
+
+	@Test
+	void testClassPathGlobWithQuestionMark() throws IOException {
+		Path lib = lib();
+		assertThat(classPathOf("lib/?.jar")).containsExactly(lib.resolve("a.jar"), lib.resolve("b.jar"));
+	}
+
+	@Test
+	void testClassPathGlobWithBraces() throws IOException {
+		Path lib = lib();
+		assertThat(classPathOf("lib/*.{jar,txt}")).containsExactly(lib.resolve("a.jar"), lib.resolve("b.jar"),
+				lib.resolve("notes.txt"));
+	}
+
+	@Test
+	void testClassPathGlobWithParentFolder() throws IOException {
+		Path lib = lib();
+		Util.setCwd(Files.createDirectories(cwdDir.resolve("work")));
+		List<Path> cp = classPathOf("../lib/*.jar");
+		assertThat(cp).hasSize(2);
+		assertThat(Files.isSameFile(cp.get(0), lib.resolve("a.jar"))).isTrue();
+		assertThat(Files.isSameFile(cp.get(1), lib.resolve("b.jar"))).isTrue();
+	}
+
+	@Test
+	void testClassPathGlobWithSpaceInFolderName() throws IOException {
+		Path lib = Files.createDirectories(cwdDir.resolve("my lib"));
+		Path a = Files.createFile(lib.resolve("a.jar"));
+		assertThat(classPathOf("my lib/*.jar")).containsExactly(a);
+	}
+
+	@Test
+	void testClassPathGlobWithoutMatchWarns() throws Exception {
+		lib();
+		CaptureResult<List<Path>> result = captureOutput(() -> classPathOf("missing/*.jar", "lib/*.zip"));
+		assertThat(result.result).isEmpty();
+		assertThat(result.err).contains("Class path entry 'missing/*.jar' matches no files");
+		assertThat(result.err).contains("Class path entry 'lib/*.zip' matches no files");
+	}
+
+	@Test
+	void testSameFileTwiceOnTheClassPath() throws IOException {
+		Path lib = lib();
+		// a plain relative entry is relative to the folder of the process (tests
+		// change only Util.getCwd()), so use an absolute path here
+		String a = lib.resolve("a.jar").toAbsolutePath().toString();
+		// both are kept here; ModularClassPath and export remove the second one
+		assertThat(classPathOf(a, "lib/*.jar")).containsExactly(Paths.get(a), lib.resolve("a.jar"),
+				lib.resolve("b.jar"));
+		assertThat(new DependencyResolver().addClassPath(a)
+			.addClassPath("lib/*.jar")
+			.resolve()
+			.getClassPaths()).containsExactly(a, lib.resolve("b.jar").toAbsolutePath().toString());
+	}
+
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testClassPathGlobWithDriveRelativePathOnWindows() throws IOException {
+		Path lib = lib();
+		// "C:lib\*.jar" is relative to the current folder on drive C:
+		String drive = cwdDir.toAbsolutePath().getRoot().toString().substring(0, 2);
+		List<Path> cp = classPathOf(drive + "lib\\*.jar");
+		assertThat(cp).hasSize(2);
+		assertThat(Files.isSameFile(cp.get(0), lib.resolve("a.jar"))).isTrue();
+		assertThat(Files.isSameFile(cp.get(1), lib.resolve("b.jar"))).isTrue();
+		// a plain drive-relative entry is kept as it is
+		assertThat(classPathOf(drive + "lib\\a.jar")).containsExactly(Paths.get(drive + "lib\\a.jar"));
+	}
+
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testClassPathGlobWithWindowsPathFormsOnWindows() throws IOException {
+		Path lib = lib().toAbsolutePath();
+		String abs = lib.toString();
+		// lowercase drive letter, mixed separators, path from the root of the drive
+		String lower = Character.toLowerCase(abs.charAt(0)) + abs.substring(1);
+		String mixed = abs.replace('\\', '/') + "\\*.jar";
+		String rootRelative = abs.substring(2) + "\\*.jar";
+		for (String glob : Arrays.asList(lower + "\\*.jar", mixed, rootRelative)) {
+			List<Path> cp = classPathOf(glob);
+			assertThat(cp).as(glob).hasSize(2);
+			assertThat(Files.isSameFile(cp.get(0), lib.resolve("a.jar"))).as(glob).isTrue();
+			assertThat(Files.isSameFile(cp.get(1), lib.resolve("b.jar"))).as(glob).isTrue();
+		}
+	}
+
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testClassPathGlobIgnoresCaseOnWindows() throws IOException {
+		Path lib = lib();
+		// file names on Windows do not depend on case, and neither does the glob
+		assertThat(classPathOf("lib\\*.JAR")).containsExactly(lib.resolve("a.jar"), lib.resolve("b.jar"));
+	}
+
+	@Test
+	void testPlainClassPathEntryIsKept() {
+		// no glob: the entry is used as it is, also when it does not exist (yet)
+		assertThat(classPathOf("classes", "nosuch.jar")).containsExactly(Paths.get("classes"),
+				Paths.get("nosuch.jar"));
+	}
+
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testClassPathGlobWithBackslashOnWindows() throws IOException {
+		Path lib = lib();
+		assertThat(classPathOf("lib\\*.jar")).containsExactly(lib.resolve("a.jar"), lib.resolve("b.jar"));
+		assertThat(classPathOf("lib\\**.jar")).containsExactly(lib.resolve("a.jar"),
+				lib.resolve("area").resolve("c.jar"), lib.resolve("b.jar"));
+		// a backslash after the first wildcard is a path separator too
+		assertThat(classPathOf("lib\\**\\*.jar")).containsExactly(lib.resolve("area").resolve("c.jar"));
+	}
+
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testClassPathWithDriveLettersOnWindows() throws IOException {
+		Path lib = lib().toAbsolutePath();
+		Path other = Files.createFile(cwdDir.resolve("other.jar")).toAbsolutePath();
+		// ';' separates the paths on Windows, so the ':' of a drive letter does not
+		assertThat(classPathOf(other + ";" + lib + "\\*.jar")).containsExactly(other, lib.resolve("a.jar"),
+				lib.resolve("b.jar"));
+	}
+
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testInvalidClassPathEntryOnWindows() {
+		ExitException e = assertThrows(ExitException.class, () -> classPathOf("lib|x.jar"));
+		assertThat(e.getMessage()).contains("Class path entry 'lib|x.jar' is not a valid path");
 	}
 
 }
