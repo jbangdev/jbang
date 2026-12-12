@@ -202,14 +202,24 @@ public class Export extends BaseCommand {
 				Path libDir = outputPath.getParent().resolve(LIB);
 				Util.mkdirs(libDir);
 				StringBuilder newPath = new StringBuilder();
+				// the files on the class path can have the same name (for example
+				// lib/a.jar and lib/sub/a.jar from --cp 'lib/**.jar'), so give each file
+				// its own name in lib/, and copy a file only one time
+				Map<Path, String> copied = new HashMap<>();
+				Set<String> names = new HashSet<>();
 				for (ArtifactInfo dep : deps) {
-					if (force) {
-						Files.copy(dep.getFile(), libDir.resolve(dep.getFile().getFileName()),
-								StandardCopyOption.REPLACE_EXISTING);
-					} else {
-						Files.copy(dep.getFile(), libDir.resolve(dep.getFile().getFileName()));
+					Path file = dep.getFile().toAbsolutePath();
+					if (copied.containsKey(file)) {
+						continue;
 					}
-					newPath.append(" " + LIB + "/" + dep.getFile().getFileName());
+					String name = uniqueName(file.getFileName().toString(), names);
+					copied.put(file, name);
+					if (force) {
+						Files.copy(file, libDir.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+					} else {
+						Files.copy(file, libDir.resolve(name));
+					}
+					newPath.append(" " + LIB + "/" + name);
 				}
 
 				Util.infoMsg("Updating jar...");
@@ -218,6 +228,21 @@ public class Export extends BaseCommand {
 			}
 			Util.infoMsg("Exported to " + outputPath);
 			return ExitException.EXIT_OK;
+		}
+
+		/**
+		 * Gives the name, or "name-2.jar", "name-3.jar" and so on if the name is
+		 * already used, and adds it to the used names.
+		 */
+		static String uniqueName(String name, Set<String> used) {
+			String result = name;
+			int dot = name.lastIndexOf('.');
+			String stem = dot > 0 ? name.substring(0, dot) : name;
+			String ext = dot > 0 ? name.substring(dot) : "";
+			for (int i = 2; !used.add(result); i++) {
+				result = stem + "-" + i + ext;
+			}
+			return result;
 		}
 
 		@Override

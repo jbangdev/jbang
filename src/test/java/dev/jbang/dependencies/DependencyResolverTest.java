@@ -12,12 +12,14 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -29,6 +31,7 @@ import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
@@ -515,6 +518,45 @@ class DependencyResolverTest extends BaseTest {
 	void testClassPathGlobWithoutMatch() throws IOException {
 		Path lib = lib();
 		assertThat(classPathOf("missing/*.jar", "lib/*.zip", "lib/a.jar")).containsExactly(Paths.get("lib/a.jar"));
+	}
+
+	@Test
+	void testClassPathGlobWithDoubleSlash() throws IOException {
+		Path lib = lib();
+		// the part after the folder must stay "*.jar", also when the path has "//"
+		assertThat(classPathOf("lib//*.jar")).containsExactly(lib.resolve("a.jar"), lib.resolve("b.jar"));
+	}
+
+	@Test
+	@DisabledOnOs(OS.WINDOWS)
+	void testClassPathGlobSkipsUnreadableFolder() throws IOException {
+		Path lib = lib();
+		Path blocked = Files.createDirectories(lib.resolve("blocked"));
+		Files.createFile(blocked.resolve("d.jar"));
+		Files.setPosixFilePermissions(blocked, Collections.emptySet());
+		try {
+			assumeFalse(Files.isReadable(blocked), "the test needs a folder that cannot be read (not root)");
+			// "*" does not go into subfolders, so the blocked folder is not opened
+			assertThat(classPathOf("lib/*.jar")).containsExactly(lib.resolve("a.jar"), lib.resolve("b.jar"));
+			// "**" goes into subfolders and skips the one that cannot be read
+			assertThat(classPathOf("lib/**.jar")).containsExactly(lib.resolve("a.jar"),
+					lib.resolve("area").resolve("c.jar"), lib.resolve("b.jar"));
+		} finally {
+			Files.setPosixFilePermissions(blocked, PosixFilePermissions.fromString("rwx------"));
+		}
+	}
+
+	@Test
+	@DisabledOnOs(OS.WINDOWS)
+	void testClassPathGlobThroughSymlink() throws IOException {
+		Path target = Files.createDirectories(cwdDir.resolve("outside").resolve("target"));
+		Path jar = Files.createFile(Files.createDirectories(cwdDir.resolve("outside").resolve("lib")).resolve("x.jar"));
+		Files.createSymbolicLink(cwdDir.resolve("alias"), target);
+		// "alias/.." is "outside" for the file system, so the path must not be
+		// normalized to "lib/x.jar"
+		List<Path> cp = classPathOf("alias/../lib/*.jar");
+		assertThat(cp).hasSize(1);
+		assertThat(Files.isSameFile(cp.get(0), jar)).isTrue();
 	}
 
 	@Test

@@ -384,25 +384,27 @@ public class Util {
 		}
 
 		// it is a non-url let's try to locate it
-		final Path bd;
-		final boolean useAbsPath;
-		Path base = basePathWithoutPattern(filePattern);
-		String fp;
-		if (base.isAbsolute()) {
-			bd = base;
-			fp = filePattern.substring(bd.toString().length() + 1);
-			useAbsPath = true;
-		} else {
-			bd = baseDir.resolve(base);
-			fp = base.toString().isEmpty() ? filePattern : filePattern.substring(base.toString().length() + 1);
-			useAbsPath = false;
-		}
+		// Split the pattern at the last '/' before the first wildcard, in the text
+		// itself: the length of the Path is not the same for "lib//*.jar" or "/*.jar"
+		int pp = firstWildcard(filePattern);
+		int ps = filePattern.lastIndexOf('/', pp);
+		final Path base = Paths.get(ps >= 0 ? filePattern.substring(0, ps + 1) : "");
+		final String fp = filePattern.substring(ps + 1);
+		final boolean useAbsPath = base.isAbsolute();
+		final Path bd = useAbsPath ? base : baseDir.resolve(base);
 		PathMatcher matcher = FileSystems.getDefault().getPathMatcher("glob:" + fp);
+		// Without "**" a pattern cannot match deeper than its number of parts, so do
+		// not walk the folders below that
+		int maxDepth = fp.contains("**") ? Integer.MAX_VALUE : fp.split("/", -1).length;
 
 		List<String> results = new ArrayList<>();
 		FileVisitor<Path> matcherVisitor = new SimpleFileVisitor<Path>() {
 			@Override
 			public FileVisitResult visitFile(Path file, BasicFileAttributes attribs) {
+				if (Files.isDirectory(file)) {
+					// a folder at the maximum depth; a glob matches files only
+					return FileVisitResult.CONTINUE;
+				}
 				Path relpath = bd.relativize(file);
 				if (matcher.matches(relpath)) {
 					// to avoid windows fail.
@@ -419,10 +421,20 @@ public class Util {
 				}
 				return FileVisitResult.CONTINUE;
 			}
+
+			@Override
+			public FileVisitResult visitFileFailed(Path file, IOException exc) throws IOException {
+				if (file.equals(bd)) {
+					// the folder to search in does not exist or cannot be read
+					throw exc;
+				}
+				verboseMsg("Skipping " + file + " while looking for " + fp + ": " + exc);
+				return FileVisitResult.CONTINUE;
+			}
 		};
 
 		try {
-			Files.walkFileTree(bd, matcherVisitor);
+			Files.walkFileTree(bd, Collections.emptySet(), maxDepth, matcherVisitor);
 		} catch (IOException e) {
 			throw new ExitException(ExitException.EXIT_INTERNAL_ERROR,
 					"Problem looking for " + fp + " in " + bd + ": " + e, e);
@@ -431,10 +443,14 @@ public class Util {
 		return results;
 	}
 
-	public static Path basePathWithoutPattern(String path) {
+	private static int firstWildcard(String path) {
 		int p1 = path.indexOf('?');
 		int p2 = path.indexOf('*');
-		int pp = p1 < 0 ? p2 : (p2 < 0 ? p1 : Math.min(p1, p2));
+		return p1 < 0 ? p2 : (p2 < 0 ? p1 : Math.min(p1, p2));
+	}
+
+	public static Path basePathWithoutPattern(String path) {
+		int pp = firstWildcard(path);
 		if (pp >= 0) {
 			String npath = isWindows() ? path.replace('\\', '/') : path;
 			int ps = npath.lastIndexOf('/', pp);

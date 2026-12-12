@@ -147,7 +147,9 @@ public class DependencyResolver {
 		}
 		return Util.explode(null, cwd, pattern)
 			.stream()
-			.map(f -> cwd.resolve(f).normalize())
+			// no normalize(): "link/../lib" must go through the link, as the file system
+			// does
+			.map(cwd::resolve)
 			.sorted()
 			.collect(Collectors.toList());
 	}
