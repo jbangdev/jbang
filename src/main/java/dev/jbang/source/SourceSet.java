@@ -61,8 +61,10 @@ public class SourceSet {
 	}
 
 	@NonNull
-	public SourceSet addResources(Collection<RefTarget> resources) {
-		resources.forEach(this::addResource);
+	public SourceSet addResources(Collection<RefTarget> newResources) {
+		// one by one, so that each one is checked against the earlier ones, also
+		// against the earlier ones in newResources
+		newResources.forEach(this::addResource);
 		return this;
 	}
 
