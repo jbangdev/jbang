@@ -111,29 +111,46 @@ function Invoke-Download {
 function Invoke-JBang {
     param([string]$binaryPath, [string]$jarPath, [string]$javaExec, [Parameter(ValueFromRemainingArguments=$true)]$args)
     
-    $oldShell, $oldNotty, $oldCmd=$env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD
-    $env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD="powershell", $MyInvocation.ExpectingInput, $PSCommandPath
+    $oldShell, $oldNotty, $oldCmd, $oldLegacy=$env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD, $env:JBANG_PS_LEGACY_ARGUMENT_PASSING
+    # Restore the variables also when the call fails, for example when java.exe
+    # cannot start, so that they do not stay in the session of the caller.
+    try {
+      $env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD="powershell", $MyInvocation.ExpectingInput, $PSCommandPath
+
+      # Windows PowerShell 5.1 drops an empty argument when it calls a native
+      # program. PowerShell 7 does the same before 7.3, or when
+      # $PSNativeCommandArgumentPassing is 'Legacy'. Then pass '""', which arrives
+      # as an empty argument. JBANG_PS_LEGACY_ARGUMENT_PASSING tells JBang to do
+      # the same in the command that it generates.
+      $passing = Get-Variable PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue
+      if ($null -eq $passing -or "$passing" -eq 'Legacy') {
+        $env:JBANG_PS_LEGACY_ARGUMENT_PASSING="true"
+        $args = @($args | ForEach-Object { if ($_ -is [string] -and $_ -eq '') { '""' } else { $_ } })
+      } else {
+        $env:JBANG_PS_LEGACY_ARGUMENT_PASSING="false"
+      }
     
-    if ($binaryPath) {
-        # Run native binary
-        $output = & "$binaryPath" $args
-        $err=$LASTEXITCODE
-    } else {
-        # Run JAR
-        $output = & "$javaExec" $env:JBANG_JAVA_OPTIONS -jar "$jarPath" $args
-        $err=$LASTEXITCODE
+      if ($binaryPath) {
+          # Run native binary
+          $output = & "$binaryPath" $args
+          $err=$LASTEXITCODE
+      } else {
+          # Run JAR
+          $output = & "$javaExec" $env:JBANG_JAVA_OPTIONS -jar "$jarPath" $args
+          $err=$LASTEXITCODE
+      }
+    
+      $erroractionpreference=$old_erroractionpreference
+      $global:progresspreference=$old_progresspreference
+    
+      if ($err -eq 255) {
+        Invoke-Expression "& $output"
+      } elseif ($output -ne "") {
+        Write-Output $output
+      }
+    } finally {
+      $env:JAVA_HOME, $env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD, $env:JBANG_PS_LEGACY_ARGUMENT_PASSING=$oldJavaHome, $oldShell, $oldNotty, $oldCmd, $oldLegacy
     }
-    
-    $erroractionpreference=$old_erroractionpreference
-    $global:progresspreference=$old_progresspreference
-    
-    if ($err -eq 255) {
-      Invoke-Expression "& $output"
-    } elseif ($output -ne "") {
-      Write-Output $output
-    }
-    
-    $env:JAVA_HOME, $env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD=$oldJavaHome, $oldShell, $oldNotty, $oldCmd
 }
 
 # detect architecture for platform-specific binary lookup
