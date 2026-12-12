@@ -26,6 +26,8 @@ jbang trust remove https://github.com/jbangdev/
 
 == OPTIONS
 
+=== Global options
+
 *-h*, *--help*::
 Display this help and exit
 

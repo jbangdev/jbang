@@ -45,6 +45,8 @@ Use the global (user) catalog file
 *-f*, *--file*=<file>::
 Path to the catalog file to use
 
+=== Global options
+
 *-h*, *--help*::
 Display this help and exit
 

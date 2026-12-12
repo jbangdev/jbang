@@ -19,6 +19,8 @@ Check if a new version of jbang is available
 *--update*::
 Update jbang to the latest version
 
+=== Global options
+
 *-h*, *--help*::
 Display this help and exit
 
