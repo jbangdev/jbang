@@ -111,6 +111,20 @@ public class Export extends BaseCommand {
 
 		abstract int apply(BuildContext ctx) throws IOException;
 
+		/**
+		 * Warns for each source dependency (//DEPS Other.java) of the project. Some
+		 * exports cannot include them, see #2909.
+		 *
+		 * @param missing what the export will not have, e.g. "The exported project"
+		 */
+		void warnAboutSourceDependencies(Project prj, String missing) {
+			for (Project sub : prj.getSubProjects()) {
+				Util.warnMsg("Source dependency '" + sub.getResourceRef().getFile().getFileName()
+						+ "' is not exported. " + missing + " will not have its classes and its dependencies."
+						+ " Use //SOURCES for it, or export with 'jbang export portable' or 'jbang export fatjar'.");
+			}
+		}
+
 		protected ProjectBuilder createExportProjectBuilder() {
 			return createBaseProjectBuilder().mainClass(buildMixin.main);
 		}
@@ -281,6 +295,7 @@ public class Export extends BaseCommand {
 
 		@Override
 		int apply(BuildContext ctx) throws IOException {
+			warnAboutSourceDependencies(ctx.getProject(), "The exported artifact");
 			Path outPath = outputFile;
 
 			if (outPath == null) {
@@ -695,6 +710,7 @@ public class Export extends BaseCommand {
 				Util.errorMsg("You can only export source files");
 				return ExitException.EXIT_INVALID_INPUT;
 			}
+			warnAboutSourceDependencies(prj, "The exported project");
 
 			if (prj.getGav().isPresent()) {
 				MavenCoordinate coord = MavenCoordinate.fromString(prj.getGav().get()).withVersion();
