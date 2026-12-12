@@ -252,6 +252,13 @@ public class TestUtil extends BaseTest {
 	}
 
 	@Test
+	void testFileNameFromUrl() {
+		assertThat(NetUtil.fileNameFromUrl("https://example.com/dir/x.txt"), equalTo("x.txt"));
+		assertThat(NetUtil.fileNameFromUrl("https://example.com/x.txt?v2"), equalTo("x.txt"));
+		assertThat(NetUtil.fileNameFromUrl("https://example.com/dir/"), equalTo("dir"));
+	}
+
+	@Test
 	void testDispostionFilename() {
 		assertThat(NetUtil.getDispositionFilename("inline; filename=token"), equalTo("token"));
 		assertThat(NetUtil.getDispositionFilename("inline; filename=\"quoted string\""), equalTo("quoted string"));

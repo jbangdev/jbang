@@ -199,6 +199,26 @@ public class TestProjectBuilder extends BaseTest {
 				+ " Only 'y.txt' is used."));
 	}
 
+	/**
+	 * A URL gets the name of its download, without the query, so
+	 * "https://example.com/x.txt?v2" goes to "x.txt" in the jar. The check does not
+	 * download the file.
+	 */
+	@Test
+	void testFilesWithSameTargetFromUrlWarns() throws Exception {
+		Files.write(cwdDir.resolve("y.txt"), "y".getBytes());
+		Path src = cwdDir.resolve("urlfiles.java");
+		Files.write(src, ("//FILES https://example.com/x.txt?v2\n"
+				+ "//FILES x.txt=y.txt\n"
+				+ "public class urlfiles { public static void main(String... a) {} }\n")
+			.getBytes());
+
+		CaptureResult<Project> result = captureOutput(() -> Project.builder().build(src));
+
+		assertThat(result.err, containsString("//FILES: 'https://example.com/x.txt?v2' and 'y.txt' both go to"
+				+ " 'x.txt' in the jar. Only 'y.txt' is used."));
+	}
+
 	private static void assertUnresolvable(ResourceRef ref) {
 		assertThat(ref.isResolved(), is(false));
 		assertThat(ref.getUnresolvedReason().get(), startsWith("not found at "));

@@ -617,6 +617,22 @@ public class NetUtil {
 		}
 	}
 
+	/**
+	 * Gives the file name of a URL as a download gets it when the server does not
+	 * give one (Content-Disposition): the last part of the path, without the query
+	 * and without "/" at the end. For example "https://example.com/x.txt?v2" gives
+	 * "x.txt".
+	 */
+	public static String fileNameFromUrl(String url) {
+		int p = url.indexOf("?");
+		// Strip parameters from the URL (if any)
+		String simpleUrl = (p > 0) ? url.substring(0, p) : url;
+		while (simpleUrl.endsWith("/")) {
+			simpleUrl = simpleUrl.substring(0, simpleUrl.length() - 1);
+		}
+		return simpleUrl.substring(simpleUrl.lastIndexOf("/") + 1);
+	}
+
 	private static String extractFileName(URLConnection urlConnection) throws IOException {
 		String fileURL = urlConnection.getURL().toExternalForm();
 		String fileName = "";
@@ -633,13 +649,7 @@ public class NetUtil {
 			}
 			if (isBlankString(fileName)) {
 				// extracts file name from URL if nothing found
-				int p = fileURL.indexOf("?");
-				// Strip parameters from the URL (if any)
-				String simpleUrl = (p > 0) ? fileURL.substring(0, p) : fileURL;
-				while (simpleUrl.endsWith("/")) {
-					simpleUrl = simpleUrl.substring(0, simpleUrl.length() - 1);
-				}
-				fileName = simpleUrl.substring(simpleUrl.lastIndexOf("/") + 1);
+				fileName = fileNameFromUrl(fileURL);
 			}
 		} else {
 			fileName = fileURL.substring(fileURL.lastIndexOf("/") + 1);
