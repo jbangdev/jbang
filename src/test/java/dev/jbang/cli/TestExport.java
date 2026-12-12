@@ -729,4 +729,101 @@ public class TestExport extends BaseTest {
 		}
 	}
 
+	@Test
+	void testExportMavenIncludesSourceDependency() throws Exception {
+		Path app = writeScriptWithSourceDependency();
+		Path out = cwdDir.resolve("maven-source-dep");
+		CaptureResult<Integer> result = checkedRun("export", "maven", "-O", out.toString(), app.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(out.resolve("src/main/java/app.java").toFile(), anExistingFile());
+		assertThat(out.resolve("src/main/java/Two.java").toFile(), anExistingFile());
+		assertThat(Files.readString(out.resolve("pom.xml")), not(containsString("Two.java")));
+	}
+
+	@Test
+	void testExportGradleIncludesSourceDependency() throws Exception {
+		Path app = writeScriptWithSourceDependency();
+		Path out = cwdDir.resolve("gradle-source-dep");
+		CaptureResult<Integer> result = checkedRun("export", "gradle", "-O", out.toString(), app.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(out.resolve("src/main/java/app.java").toFile(), anExistingFile());
+		assertThat(out.resolve("src/main/java/Two.java").toFile(), anExistingFile());
+		assertThat(Files.readString(out.resolve("build.gradle")), not(containsString("Two.java")));
+	}
+
+	@Test
+	void testExportMavenPublishWarnsAboutSourceDependency() throws Exception {
+		Path app = writeScriptWithSourceDependency();
+		Path repo = cwdDir.resolve("source-dep-repo");
+		Files.createDirectories(repo);
+		CaptureResult<Integer> result = checkedRun("export", "mavenrepo", "--group=g.a.v", "-O", repo.toString(),
+				app.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(result.err, containsString("Source dependencies are not exported"));
+		assertThat(result.err, containsString("Two.java"));
+	}
+
+	@Test
+	void testExportIncludesSourceDependencyRepositories(@TempDir Path temp) throws Exception {
+		Path repo = temp.resolve("repo");
+		Files.createDirectories(repo);
+		Util.writeString(temp.resolve("Two.java"), "//REPOS childrepo=" + repo.toUri() + "\n"
+				+ "public class Two { public static String hi() { return \"two\"; } }\n");
+		Path app = temp.resolve("app.java");
+		Util.writeString(app,
+				"//DEPS Two.java\n\npublic class app { public static void main(String... args) { System.out.println(Two.hi()); } }\n");
+		Path gradleOut = temp.resolve("gradle-out");
+		CaptureResult<Integer> gradle = checkedRun("export", "gradle", "--force", "-O", gradleOut.toString(),
+				app.toString());
+		assertThat(gradle.result, equalTo(ExitException.EXIT_OK));
+		assertThat(Util.readString(gradleOut.resolve("build.gradle")), containsString(repo.toUri().toString()));
+		Path mavenOut = temp.resolve("maven-out");
+		CaptureResult<Integer> maven = checkedRun("export", "maven", "--force", "-O", mavenOut.toString(),
+				app.toString());
+		assertThat(maven.result, equalTo(ExitException.EXIT_OK));
+		assertThat(Util.readString(mavenOut.resolve("pom.xml")), containsString(repo.toUri().toString()));
+	}
+
+	@Test
+	void testExportCopiesSourceDependencyResources(@TempDir Path temp) throws Exception {
+		Util.writeString(temp.resolve("data.txt"), "hello\n");
+		Util.writeString(temp.resolve("Two.java"),
+				"//FILES data.txt\npublic class Two { public static String hi() { return \"two\"; } }\n");
+		Path app = temp.resolve("app.java");
+		Util.writeString(app,
+				"//DEPS Two.java\n\npublic class app { public static void main(String... args) { System.out.println(Two.hi()); } }\n");
+		Path out = temp.resolve("out");
+		CaptureResult<Integer> result = checkedRun("export", "gradle", "--force", "-O", out.toString(),
+				app.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(out.resolve("src/main/resources/data.txt").toFile(), anExistingFile());
+	}
+
+	@Test
+	void testExportCopiesSharedSourceDependencyOnce(@TempDir Path temp) throws Exception {
+		Util.writeString(temp.resolve("Shared.java"),
+				"public class Shared { public static String s() { return \"shared\"; } }\n");
+		Util.writeString(temp.resolve("A.java"),
+				"//SOURCES Shared.java\npublic class A { public static String a() { return Shared.s(); } }\n");
+		Util.writeString(temp.resolve("B.java"),
+				"//SOURCES Shared.java\npublic class B { public static String b() { return Shared.s(); } }\n");
+		Path app = temp.resolve("app.java");
+		Util.writeString(app,
+				"//DEPS A.java B.java\n\npublic class app { public static void main(String... args) { System.out.println(A.a() + B.b()); } }\n");
+		Path out = temp.resolve("out");
+		CaptureResult<Integer> result = checkedRun("export", "gradle", "--force", "-O", out.toString(),
+				app.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(out.resolve("src/main/java/Shared.java").toFile(), anExistingFile());
+	}
+
+	private Path writeScriptWithSourceDependency() throws Exception {
+		Path two = cwdDir.resolve("Two.java");
+		Util.writeString(two, "public class Two { public static String hi() { return \"two\"; } }\n");
+		Path app = cwdDir.resolve("app.java");
+		Util.writeString(app,
+				"//DEPS Two.java\n\npublic class app { public static void main(String... args) { System.out.println(Two.hi()); } }\n");
+		return app;
+	}
+
 }
