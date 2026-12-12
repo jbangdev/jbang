@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 
@@ -184,6 +185,26 @@ public class TestUtil extends BaseTest {
 		assertThat(Util.explode(".", baseDir, "**\\*.java"), hasItem("res/resource.java"));
 		assertThat(Util.explode(".", baseDir, "res\\**\\*.java"), not(hasItem("quote.java")));
 		assertThat(Util.explode(".", baseDir, "**\\*.java"), not(hasItem("quote.java")));
+	}
+
+	@Test
+	void testExplodeWithDoubleSlash() throws IOException {
+		assertThat(Util.explode(".", examplesTestFolder, "res//*.java"), hasItem("res/resource.java"));
+	}
+
+	/**
+	 * A glob matches files, not folders. Before, a link to a folder was matched as
+	 * a file, and "//FILES res/*" then failed the build.
+	 */
+	@Test
+	@DisabledOnOs(OS.WINDOWS)
+	void testExplodeSkipsLinkToFolder() throws IOException {
+		Path res = Files.createDirectories(cwdDir.resolve("res"));
+		Files.createFile(res.resolve("a.txt"));
+		Path real = Files.createDirectories(cwdDir.resolve("realdir"));
+		Files.createFile(real.resolve("inner.txt"));
+		Files.createSymbolicLink(res.resolve("linkdir"), Paths.get("../realdir"));
+		assertThat(Util.explode(".", cwdDir, "res/*"), containsInAnyOrder("res/a.txt"));
 	}
 
 	@Test

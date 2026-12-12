@@ -133,6 +133,24 @@ public class TestExport extends BaseTest {
 		}
 	}
 
+	/**
+	 * A file that is two times on the class path is copied one time, without a new
+	 * name and without a warning.
+	 */
+	@Test
+	void testExportPortableWithSameFileTwice() throws Exception {
+		Path lib = Files.createDirectories(cwdDir.resolve("cplib"));
+		writeJar(lib.resolve("a.jar"), "one.txt");
+		String src = examplesTestFolder.resolve("helloworld.java").toString();
+		Path out = Files.createDirectories(cwdDir.resolve("out")).resolve("helloworld.jar");
+		// absolute: a plain relative entry is relative to the folder of the process
+		CaptureResult<Integer> result = checkedRun("export", "portable", "--cp",
+				lib.resolve("a.jar").toAbsolutePath().toString(), "--cp", "cplib/*.jar", "-O", out.toString(), src);
+		assertThat(result.err, not(containsString("has the same name as")));
+		Path outLib = out.getParent().resolve(Export.ExportPortable.LIB);
+		assertThat(outLib.toFile().list(), arrayContaining("a.jar"));
+	}
+
 	private static void writeJar(Path jar, String entry) throws IOException {
 		try (JarOutputStream jos = new JarOutputStream(Files.newOutputStream(jar))) {
 			jos.putNextEntry(new JarEntry(entry));

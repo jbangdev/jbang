@@ -570,6 +570,99 @@ class DependencyResolverTest extends BaseTest {
 	}
 
 	@Test
+	void testClassPathGlobWithQuestionMark() throws IOException {
+		Path lib = lib();
+		assertThat(classPathOf("lib/?.jar")).containsExactly(lib.resolve("a.jar"), lib.resolve("b.jar"));
+	}
+
+	@Test
+	void testClassPathGlobWithBraces() throws IOException {
+		Path lib = lib();
+		assertThat(classPathOf("lib/*.{jar,txt}")).containsExactly(lib.resolve("a.jar"), lib.resolve("b.jar"),
+				lib.resolve("notes.txt"));
+	}
+
+	@Test
+	void testClassPathGlobWithParentFolder() throws IOException {
+		Path lib = lib();
+		Util.setCwd(Files.createDirectories(cwdDir.resolve("work")));
+		List<Path> cp = classPathOf("../lib/*.jar");
+		assertThat(cp).hasSize(2);
+		assertThat(Files.isSameFile(cp.get(0), lib.resolve("a.jar"))).isTrue();
+		assertThat(Files.isSameFile(cp.get(1), lib.resolve("b.jar"))).isTrue();
+	}
+
+	@Test
+	void testClassPathGlobWithSpaceInFolderName() throws IOException {
+		Path lib = Files.createDirectories(cwdDir.resolve("my lib"));
+		Path a = Files.createFile(lib.resolve("a.jar"));
+		assertThat(classPathOf("my lib/*.jar")).containsExactly(a);
+	}
+
+	@Test
+	void testClassPathGlobWithoutMatchWarns() throws Exception {
+		lib();
+		CaptureResult<List<Path>> result = captureOutput(() -> classPathOf("missing/*.jar", "lib/*.zip"));
+		assertThat(result.result).isEmpty();
+		assertThat(result.err).contains("Class path entry 'missing/*.jar' matches no files");
+		assertThat(result.err).contains("Class path entry 'lib/*.zip' matches no files");
+	}
+
+	@Test
+	void testSameFileTwiceOnTheClassPath() throws IOException {
+		Path lib = lib();
+		// a plain relative entry is relative to the folder of the process (tests
+		// change only Util.getCwd()), so use an absolute path here
+		String a = lib.resolve("a.jar").toAbsolutePath().toString();
+		// both are kept here; ModularClassPath and export remove the second one
+		assertThat(classPathOf(a, "lib/*.jar")).containsExactly(Paths.get(a), lib.resolve("a.jar"),
+				lib.resolve("b.jar"));
+		assertThat(new DependencyResolver().addClassPath(a)
+			.addClassPath("lib/*.jar")
+			.resolve()
+			.getClassPaths()).containsExactly(a, lib.resolve("b.jar").toAbsolutePath().toString());
+	}
+
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testClassPathGlobWithDriveRelativePathOnWindows() throws IOException {
+		Path lib = lib();
+		// "C:lib\*.jar" is relative to the current folder on drive C:
+		String drive = cwdDir.toAbsolutePath().getRoot().toString().substring(0, 2);
+		List<Path> cp = classPathOf(drive + "lib\\*.jar");
+		assertThat(cp).hasSize(2);
+		assertThat(Files.isSameFile(cp.get(0), lib.resolve("a.jar"))).isTrue();
+		assertThat(Files.isSameFile(cp.get(1), lib.resolve("b.jar"))).isTrue();
+		// a plain drive-relative entry is kept as it is
+		assertThat(classPathOf(drive + "lib\\a.jar")).containsExactly(Paths.get(drive + "lib\\a.jar"));
+	}
+
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testClassPathGlobWithWindowsPathFormsOnWindows() throws IOException {
+		Path lib = lib().toAbsolutePath();
+		String abs = lib.toString();
+		// lowercase drive letter, mixed separators, path from the root of the drive
+		String lower = Character.toLowerCase(abs.charAt(0)) + abs.substring(1);
+		String mixed = abs.replace('\\', '/') + "\\*.jar";
+		String rootRelative = abs.substring(2) + "\\*.jar";
+		for (String glob : Arrays.asList(lower + "\\*.jar", mixed, rootRelative)) {
+			List<Path> cp = classPathOf(glob);
+			assertThat(cp).as(glob).hasSize(2);
+			assertThat(Files.isSameFile(cp.get(0), lib.resolve("a.jar"))).as(glob).isTrue();
+			assertThat(Files.isSameFile(cp.get(1), lib.resolve("b.jar"))).as(glob).isTrue();
+		}
+	}
+
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testClassPathGlobIgnoresCaseOnWindows() throws IOException {
+		Path lib = lib();
+		// file names on Windows do not depend on case, and neither does the glob
+		assertThat(classPathOf("lib\\*.JAR")).containsExactly(lib.resolve("a.jar"), lib.resolve("b.jar"));
+	}
+
+	@Test
 	void testPlainClassPathEntryIsKept() {
 		// no glob: the entry is used as it is, also when it does not exist (yet)
 		assertThat(classPathOf("classes", "nosuch.jar")).containsExactly(Paths.get("classes"),
