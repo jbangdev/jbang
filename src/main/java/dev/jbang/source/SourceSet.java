@@ -7,8 +7,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.NonNull;
@@ -31,6 +33,12 @@ public class SourceSet {
 	// the target in the jar of each //FILES entry, and the source that goes there
 	// now
 	private final Map<String, String> sourceByTarget = new HashMap<>();
+	// each folder in the jar that a //FILES entry goes into, and the first source
+	// in it
+	private final Map<String, String> sourceByFolder = new HashMap<>();
+	// the names in the jar that are a file and a folder, so that each one gives one
+	// warning, also for a folder with many files
+	private final Set<String> fileAndFolder = new HashSet<>();
 	private final List<String> dependencies = new ArrayList<>();
 	private final List<String> classPaths = new ArrayList<>();
 	private final List<String> compileOptions = new ArrayList<>();
@@ -86,12 +94,43 @@ public class SourceSet {
 		if (target == null || source == null) {
 			return;
 		}
+		// a jar, as a file system, cannot have a file and a folder with the same name
+		String inFolder = sourceByFolder.get(target);
+		if (inFolder != null) {
+			warnFileAndFolder(target, source, inFolder);
+		}
+		for (String folder : parentFolders(target)) {
+			String file = sourceByTarget.get(folder);
+			if (file != null) {
+				warnFileAndFolder(folder, file, source);
+			}
+			sourceByFolder.putIfAbsent(folder, source);
+		}
 		// one lookup for each entry, so that a glob with many files stays fast
 		String earlierSource = sourceByTarget.put(target, source);
 		if (earlierSource != null && !earlierSource.equals(source)) {
 			Util.warnMsg("//FILES: '" + display(earlierSource) + "' and '" + display(source) + "' both go to '"
 					+ target + "' in the jar. Only '" + display(source) + "' is used.");
 		}
+	}
+
+	private void warnFileAndFolder(String name, String fileSource, String folderSource) {
+		if (fileAndFolder.add(name)) {
+			Util.warnMsg("//FILES: '" + display(fileSource) + "' goes to the file '" + name + "', and '"
+					+ display(folderSource) + "' goes into the folder '" + name
+					+ "'. A jar cannot have a file and a folder with the same name.");
+		}
+	}
+
+	// "a/b/c.txt" gives "a" and "a/b"
+	private static List<String> parentFolders(String target) {
+		List<String> folders = new ArrayList<>();
+		int p = target.indexOf('/');
+		while (p > 0) {
+			folders.add(target.substring(0, p));
+			p = target.indexOf('/', p + 1);
+		}
+		return folders;
 	}
 
 	// a path below the current folder is shown relative to it, other paths as they

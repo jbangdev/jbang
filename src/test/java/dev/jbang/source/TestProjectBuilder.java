@@ -219,6 +219,34 @@ public class TestProjectBuilder extends BaseTest {
 				+ " 'x.txt' in the jar. Only 'y.txt' is used."));
 	}
 
+	/**
+	 * A jar cannot have a file and a folder with the same name: "conf=settings.txt"
+	 * and "conf=confdir" give one warning, in both orders, also when the folder has
+	 * many files.
+	 */
+	@Test
+	void testFilesWithFileAndFolderOfSameNameWarns() throws Exception {
+		Files.write(cwdDir.resolve("settings.txt"), "s".getBytes());
+		Path confdir = Files.createDirectories(cwdDir.resolve("confdir"));
+		Files.write(confdir.resolve("a.txt"), "a".getBytes());
+		Files.write(confdir.resolve("b.txt"), "b".getBytes());
+		String[][] orders = { { "conf=settings.txt", "conf=confdir" }, { "conf=confdir", "conf=settings.txt" } };
+		for (String[] order : orders) {
+			Path src = cwdDir.resolve("fileandfolder.java");
+			Files.write(src, ("//FILES " + order[0] + "\n//FILES " + order[1] + "\n"
+					+ "public class fileandfolder { public static void main(String... a) {} }\n")
+				.getBytes());
+
+			CaptureResult<Project> result = captureOutput(() -> Project.builder().build(src));
+
+			assertThat(Arrays.toString(order), result.err,
+					containsString("//FILES: 'settings.txt' goes to the file 'conf', and 'confdir/"));
+			assertThat(Arrays.toString(order), result.err,
+					containsString("A jar cannot have a file and a folder with the same name."));
+			assertThat(Arrays.toString(order), result.err.split("A jar cannot have", -1).length - 1, equalTo(1));
+		}
+	}
+
 	private static void assertUnresolvable(ResourceRef ref) {
 		assertThat(ref.isResolved(), is(false));
 		assertThat(ref.getUnresolvedReason().get(), startsWith("not found at "));
