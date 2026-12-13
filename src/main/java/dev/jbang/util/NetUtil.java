@@ -633,6 +633,22 @@ public class NetUtil {
 		return simpleUrl.substring(simpleUrl.lastIndexOf("/") + 1);
 	}
 
+	/**
+	 * Gives the file name that a download of the URL gets when the server does not
+	 * give one, with the same rules as the download: for HTTP(S) without the query
+	 * ({@link #fileNameFromUrl(String)}), for other URLs (such as
+	 * <code>file:</code>) the last part as it is.
+	 */
+	public static String downloadFileName(String url) {
+		String lower = url.toLowerCase(Locale.ROOT);
+		return lower.startsWith("http://") || lower.startsWith("https://") ? fileNameFromUrl(url)
+				: nonHttpFileName(url);
+	}
+
+	private static String nonHttpFileName(String url) {
+		return url.substring(url.lastIndexOf("/") + 1);
+	}
+
 	private static String extractFileName(URLConnection urlConnection) throws IOException {
 		String fileURL = urlConnection.getURL().toExternalForm();
 		String fileName = "";
@@ -652,7 +668,7 @@ public class NetUtil {
 				fileName = fileNameFromUrl(fileURL);
 			}
 		} else {
-			fileName = fileURL.substring(fileURL.lastIndexOf("/") + 1);
+			fileName = nonHttpFileName(fileURL);
 		}
 		return fileName;
 	}

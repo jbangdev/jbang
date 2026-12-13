@@ -33,6 +33,9 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import dev.jbang.BaseTest;
@@ -266,6 +269,59 @@ public class TestProjectBuilder extends BaseTest {
 			.map(r -> r.getSource().getOriginalResource())
 			.collect(Collectors.toList()),
 				containsInAnyOrder("https://example.com/x.txt", "https://example.com/y.txt"));
+	}
+
+	/**
+	 * On Linux and macOS a backslash is a character of a file name, so "dir\x.txt"
+	 * and "dir/x.txt" are two files, and there is no warning.
+	 */
+	@Test
+	@DisabledOnOs(OS.WINDOWS)
+	void testFilesWithBackslashInTargetOnPosix() throws Exception {
+		Files.write(cwdDir.resolve("a.txt"), "a".getBytes());
+		Files.write(cwdDir.resolve("b.txt"), "b".getBytes());
+		Path src = cwdDir.resolve("backslash.java");
+		Files.write(src, ("//FILES dir\\x.txt=a.txt\n"
+				+ "//FILES dir/x.txt=b.txt\n"
+				+ "public class backslash { public static void main(String... a) {} }\n")
+			.getBytes());
+		CaptureResult<Project> result = captureOutput(() -> Project.builder().build(src));
+		assertThat(result.err, not(containsString("//FILES:")));
+	}
+
+	/**
+	 * On Windows a backslash and "/" are the same separator, so "dir\x.txt" and
+	 * "dir/x.txt" go to the same place.
+	 */
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testFilesWithBackslashInTargetOnWindows() throws Exception {
+		Files.write(cwdDir.resolve("a.txt"), "a".getBytes());
+		Files.write(cwdDir.resolve("b.txt"), "b".getBytes());
+		Path src = cwdDir.resolve("backslash.java");
+		Files.write(src, ("//FILES dir\\x.txt=a.txt\n"
+				+ "//FILES dir/x.txt=b.txt\n"
+				+ "public class backslash { public static void main(String... a) {} }\n")
+			.getBytes());
+		CaptureResult<Project> result = captureOutput(() -> Project.builder().build(src));
+		assertThat(result.err, containsString("both go to 'dir\\x.txt' in the jar. Only 'b.txt' is used."));
+	}
+
+	/**
+	 * A file: URL keeps its query in the download name (only HTTP removes it), so
+	 * "file:.../x.txt?v2" and "x.txt=..." go to different places.
+	 */
+	@Test
+	@DisabledOnOs(OS.WINDOWS)
+	void testFilesWithFileUrlKeepsQuery() throws Exception {
+		Files.write(cwdDir.resolve("local.txt"), "l".getBytes());
+		Path src = cwdDir.resolve("fileurl.java");
+		Files.write(src, ("//FILES file:" + cwdDir.resolve("x.txt") + "?v2\n"
+				+ "//FILES x.txt=local.txt\n"
+				+ "public class fileurl { public static void main(String... a) {} }\n")
+			.getBytes());
+		CaptureResult<Project> result = captureOutput(() -> Project.builder().build(src));
+		assertThat(result.err, not(containsString("//FILES:")));
 	}
 
 	private static void assertUnresolvable(ResourceRef ref) {

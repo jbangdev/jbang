@@ -256,6 +256,9 @@ public class TestUtil extends BaseTest {
 		assertThat(NetUtil.fileNameFromUrl("https://example.com/dir/x.txt"), equalTo("x.txt"));
 		assertThat(NetUtil.fileNameFromUrl("https://example.com/x.txt?v2"), equalTo("x.txt"));
 		assertThat(NetUtil.fileNameFromUrl("https://example.com/dir/"), equalTo("dir"));
+		// the download keeps the query for other URLs than HTTP(S)
+		assertThat(NetUtil.downloadFileName("https://example.com/x.txt?v2"), equalTo("x.txt"));
+		assertThat(NetUtil.downloadFileName("file:/tmp/x.txt?v2"), equalTo("x.txt?v2"));
 	}
 
 	@Test

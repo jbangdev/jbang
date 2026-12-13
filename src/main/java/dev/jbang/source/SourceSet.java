@@ -32,13 +32,13 @@ public class SourceSet {
 	private final List<RefTarget> resources = new ArrayList<>();
 	// the target in the jar of each //FILES entry, and the source that goes there
 	// now
-	private final Map<String, String> sourceByTarget = new HashMap<>();
+	private final Map<Path, String> sourceByTarget = new HashMap<>();
 	// each folder in the jar that a //FILES entry goes into, and the first source
 	// in it
-	private final Map<String, String> sourceByFolder = new HashMap<>();
+	private final Map<Path, String> sourceByFolder = new HashMap<>();
 	// the names in the jar that are a file and a folder, so that each one gives one
 	// warning, also for a folder with many files
-	private final Set<String> fileAndFolder = new HashSet<>();
+	private final Set<Path> fileAndFolder = new HashSet<>();
 	private final List<String> dependencies = new ArrayList<>();
 	private final List<String> classPaths = new ArrayList<>();
 	private final List<String> compileOptions = new ArrayList<>();
@@ -89,7 +89,7 @@ public class SourceSet {
 	 * the files.
 	 */
 	private void warnForSameTarget(RefTarget resource) {
-		String target = targetName(resource);
+		Path target = targetPath(resource);
 		String source = resource.getSource().getOriginalResource();
 		if (target == null || source == null) {
 			return;
@@ -99,7 +99,7 @@ public class SourceSet {
 		if (inFolder != null) {
 			warnFileAndFolder(target, source, inFolder);
 		}
-		for (String folder : parentFolders(target)) {
+		for (Path folder = target.getParent(); folder != null; folder = folder.getParent()) {
 			String file = sourceByTarget.get(folder);
 			if (file != null) {
 				warnFileAndFolder(folder, file, source);
@@ -114,23 +114,12 @@ public class SourceSet {
 		}
 	}
 
-	private void warnFileAndFolder(String name, String fileSource, String folderSource) {
+	private void warnFileAndFolder(Path name, String fileSource, String folderSource) {
 		if (fileAndFolder.add(name)) {
 			Util.warnMsg("//FILES: '" + display(fileSource) + "' goes to the file '" + name + "', and '"
 					+ display(folderSource) + "' goes into the folder '" + name
 					+ "'. A jar cannot have a file and a folder with the same name.");
 		}
-	}
-
-	// "a/b/c.txt" gives "a" and "a/b"
-	private static List<String> parentFolders(String target) {
-		List<String> folders = new ArrayList<>();
-		int p = target.indexOf('/');
-		while (p > 0) {
-			folders.add(target.substring(0, p));
-			p = target.indexOf('/', p + 1);
-		}
-		return folders;
 	}
 
 	// a path below the current folder is shown relative to it, other paths as they
@@ -148,22 +137,32 @@ public class SourceSet {
 		return source;
 	}
 
-	// the path in the jar, as RefTarget.to() makes it, but without reading the file
+	/**
+	 * The path in the jar, as RefTarget.to() makes it, but without reading the
+	 * file. It is a Path, so that the rules of the platform apply: on Windows a
+	 * backslash and "/" are the same separator, on Linux and macOS a backslash is a
+	 * character of a file name. Gives null when the name is not a valid path on
+	 * this platform.
+	 */
 	@Nullable
-	private static String targetName(RefTarget resource) {
+	private static Path targetPath(RefTarget resource) {
 		if (resource.getTarget() != null) {
-			return resource.getTarget().normalize().toString().replace('\\', '/');
+			return resource.getTarget().normalize();
 		}
 		String source = resource.getSource().getOriginalResource();
 		if (source == null) {
 			return null;
 		}
-		if (Util.isURL(source)) {
-			// the name that the download gets; a server can give another name
-			// (Content-Disposition), which is only known after the download
-			return NetUtil.fileNameFromUrl(source);
+		try {
+			if (Util.isURL(source)) {
+				// the name that the download gets; a server can give another name
+				// (Content-Disposition), which is only known after the download
+				return Paths.get(NetUtil.downloadFileName(source));
+			}
+			return Paths.get(source).getFileName();
+		} catch (InvalidPathException e) {
+			return null;
 		}
-		return source.substring(Math.max(source.lastIndexOf('/'), source.lastIndexOf('\\')) + 1);
 	}
 
 	@NonNull
