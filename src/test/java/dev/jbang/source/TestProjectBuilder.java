@@ -240,11 +240,32 @@ public class TestProjectBuilder extends BaseTest {
 			CaptureResult<Project> result = captureOutput(() -> Project.builder().build(src));
 
 			assertThat(Arrays.toString(order), result.err,
-					containsString("//FILES: 'settings.txt' goes to the file 'conf', and 'confdir/"));
+					containsString("//FILES: 'settings.txt' goes to the file 'conf', and 'confdir" + File.separator));
 			assertThat(Arrays.toString(order), result.err,
 					containsString("A jar cannot have a file and a folder with the same name."));
 			assertThat(Arrays.toString(order), result.err.split("A jar cannot have", -1).length - 1, equalTo(1));
 		}
+	}
+
+	/**
+	 * A //FILES URL must not go through the check for an absolute path: on Windows,
+	 * Paths.get("https://...") fails with "Illegal char <:>", so the build failed
+	 * for every //FILES URL. The project builds without a download.
+	 */
+	@Test
+	void testFilesWithUrl() throws IOException {
+		Path src = cwdDir.resolve("urlfile.java");
+		Files.write(src, ("//FILES https://example.com/x.txt\n"
+				+ "//FILES conf/=https://example.com/y.txt\n"
+				+ "public class urlfile { public static void main(String... a) {} }\n")
+			.getBytes());
+		Project prj = Project.builder().build(src);
+		assertThat(prj.getMainSourceSet()
+			.getResources()
+			.stream()
+			.map(r -> r.getSource().getOriginalResource())
+			.collect(Collectors.toList()),
+				containsInAnyOrder("https://example.com/x.txt", "https://example.com/y.txt"));
 	}
 
 	private static void assertUnresolvable(ResourceRef ref) {

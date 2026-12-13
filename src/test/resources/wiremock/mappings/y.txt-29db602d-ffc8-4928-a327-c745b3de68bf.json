@@ -1,0 +1,24 @@
+{
+  "id" : "29db602d-ffc8-4928-a327-c745b3de68bf",
+  "name" : "y.txt",
+  "request" : {
+    "url" : "/y.txt",
+    "method" : "GET"
+  },
+  "response" : {
+    "status" : 404,
+    "body" : "<!doctype html><html lang=en><head><meta charset=utf-8><link rel=icon href=data:,><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>Example Domain</title><style>html{color-scheme:light dark;background:light-dark(#eee,#222)}body{font:16px/1.6 system-ui,sans-serif;max-width:26em;margin:auto;padding:25vh 2em 2em;text-align:center}</style></head><body><p>This domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.</p><script src=/s.js></script></body></html>\n",
+    "headers" : {
+      "CF-RAY" : "a69191dd8a6ad2d0-CPH",
+      "Server" : "cloudflare",
+      "cf-cache-status" : "HIT",
+      "alt-svc" : "h3=\":443\"; ma=86400",
+      "Age" : "3196",
+      "Date" : "Sun, 13 Dec 2026 02:34:26 GMT",
+      "Content-Type" : "text/html; charset=utf-8"
+    }
+  },
+  "uuid" : "29db602d-ffc8-4928-a327-c745b3de68bf",
+  "persistent" : true,
+  "insertionIndex" : 66
+}

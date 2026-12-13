@@ -647,7 +647,8 @@ public class ProjectBuilder {
 
 		Path p = dest != null ? Paths.get(dest) : null;
 
-		if (Paths.get(src).isAbsolute()) {
+		// a URL is not a local path; on Windows Paths.get() fails for "https:"
+		if (!Util.isURL(src) && Paths.get(src).isAbsolute()) {
 			ResourceRef ref = ResourceRef.forUnresolvable(src,
 					"it is an absolute path, and //FILES allows only relative paths", siblingResolver);
 			return RefTarget.create(ref, p);
