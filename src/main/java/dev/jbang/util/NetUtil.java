@@ -21,6 +21,8 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.UnsupportedEncodingException;
 import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLConnection;
 import java.net.URLDecoder;
@@ -620,17 +622,34 @@ public class NetUtil {
 	/**
 	 * Gives the file name of a URL as a download gets it when the server does not
 	 * give one (Content-Disposition): the last part of the path, without the query
-	 * and without "/" at the end. For example "https://example.com/x.txt?v2" gives
+	 * and the fragment, not decoded, and without "/" at the end. For example
+	 * "https://example.com/x.txt?v2" and "https://example.com/x.txt#part" give
 	 * "x.txt".
 	 */
 	public static String fileNameFromUrl(String url) {
-		int p = url.indexOf("?");
-		// Strip parameters from the URL (if any)
-		String simpleUrl = (p > 0) ? url.substring(0, p) : url;
-		while (simpleUrl.endsWith("/")) {
-			simpleUrl = simpleUrl.substring(0, simpleUrl.length() - 1);
+		String path = null;
+		try {
+			// the raw path: without the query and the fragment, and not decoded, so
+			// that "a%2Fb.txt" stays one name
+			path = new URI(url).getRawPath();
+		} catch (URISyntaxException e) {
+			// not a strict URI, for example a space that is not encoded
 		}
-		return simpleUrl.substring(simpleUrl.lastIndexOf("/") + 1);
+		if (path == null || path.isEmpty()) {
+			// also a URL without a path ("https://example.com"), which gives the host
+			int p = firstIndexOf(url, '?', '#');
+			path = (p > 0) ? url.substring(0, p) : url;
+		}
+		while (path.endsWith("/")) {
+			path = path.substring(0, path.length() - 1);
+		}
+		return path.substring(path.lastIndexOf("/") + 1);
+	}
+
+	private static int firstIndexOf(String s, char a, char b) {
+		int pa = s.indexOf(a);
+		int pb = s.indexOf(b);
+		return pa < 0 ? pb : (pb < 0 ? pa : Math.min(pa, pb));
 	}
 
 	/**

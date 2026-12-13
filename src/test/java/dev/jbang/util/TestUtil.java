@@ -256,6 +256,15 @@ public class TestUtil extends BaseTest {
 		assertThat(NetUtil.fileNameFromUrl("https://example.com/dir/x.txt"), equalTo("x.txt"));
 		assertThat(NetUtil.fileNameFromUrl("https://example.com/x.txt?v2"), equalTo("x.txt"));
 		assertThat(NetUtil.fileNameFromUrl("https://example.com/dir/"), equalTo("dir"));
+		// the fragment is not part of the name
+		assertThat(NetUtil.fileNameFromUrl("https://example.com/x.txt#part"), equalTo("x.txt"));
+		assertThat(NetUtil.fileNameFromUrl("https://example.com/x.txt?a=b/c#part"), equalTo("x.txt"));
+		// not decoded, so that an encoded "/" does not split the name
+		assertThat(NetUtil.fileNameFromUrl("https://example.com/a%2Fb.txt"), equalTo("a%2Fb.txt"));
+		// not a strict URI (a space that is not encoded): the same rules without URI
+		assertThat(NetUtil.fileNameFromUrl("https://example.com/my file.txt#x"), equalTo("my file.txt"));
+		// no path: the host, as before
+		assertThat(NetUtil.fileNameFromUrl("https://example.com"), equalTo("example.com"));
 		// the download keeps the query for other URLs than HTTP(S)
 		assertThat(NetUtil.downloadFileName("https://example.com/x.txt?v2"), equalTo("x.txt"));
 		assertThat(NetUtil.downloadFileName("file:/tmp/x.txt?v2"), equalTo("x.txt?v2"));
