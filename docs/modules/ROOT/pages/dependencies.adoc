@@ -190,6 +190,19 @@ bare `:` (`#:` or `#name-of-module:`).
 |com.github.jbangdev.jbang:mymodule:main
 |===
 
+== Depending on a local project folder
+
+If `app/App.java` and `lib/main.java` are in sibling folders, add this line to `app/App.java`:
+
+[source,java]
+----
+//DEPS ../lib
+----
+
+JBang resolves the path relative to the script and uses `lib/main.java`.
+When you run `jbang --preview app/App.java`, JBang looks for `lib/build.jbang` first and falls back to `lib/main.java`.
+If you specify `//DEPS ../lib/build.jbang` directly, you must also use `--preview`.
+
 == Adding jar files and folders with `--cp`
 
 `--cp` (or `--class-path`) adds files and folders to the class path, for example jar files that are not in a Maven repository:
