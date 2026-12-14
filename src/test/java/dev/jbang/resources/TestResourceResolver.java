@@ -16,9 +16,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import dev.jbang.BaseTest;
+import dev.jbang.resources.resolvers.RenamingScriptResourceResolver;
 import dev.jbang.util.Util;
 
 public class TestResourceResolver extends BaseTest {
+
+	@Test
+	void testScriptRenamerSkipsArchives(@TempDir Path temp) throws IOException {
+		ResourceResolver resolver = new RenamingScriptResourceResolver(null);
+		for (String name : new String[] { "lib.JAR", "app.War" }) {
+			Path archive = Files.createFile(temp.resolve(name));
+			assertThat(resolver.resolve(archive.toString()), nullValue());
+		}
+	}
 
 	@Test
 	void testResolveOrUnresolvableGivesTheResolvedRef(@TempDir Path temp) throws IOException {
