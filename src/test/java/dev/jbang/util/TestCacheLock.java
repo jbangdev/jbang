@@ -31,7 +31,7 @@ public class TestCacheLock {
 	void testLockFileIsNextToTheEntry() throws IOException {
 		Path entry = tempDir.resolve("jars").resolve("app.java.1234");
 		try (CacheLock lock = CacheLock.acquire(entry)) {
-			Path lockFile = tempDir.resolve("jars").resolve("app.java.1234.lock");
+			Path lockFile = tempDir.toRealPath().resolve("jars").resolve("app.java.1234.lock");
 			assertThat(CacheLock.lockFile(entry), equalTo(lockFile));
 			assertThat(Files.isRegularFile(lockFile), is(true));
 		}
@@ -84,6 +84,34 @@ public class TestCacheLock {
 	}
 
 	/**
+	 * A folder and a link to it are the same lock: the second waits, and does not
+	 * fail with an OverlappingFileLockException. The same for a path with ".."
+	 * after a link.
+	 */
+	@Test
+	void testLinkToTheFolderIsTheSameLock() throws Exception {
+		Path out = Files.createDirectories(tempDir.resolve("target").resolve("out"));
+		Path sub = Files.createDirectories(tempDir.resolve("target").resolve("sub"));
+		Path link = tempDir.resolve("link");
+		Path alias = tempDir.resolve("alias");
+		try {
+			Files.createSymbolicLink(link, out);
+			Files.createSymbolicLink(alias, sub);
+		} catch (IOException | UnsupportedOperationException e) {
+			// for example, on Windows without the right to make links
+			assumeTrue(false, "can't make a symbolic link here: " + e);
+		}
+		try (CacheLock lock = CacheLock.acquire(out.resolve("entry"))) {
+			assertThat(CacheLock.lockFile(link.resolve("entry")), equalTo(CacheLock.lockFile(out.resolve("entry"))));
+			assertThrows(TimeoutException.class, () -> acquireAsync(link.resolve("entry")).get(300, MILLISECONDS));
+			// alias/.. is target, not tempDir
+			Path viaAlias = alias.resolve("..").resolve("out").resolve("entry");
+			assertThat(CacheLock.lockFile(viaAlias), equalTo(CacheLock.lockFile(out.resolve("entry"))));
+			assertThrows(TimeoutException.class, () -> acquireAsync(viaAlias).get(300, MILLISECONDS));
+		}
+	}
+
+	/**
 	 * A read-only cache (as in a container image) can't have a lock file, but
 	 * running a script from it must still work.
 	 */
@@ -112,6 +140,8 @@ public class TestCacheLock {
 				result.complete(null);
 			} catch (IOException e) {
 				result.completeExceptionally(new UncheckedIOException(e));
+			} catch (RuntimeException | Error e) {
+				result.completeExceptionally(e);
 			}
 		});
 		t.setDaemon(true);

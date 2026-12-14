@@ -81,9 +81,25 @@ public final class CacheLock implements AutoCloseable {
 		}
 	}
 
+	/**
+	 * The lock file for {@code entry}, in the real folder of the entry, so that a
+	 * folder and a link to it (or a path with {@code ..} after a link) give the
+	 * same lock file, and the same lock in this process.
+	 */
 	static Path lockFile(Path entry) {
-		Path abs = entry.toAbsolutePath().normalize();
-		return abs.resolveSibling(abs.getFileName() + ".lock");
+		Path abs = entry.toAbsolutePath();
+		Path folder = abs.getParent();
+		try {
+			// createDirectories() fails for a link to a folder
+			if (!Files.isDirectory(folder)) {
+				Files.createDirectories(folder);
+			}
+			folder = folder.toRealPath();
+		} catch (IOException e) {
+			// a read-only cache: acquire() goes on without the file lock
+			folder = folder.normalize();
+		}
+		return folder.resolve(abs.getFileName() + ".lock");
 	}
 
 	@Override
