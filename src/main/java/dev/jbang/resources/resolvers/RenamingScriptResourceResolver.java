@@ -76,10 +76,11 @@ public class RenamingScriptResourceResolver implements ResourceResolver {
 				List<String> knownExtensions = forceType != null ? Collections.singletonList(forceType.extension)
 						: Source.Type.extensions();
 				String ext = Util.extension(probe.getName());
-				if (!Util.hasExecutableExtension(probe.getName())
+				boolean directory = probe.isDirectory();
+				if (directory || (!Util.hasExecutableExtension(probe.getName())
 						&& !knownExtensions.contains(ext)
-						&& (!Util.isPreview() || !Project.BuildFile.fileNames().contains(probe.getName()))) {
-					if (probe.isDirectory()) {
+						&& (!Util.isPreview() || !Project.BuildFile.fileNames().contains(probe.getName())))) {
+					if (directory) {
 						ResourceRef entry = resolveDirectory(ResourceRef.forFile(probe.toPath()));
 						probe = entry.getFile().toFile();
 						if (probe.getName().equals(Project.BuildFile.jbang.fileName)) {
