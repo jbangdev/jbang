@@ -2,8 +2,10 @@ package dev.jbang.source.parser;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
 import java.util.List;
 
@@ -80,5 +82,15 @@ public class TestDirectives {
 
 		assertThat(deps, hasItem(new MavenRepo("http://maven.restlet.org", "http://maven.restlet.org")));
 
+	}
+
+	@Test
+	void testFilesValueWithEqualsSign() {
+		Directives tr = new Directives.Extended("//FILES data.json=https://example.com/data.json?v=1&x=2", null);
+
+		List<KeyValue> files = assertDoesNotThrow(tr::files);
+		assertThat(files, hasSize(1));
+		assertThat(files.get(0).getKey(), equalTo("data.json"));
+		assertThat(files.get(0).getValue(), equalTo("https://example.com/data.json?v=1&x=2"));
 	}
 }
