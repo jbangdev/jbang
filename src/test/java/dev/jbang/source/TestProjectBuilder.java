@@ -193,6 +193,16 @@ public class TestProjectBuilder extends BaseTest {
 	}
 
 	@Test
+	void testDirectoryDependencyCycle(@TempDir Path dir) throws IOException {
+		Path app = dir.resolve(MAIN_JAVA);
+		Util.writeString(app, "//DEPS ./lib\nclass App {}");
+		Util.writeString(Files.createDirectory(dir.resolve("lib")).resolve(MAIN_JAVA), "//DEPS ../\nclass Lib {}");
+
+		ExitException e = assertThrows(ExitException.class, () -> Project.builder().build(app));
+		assertThat(e.getMessage(), startsWith("Self-referencing project dependency found for:"));
+	}
+
+	@Test
 	void testDepsBuildFileWithoutPreview(@TempDir Path dir) throws IOException {
 		Util.setPreview(false);
 		Path src = dir.resolve("App.java");

@@ -317,6 +317,14 @@ public class ProjectBuilder {
 					"Self-referencing project dependency found for: '" + resourceRef.getOriginalResource() + "'");
 		}
 
+		try {
+			return buildProject(resourceRef);
+		} finally {
+			buildRefs.remove(resourceRef);
+		}
+	}
+
+	private Project buildProject(ResourceRef resourceRef) {
 		// Expose an explicit alias:version to the running script as
 		// -Djbang.app.version=<version>
 		// (part of the reserved jbang.app.* namespace; mirrors the JBANG_APP_* env
