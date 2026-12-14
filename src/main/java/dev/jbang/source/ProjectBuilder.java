@@ -309,6 +309,9 @@ public class ProjectBuilder {
 	}
 
 	public Project build(ResourceRef resourceRef) {
+		if (resourceRef.isResolved() && resourceRef.isParent()) {
+			resourceRef = RenamingScriptResourceResolver.resolveDirectory(resourceRef);
+		}
 		if (!buildRefs.add(resourceRef)) {
 			throw new ExitException(ExitException.EXIT_INVALID_INPUT,
 					"Self-referencing project dependency found for: '" + resourceRef.getOriginalResource() + "'");
@@ -344,8 +347,11 @@ public class ProjectBuilder {
 			prj = new Project(resourceRef);
 		} else if (Project.hasExecutableExtension(resourceRef.getFile())) {
 			prj = createJarProject(resourceRef);
-		} else if (Util.isPreview()
-				&& resourceRef.getFile().getFileName().toString().equals(Project.BuildFile.jbang.fileName)) {
+		} else if (resourceRef.getFile().getFileName().toString().equals(Project.BuildFile.jbang.fileName)) {
+			if (!Util.isPreview()) {
+				throw new ExitException(ExitException.EXIT_INVALID_INPUT,
+						"Using " + resourceRef.getOriginalResource() + " requires --preview");
+			}
 			prj = createJbangProject(resourceRef);
 		} else {
 			prj = createSourceProject(resourceRef);

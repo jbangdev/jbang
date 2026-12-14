@@ -41,6 +41,19 @@ public class DependenciesIT extends BaseIT {
 	}
 
 	@Test
+	public void testDepsProjectDirectory() throws IOException {
+		Path lib = Files.createDirectories(scratch().resolve("lib"));
+		Files.writeString(lib.resolve("build.jbang"), "SOURCES Greeting.java\n");
+		Files.writeString(lib.resolve("Greeting.java"),
+				"public class Greeting { public static String hello() { return \"Hello from lib\"; } }");
+		Path app = Files.createDirectories(scratch().resolve("app")).resolve("App.java");
+		Files.writeString(app, "//DEPS ../lib\n"
+				+ "public class App { public static void main(String... args) { System.out.println(Greeting.hello()); } }");
+
+		assertThat(shell("jbang --fresh --preview " + app)).succeeded().outContains("Hello from lib");
+	}
+
+	@Test
 	public void testDepsAddToBuildJbang() throws IOException {
 		Path dir = scratch().resolve("depsaddbuild");
 		Files.createDirectories(dir);

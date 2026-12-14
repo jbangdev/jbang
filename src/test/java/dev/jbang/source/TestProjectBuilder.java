@@ -174,6 +174,49 @@ public class TestProjectBuilder extends BaseTest {
 		assertThat(e.getMessage(), startsWith("Could not read 'nosuchfile.java': not found at "));
 	}
 
+	@Test
+	void testDepsProjectDirectory(@TempDir Path dir) throws IOException {
+		Path src = Files.createDirectory(dir.resolve("app")).resolve("App.java");
+		Path lib = Files.createDirectory(dir.resolve("lib"));
+		Util.writeString(src, "//DEPS ../lib\nclass App {}");
+		Util.writeString(lib.resolve(MAIN_JAVA), "class Lib {}");
+		Util.writeString(lib.resolve("build.jbang"), "DESCRIPTION Library");
+
+		Util.setPreview(false);
+		Project dep = Project.builder().build(src).getSubProjects().get(0);
+		assertThat(dep.getResourceRef().getFile(), equalTo(lib.resolve(MAIN_JAVA)));
+
+		Util.setPreview(true);
+		dep = Project.builder().build(src).getSubProjects().get(0);
+		assertThat(dep.getResourceRef().getFile(), equalTo(lib.resolve("build.jbang")));
+		assertThat(dep.getMainSourceSet().getSources(), contains(ResourceRef.forFile(lib.resolve(MAIN_JAVA))));
+	}
+
+	@Test
+	void testDepsBuildFileWithoutPreview(@TempDir Path dir) throws IOException {
+		Util.setPreview(false);
+		Path src = dir.resolve("App.java");
+		Util.writeString(src, "//DEPS ./lib/build.jbang\nclass App {}");
+		Util.writeString(Files.createDirectory(dir.resolve("lib")).resolve("build.jbang"), "DESCRIPTION Library");
+
+		ExitException e = assertThrows(ExitException.class, () -> Project.builder().build(src));
+		assertThat(e.getMessage(), containsString("build.jbang"));
+		assertThat(e.getMessage(), containsString("--preview"));
+	}
+
+	@Test
+	void testDepsEmptyDirectory(@TempDir Path dir) throws IOException {
+		Util.setPreview(true);
+		Path src = dir.resolve("App.java");
+		Util.writeString(src, "//DEPS ./empty\nclass App {}");
+		Files.createDirectory(dir.resolve("empty"));
+
+		ExitException e = assertThrows(ExitException.class, () -> Project.builder().build(src));
+		assertThat(e.getMessage(), containsString("empty"));
+		assertThat(e.getMessage(), containsString(MAIN_JAVA));
+		assertThat(e.getMessage(), containsString("build.jbang"));
+	}
+
 	/**
 	 * A comma separates dependencies, so "g:a:v:mac,linux,win" gives the entries
 	 * "linux" and "win". Each one is an unresolvable entry like any other.
