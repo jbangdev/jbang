@@ -411,6 +411,13 @@ public class ProjectBuilder {
 		ResourceResolver sibRes2 = getSiblingResolver(resourceRef, resolver);
 		for (String srcDep : directives.sourceDependencies()) {
 			ResourceRef subRef = sibRes2.resolveOrUnresolvable(srcDep, true);
+			// A local sibling can match before the script resolver runs.
+			if (subRef.isResolved() && !subRef.isParent() && !subRef.isURL() && !subRef.isClasspath()) {
+				ResourceRef script = new RenamingScriptResourceResolver(forceType).resolve(subRef.getFile().toString());
+				if (script != null) {
+					subRef = script;
+				}
+			}
 			prj.addSubProject(new ProjectBuilder(buildRefs).build(subRef));
 		}
 

@@ -46,14 +46,15 @@ public class DependenciesIT extends BaseIT {
 		Path common = Files.createDirectories(scratch().resolve("common"));
 		Files.writeString(common.resolve("main.java"),
 				"class Common { static String hello() { return \"Hello from lib\"; } }");
-		Files.writeString(lib.resolve("build.jbang"), "DEPS ../common\nSOURCES Greeting.java\n");
+		Files.writeString(lib.resolve("helper"), "class helper { static String suffix() { return \"!\"; } }");
+		Files.writeString(lib.resolve("build.jbang"), "DEPS ./helper\nDEPS ../common\nSOURCES Greeting.java\n");
 		Files.writeString(lib.resolve("Greeting.java"),
-				"public class Greeting { public static String hello() { return Common.hello(); } }");
+				"public class Greeting { public static String hello() { return Common.hello() + helper.suffix(); } }");
 		Path app = Files.createDirectories(scratch().resolve("my app")).resolve("App.java");
 		Files.writeString(app, "//DEPS ../lib\n"
 				+ "public class App { public static void main(String... args) { System.out.println(Greeting.hello()); } }");
 
-		assertThat(shell("jbang --fresh --preview \"" + app + "\"")).succeeded().outContains("Hello from lib");
+		assertThat(shell("jbang --fresh --preview \"" + app + "\"")).succeeded().outContains("Hello from lib!");
 	}
 
 	@Test
