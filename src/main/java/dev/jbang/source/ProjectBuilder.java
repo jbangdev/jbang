@@ -410,7 +410,7 @@ public class ProjectBuilder {
 		ResourceResolver resolver = getAliasResourceResolver(null);
 		ResourceResolver sibRes2 = getSiblingResolver(resourceRef, resolver);
 		for (String srcDep : directives.sourceDependencies()) {
-			ResourceRef subRef = resolver.resolveOrUnresolvable(srcDep, true);
+			ResourceRef subRef = sibRes2.resolveOrUnresolvable(srcDep, true);
 			prj.addSubProject(new ProjectBuilder(buildRefs).build(subRef));
 		}
 
