@@ -1,5 +1,6 @@
 package dev.jbang.source;
 
+import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -143,7 +144,26 @@ public class SourceSet {
 	protected Stream<String> getStableIdInfo() {
 		Stream<String> srcs = sources.stream().map(this::safeFileContents);
 		Stream<String> ress = resources.stream().map(res -> safeFileContents(res.getSource()));
-		return Stream.concat(srcs, ress);
+		Stream<String> cps = classPaths.stream()
+			.flatMap(cp -> DependencyResolver.expandClassPath(cp, false).stream())
+			.map(SourceSet::classPathInfo);
+		return Stream.concat(Stream.concat(srcs, ress), cps);
+	}
+
+	/**
+	 * The build key information for a file on the class path: its absolute path,
+	 * and for a file also its size and time. In this way a jar that changes, an
+	 * other jar, or a glob that matches other files gives a new build. For a folder
+	 * only the path counts: a change to a file in the folder does not give a new
+	 * build, use <code>--fresh</code> for that.
+	 */
+	private static String classPathInfo(Path path) {
+		File file = Util.getCwd().resolve(path).toFile();
+		String info = "cp|" + file.getAbsolutePath();
+		if (file.isFile()) {
+			info += "|" + file.length() + "|" + file.lastModified();
+		}
+		return info;
 	}
 
 	private String safeFileContents(ResourceRef ref) {

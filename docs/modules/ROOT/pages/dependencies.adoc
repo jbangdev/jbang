@@ -209,7 +209,7 @@ jbang --cp 'classes:lib/*.jar' app.java   # more paths in one value (use ; on Wi
 * Use `/` in a glob to make it work on all platforms. On Windows, `\` also works.
 * Put a glob in quotes, so that your shell does not expand it.
 
-JBang does not build the script again when a file on the class path changes, or when a glob matches other files. Use `--fresh` to build again.
+JBang builds the script again when a file on the class path changes (its size or time), when you use other files, or when a glob matches other files. A change to a file in a folder on the class path (`--cp classes`) does not give a new build: use `--fresh` for that.
 
 == Offline mode
 
