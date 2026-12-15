@@ -136,6 +136,7 @@ jobs:
         if: steps.info.outputs.action == 'completed' && steps.info.outputs.current == 'true' && steps.info.outputs.has_artifact == 'true'
         uses: actions/download-artifact@v8.0.2
         with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           pattern: '*-shared-build-jbang'
           path: jbang-artifact
           run-id: ${{ github.event.workflow_run.id }}
