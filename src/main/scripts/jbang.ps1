@@ -57,14 +57,17 @@ $os='windows'
 $arch='x64'
 $libc_type='c_std_lib'
 
-if (-not (Test-Path env:JBANG_JDK_VENDOR)) {
+if (Test-Path env:JBANG_JAVA_VENDOR) {
+    $distro=$env:JBANG_JAVA_VENDOR
+} elseif (Test-Path env:JBANG_JDK_VENDOR) {
+    # Deprecated older name, kept as fallback
+    $distro=$env:JBANG_JDK_VENDOR
+} else {
     if (($javaVersion -eq 8) -or ($javaVersion -eq 11) -or ($javaVersion -ge 17)) {
         $distro='temurin'
     } else {
         $distro='aoj'
     }
-} else {
-    $distro=$env:JBANG_JDK_VENDOR
 }
 
 if (-not (Test-Path env:JBANG_DIR)) { $JBDIR="$env:userprofile\.jbang" } else { $JBDIR=$env:JBANG_DIR }
