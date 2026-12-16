@@ -45,10 +45,9 @@
 #   "macos" input turns the macOS entries of the build-test-native-image, unit-test-jvm and
 #   integration-test-jvm matrices on or off. ci-build.yml sets it from two repository
 #   variables (Settings > Secrets and variables > Actions > Variables):
-#     CI_MACOS_ON_PULL_REQUEST   "false" = no macOS jobs for the pushes of a PR
-#     CI_MACOS_ON_MERGE_QUEUE    "false" = no macOS jobs in the merge queue
-#   Any other value, or no variable, means on. GitHub has no description field for a
-#   variable, so the names say what they do, and both exist with the value "true".
+#     CI_MACOS_ON_PULL_REQUEST   "true" enables macOS for PRs; otherwise off
+#     CI_MACOS_ON_MERGE_QUEUE    "false" disables macOS in the merge queue; otherwise on
+#   Fork PRs can see empty variables, so they skip macOS by default.
 #   A change applies to the next run, without a commit:
 #     gh variable set CI_MACOS_ON_PULL_REQUEST --body false
 #     gh variable set CI_MACOS_ON_PULL_REQUEST --body true
