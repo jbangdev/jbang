@@ -1,0 +1,88 @@
+package dev.jbang.cli;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.github.tomakehurst.wiremock.client.WireMock;
+
+/**
+ * Functional tests ensuring jbang.cmd can call the jbang.ps1 next to it when
+ * the folder it is installed in has a space or a quote in its path.
+ *
+ * See https://github.com/jbangdev/jbang/issues/2935
+ */
+@EnabledOnOs(OS.WINDOWS)
+class TestCmdScriptInstallPath extends AbstractScriptTest {
+
+	private static final Path CMD_SCRIPT = Paths.get("src/main/scripts/jbang.cmd").toAbsolutePath();
+
+	@ParameterizedTest
+	@ValueSource(strings = { "plain", "John Doe", "O'Brien" })
+	void downloadsJBangWhenJarIsMissing(String folder) throws Exception {
+		wm.stubFor(WireMock.get(WireMock.urlEqualTo("/jbang.zip"))
+			.willReturn(WireMock.aResponse().withStatus(200).withBody(createJbangZip())));
+		Path bin = installCmdScript(folder);
+		Files.copy(PS1_SCRIPT, bin.resolve("jbang.ps1"));
+
+		Map<String, String> env = basePsEnv("download");
+		env.put("JBANG_DOWNLOAD_URL", wm.url("/jbang.zip"));
+		env.put("JBANG_DOWNLOAD_RETRY", "0");
+
+		RunResult result = runProcess(cmdScriptCmd(bin, "version"), env);
+
+		assertEquals(0, result.exitCode, "stderr: " + result.stderr);
+		assertTrue(Files.exists(tempSubDir("jbdir-download").resolve("bin/jbang.jar")),
+				"JBang should be installed, stderr: " + result.stderr);
+	}
+
+	/**
+	 * The JDK download URL can't be redirected to WireMock, so a stand-in for
+	 * jbang.ps1 records how the real jbang.cmd calls it. Its exit code makes
+	 * jbang.cmd stop there.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = { "plain", "John Doe", "O'Brien" })
+	void installsJdkWhenNoneIsFound(String folder) throws Exception {
+		Path bin = installCmdScript(folder);
+		Files.createFile(bin.resolve("jbang.jar"));
+		Files.writeString(bin.resolve("jbang.ps1"), "[Console]::Out.Write($args -join '|')\nexit 3\n");
+
+		Map<String, String> env = basePsEnv("jdk");
+		env.put("JBANG_DEFAULT_JAVA_VERSION", "21");
+		// hide the installed JDKs
+		String system32 = Paths.get(System.getenv("SystemRoot"), "System32").toString();
+		env.keySet().removeIf("PATH"::equalsIgnoreCase);
+		env.put("PATH", system32 + ";" + system32 + "\\WindowsPowerShell\\v1.0");
+
+		RunResult result = runProcess(cmdScriptCmd(bin, "version"), env);
+
+		assertEquals("jdk|install|21", result.stdout.trim(), "stderr: " + result.stderr);
+		assertEquals(3, result.exitCode, "jbang.cmd should pass on the exit code of jbang.ps1");
+	}
+
+	/**
+	 * Uses "call", since "cmd /c" on its own loses the exit code of an "exit /b"
+	 * inside a block.
+	 */
+	private static List<String> cmdScriptCmd(Path bin, String arg) {
+		return Arrays.asList("cmd", "/c", "call", bin.resolve("jbang.cmd").toString(), arg);
+	}
+
+	private Path installCmdScript(String folder) throws Exception {
+		Path bin = Files.createDirectories(tempSubDir(folder).resolve("bin"));
+		Files.copy(CMD_SCRIPT, bin.resolve("jbang.cmd"));
+		return bin;
+	}
+}

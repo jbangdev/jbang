@@ -43,7 +43,7 @@ if "!binaryPath!"=="" (
 if "!binaryPath!"=="" if "!jarPath!"=="" (
   if not exist "%JBDIR%\bin\jbang.jar" (
     set _JBANG_NATIVE_WARNED=1
-    powershell -NoProfile -ExecutionPolicy Bypass -NonInteractive -Command "%~dp0jbang.ps1 version" > nul
+    powershell -NoProfile -ExecutionPolicy Bypass -NonInteractive -File "%~dp0jbang.ps1" version > nul
     if !ERRORLEVEL! NEQ 0 ( exit /b !ERRORLEVEL! )
     set _JBANG_NATIVE_WARNED=
   )
@@ -86,7 +86,7 @@ if "!JAVA_EXEC!"=="" (
     if not exist "%TDIR%\jdks\%javaVersion%" (
       rem If not, download and install it
       set _JBANG_NATIVE_WARNED=1
-      powershell -NoProfile -ExecutionPolicy Bypass -NonInteractive -Command "%~dp0jbang.ps1 jdk install %JBANG_DEFAULT_JAVA_VERSION%"
+      powershell -NoProfile -ExecutionPolicy Bypass -NonInteractive -File "%~dp0jbang.ps1" jdk install %JBANG_DEFAULT_JAVA_VERSION%
       if !ERRORLEVEL! NEQ 0 ( exit /b !ERRORLEVEL! )
       set _JBANG_NATIVE_WARNED=
       rem Set the current JDK
