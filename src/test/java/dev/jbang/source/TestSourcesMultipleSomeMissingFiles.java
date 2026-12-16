@@ -149,7 +149,7 @@ class TestSourcesMultipleSomeMissingFiles extends BaseTest {
 		assertThat(prj.getMainSourceSet()
 			.getSources()
 			.stream()
-			.filter(ref -> ref instanceof ResourceRef.UnresolvableResourceRef)
+			.filter(ref -> !ref.isResolved())
 			.collect(Collectors.toList()), iterableWithSize(1));
 	}
 

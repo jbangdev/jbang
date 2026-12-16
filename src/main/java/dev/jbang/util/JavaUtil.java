@@ -345,34 +345,30 @@ public class JavaUtil {
 		return jdkHome;
 	}
 
-	public static class RequestedVersionComparator implements Comparator<String> {
-		@Override
-		public int compare(String v1, String v2) {
-			if (v1 == null && v2 == null) {
-				return 0;
-			}
-			if (v1 == null || !isRequestedVersion(v1)) {
-				return 1;
-			}
-			if (v2 == null || !isRequestedVersion(v2)) {
-				return -1;
-			}
-			int n1 = minRequestedVersion(v1);
-			int n2 = minRequestedVersion(v1);
-			if (n1 < n2) {
-				return -1;
-			} else if (n1 > n2) {
-				return 1;
-			} else {
-				boolean v1ext = v1.endsWith("+");
-				boolean v2ext = v2.endsWith("+");
-				if (!v1ext && v2ext) {
-					return -1;
-				} else if (v1ext && !v2ext) {
-					return 1;
-				}
-			}
-			return 0;
+	/**
+	 * Combines two requested Java versions ("N" means exactly N, "N+" means N or
+	 * higher) into the one that satisfies both, e.g. 17+ and 21 give 21, 17+ and
+	 * 21+ give 21+. Returns null if no version satisfies both, e.g. 17 and 21.
+	 */
+	public static String combineRequestedVersions(String current, String next) {
+		if (current == null) {
+			return next;
+		}
+		if (next == null) {
+			return current;
+		}
+		int c = minRequestedVersion(current);
+		int n = minRequestedVersion(next);
+		boolean currentOpen = isOpenVersion(current);
+		boolean nextOpen = isOpenVersion(next);
+		if (currentOpen && nextOpen) {
+			return c >= n ? current : next;
+		} else if (currentOpen) {
+			return n >= c ? next : null;
+		} else if (nextOpen) {
+			return c >= n ? current : null;
+		} else {
+			return c == n ? current : null;
 		}
 	}
 }

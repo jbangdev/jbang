@@ -24,9 +24,20 @@ if (($PSVersionTable.PSVersion.Major) -lt 5) {
     break
 }
 
-# Check that the correct Execution Policy is set
+# Check that the correct Execution Policy is set. This matters when we're run through
+# Invoke-Expression (the install one-liner), which ignores the policy, while the
+# installed jbang.ps1 would then be blocked by it.
 $allowedExecutionPolicy = @('Unrestricted', 'RemoteSigned', 'ByPass')
-if ((Get-ExecutionPolicy).ToString() -notin $allowedExecutionPolicy) {
+try {
+    $executionPolicy = Get-ExecutionPolicy
+} catch {
+    # Windows PowerShell started (indirectly) from PowerShell 7 inherits its
+    # PSModulePath and then fails to autoload PowerShell 7's Security module, so
+    # load the one that comes with the PowerShell we're running in
+    Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security')
+    $executionPolicy = Get-ExecutionPolicy
+}
+if ($executionPolicy.ToString() -notin $allowedExecutionPolicy) {
     [Console]::Error.WriteLine("PowerShell requires an execution policy in [$($allowedExecutionPolicy -join ", ")] to continue.")
     [Console]::Error.WriteLine("For example, to set the execution policy to 'RemoteSigned' please run :")
     [Console]::Error.WriteLine("'Set-ExecutionPolicy RemoteSigned -scope CurrentUser'")
@@ -75,7 +86,7 @@ function Invoke-Download {
     while ($true) {
         $attempt++
         try {
-            Invoke-WebRequest "$url" -OutFile "$outFile"
+            Invoke-WebRequest -UseBasicParsing "$url" -OutFile "$outFile"
             return $true
         } catch {
             if ($attempt -gt $downloadRetry) {
@@ -100,45 +111,71 @@ function Invoke-Download {
 function Invoke-JBang {
     param([string]$binaryPath, [string]$jarPath, [string]$javaExec, [Parameter(ValueFromRemainingArguments=$true)]$args)
     
-    $oldShell, $oldNotty, $oldCmd=$env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD
-    $env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD="powershell", $MyInvocation.ExpectingInput, $PSCommandPath
+    $oldShell, $oldNotty, $oldCmd, $oldLegacy=$env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD, $env:JBANG_PS_LEGACY_ARGUMENT_PASSING
+    # Restore the variables also when the call fails, for example when java.exe
+    # cannot start, so that they do not stay in the session of the caller.
+    try {
+      $env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD="powershell", $MyInvocation.ExpectingInput, $PSCommandPath
+
+      # Windows PowerShell 5.1 drops an empty argument when it calls a native
+      # program. PowerShell 7 does the same before 7.3, or when
+      # $PSNativeCommandArgumentPassing is 'Legacy'. Then pass '""', which arrives
+      # as an empty argument. JBANG_PS_LEGACY_ARGUMENT_PASSING tells JBang to do
+      # the same in the command that it generates.
+      $passing = Get-Variable PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue
+      if ($null -eq $passing -or "$passing" -eq 'Legacy') {
+        $env:JBANG_PS_LEGACY_ARGUMENT_PASSING="true"
+        $args = @($args | ForEach-Object { if ($_ -is [string] -and $_ -eq '') { '""' } else { $_ } })
+      } else {
+        $env:JBANG_PS_LEGACY_ARGUMENT_PASSING="false"
+      }
     
-    if ($binaryPath) {
-        # Run native binary
-        $output = & "$binaryPath" $args
-        $err=$LASTEXITCODE
-    } else {
-        # Run JAR
-        $output = & "$javaExec" $env:JBANG_JAVA_OPTIONS -classpath "$jarPath" dev.jbang.Main $args
-        $err=$LASTEXITCODE
+      if ($binaryPath) {
+          # Run native binary
+          $output = & "$binaryPath" $args
+          $err=$LASTEXITCODE
+      } else {
+          # Run JAR
+          $output = & "$javaExec" $env:JBANG_JAVA_OPTIONS -jar "$jarPath" $args
+          $err=$LASTEXITCODE
+      }
+    
+      $erroractionpreference=$old_erroractionpreference
+      $global:progresspreference=$old_progresspreference
+    
+      if ($err -eq 255) {
+        Invoke-Expression "& $output"
+      } elseif ($output -ne "") {
+        Write-Output $output
+      }
+    } finally {
+      $env:JAVA_HOME, $env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD, $env:JBANG_PS_LEGACY_ARGUMENT_PASSING=$oldJavaHome, $oldShell, $oldNotty, $oldCmd, $oldLegacy
     }
-    
-    $erroractionpreference=$old_erroractionpreference
-    $global:progresspreference=$old_progresspreference
-    
-    if ($err -eq 255) {
-      Invoke-Expression "& $output"
-    } elseif ($output -ne "") {
-      Write-Output $output
-    }
-    
-    $env:JAVA_HOME, $env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD=$oldJavaHome, $oldShell, $oldNotty, $oldCmd
 }
 
 # detect architecture for platform-specific binary lookup
 $jbang_arch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [System.Runtime.InteropServices.Architecture]::Arm64) { "aarch64" } else { "x64" }
+
+$nativeUpdatePath = "$PSScriptRoot\jbang.bin-windows-${jbang_arch}.exe.new"
+if (Test-Path $nativeUpdatePath) {
+  # keep the staged update if the exe is still locked (e.g. another jbang
+  # running) so it is retried on the next run instead of aborting startup
+  try {
+    Move-Item -Path $nativeUpdatePath -Destination "$PSScriptRoot\jbang.bin-windows-${jbang_arch}.exe" -Force
+  } catch {
+    [Console]::Error.WriteLine("WARNING: could not apply staged JBang update, it will be retried on the next run: $($_.Exception.Message)")
+  }
+}
 
 # resolve native binary or jar path from script location
 $binaryPath=""
 $jarPath=""
 if ($env:JBANG_USE_NATIVE -eq "true") {
   # Look for platform-specific native binary first, then fall back to jbang.bin.exe
-  if (Test-Path "$PSScriptRoot\jbang-windows-${jbang_arch}.bin.exe") {
-    $binaryPath="$PSScriptRoot\jbang-windows-${jbang_arch}.bin.exe"
+  if (Test-Path "$PSScriptRoot\jbang.bin-windows-${jbang_arch}.exe") {
+    $binaryPath="$PSScriptRoot\jbang.bin-windows-${jbang_arch}.exe"
   } elseif (Test-Path "$PSScriptRoot\jbang.bin.exe") {
     $binaryPath="$PSScriptRoot\jbang.bin.exe"
-  } else {
-    [Console]::Error.WriteLine("WARNING: JBang native binary (jbang-windows-${jbang_arch}.bin.exe or jbang.bin.exe) not found in $PSScriptRoot")
   }
 }
 if (-not $binaryPath) {
@@ -147,6 +184,9 @@ if (-not $binaryPath) {
     $jarPath="$PSScriptRoot\jbang.jar"
   } elseif (Test-Path "$PSScriptRoot\.jbang\jbang.jar") {
     $jarPath="$PSScriptRoot\.jbang\jbang.jar"
+  }
+  if ($env:JBANG_USE_NATIVE -eq "true" -and $jarPath -and -not $env:_JBANG_NATIVE_WARNED) {
+    [Console]::Error.WriteLine("WARNING: JBang native binary (jbang.bin-windows-${jbang_arch}.exe or jbang.bin.exe) not found in $PSScriptRoot")
   }
 }
 if (-not $binaryPath -and -not $jarPath) {
@@ -180,7 +220,13 @@ if (-not $binaryPath -and -not $jarPath) {
     }
     [Console]::Error.WriteLine("Installing JBang...")
     Remove-Item -LiteralPath "$TDIR\urls\jbang" -Force -Recurse -ErrorAction Ignore >$null 2>&1
-    try { Expand-Archive -Path "$TDIR\urls\jbang.zip" -DestinationPath "$TDIR\urls"; $ok=$? } catch {
+    try {
+      # Windows PowerShell started (indirectly) from PowerShell 7 inherits its
+      # PSModulePath and autoloads PowerShell 7's Archive module, which fails
+      # there, so load the one that comes with the PowerShell we're running in
+      if ($PSVersionTable.PSVersion.Major -le 5) { Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Archive') }
+      Expand-Archive -Path "$TDIR\urls\jbang.zip" -DestinationPath "$TDIR\urls"; $ok=$?
+    } catch {
       $ok=$false
       $err=$_
     }
@@ -198,8 +244,13 @@ if (-not $binaryPath -and -not $jarPath) {
   break
 }
 if (Test-Path "$jarPath.new") {
-  # a new jbang version was found, we replace the old one with it
-  Move-Item -Path "$jarPath.new" -Destination "$jarPath" -Force
+  # a new jbang version was found, we replace the old one with it; keep it
+  # for the next run if the jar is still locked instead of aborting startup
+  try {
+    Move-Item -Path "$jarPath.new" -Destination "$jarPath" -Force
+  } catch {
+    [Console]::Error.WriteLine("WARNING: could not apply staged JBang update, it will be retried on the next run: $($_.Exception.Message)")
+  }
 }
 
 # Find/get a JDK (only needed for JAR execution)
@@ -233,10 +284,14 @@ if (-not $binaryPath) {
         [Console]::Error.WriteLine("Downloading JDK $javaVersion. Be patient, this can take several minutes...")
         $jdkurl="https://api.foojay.io/disco/v3.0/directuris?distro=$distro&javafx_bundled=false&libc_type=$libc_type&archive_type=zip&operating_system=$os&package_type=jdk&version=$javaVersion&architecture=$arch&latest=available"
         $ok = Invoke-Download "$jdkurl" "$TDIR\bootstrap-jdk.zip"
-        if (-not ($ok)) { [Console]::Error.WriteLine("Error downloading JDK"); exit 1 }
+        if (-not ($ok)) { [Console]::Error.WriteLine("Error downloading JDK from $jdkurl"); exit 1 }
         [Console]::Error.WriteLine("Installing JDK $javaVersion...")
         Remove-Item -LiteralPath "$TDIR\jdks\$javaVersion.tmp" -Force -Recurse -ErrorAction Ignore >$null 2>&1
-        try { Expand-Archive -Path "$TDIR\bootstrap-jdk.zip" -DestinationPath "$TDIR\jdks\$javaVersion.tmp"; $ok=$? } catch { $ok=$false }
+        try {
+          # see the note at the JBang unzip above
+          if ($PSVersionTable.PSVersion.Major -le 5) { Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Archive') }
+          Expand-Archive -Path "$TDIR\bootstrap-jdk.zip" -DestinationPath "$TDIR\jdks\$javaVersion.tmp"; $ok=$?
+        } catch { $ok=$false }
         if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); break }
         $dirs=Get-ChildItem -Directory -Path "$TDIR\jdks\$javaVersion.tmp"
         foreach ($d in $dirs) {
@@ -249,7 +304,7 @@ if (-not $binaryPath) {
         # Activate the downloaded JDK giving it its proper name
         Rename-Item -Path "$TDIR\jdks\$javaVersion.tmp" -NewName "$javaVersion" >$null 2>&1
         # Set the current JDK
-        & "$JAVA_EXEC" -classpath "$jarPath" dev.jbang.Main jdk default $javaVersion
+        & "$JAVA_EXEC" -jar "$jarPath" jdk default $javaVersion
       }
     }
   }

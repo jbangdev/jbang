@@ -135,6 +135,7 @@ Specifies the Java version requirement.
 
 - Without `+`, requires exact version
 - With `+`, specifies minimum version
+- Several `//JAVA` lines (also from `//SOURCES` files) are combined into a version that satisfies all of them, e.g. `17+` and `21` give `21`. On a conflict, e.g. `17` and `21`, the main script's version wins with a warning. See xref:javaversions.adoc[Java versions].
 - Use with `//PREVIEW` for preview features
 
 === //PREVIEW

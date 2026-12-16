@@ -1,4 +1,4 @@
-= JBANG-JDK-LIST
+= JBANG JDK LIST
 
 == NAME
 
@@ -8,16 +8,32 @@ jbang jdk list -- Lists installed JDKs.
 
 [source]
 ----
-jbang jdk list [-had] [--format=<format>] [--config=<config>] [--insecure] [--[no-]verbose] [--[no-]quiet] [--[no-]offline] [--[no-]fresh] [--[no-]stacktrace]
+jbang jdk list [OPTIONS]
 ----
+
+Lists the JDKs jbang has installed. Use --available to see versions you can
+install.
+
+Examples:
+
+[source,bash]
+----
+jbang jdk list
+jbang jdk list --available
+jbang jdk list --format=json
+----
+
 
 == OPTIONS
 
-*-h*, *--help*::
-Display this help and exit
-
 *-a*, *--available*::
 Shows versions available for installation
+
+*-P*, *--providers*::
+Shows available providers
+
+*-D*, *--distros*::
+Shows distributions available for installation
 
 *-d*, *--show-details*::
 Shows detailed information for each JDK (only when format=text)
@@ -25,7 +41,20 @@ Shows detailed information for each JDK (only when format=text)
 Aliases: `--details`
 
 *--format*=<format>::
-Specify output format ('text' or 'json')
+Specify output format ('text' or 'json'). Valid values: text, json
+
+=== JDK options
+
+*--jdk-providers*=<jdk-providers>::
+Use the given providers to manage JDKs
+
+*--jdk-distros*=<jdk-distros>::
+Use the given distributions to install new JDKs
+
+=== Global options
+
+*-h*, *--help*::
+Display this help and exit
 
 *--config*=<config>::
 Path to config file to be used instead of the default
@@ -47,4 +76,10 @@ Make sure we use fresh (i.e. non-cached) resources.
 
 *-x*, *--[no-]stacktrace*::
 Print exceptions stacktraces to stderr (even when quiet).
+
+*--netrc*=<netrc>::
+Path to a .netrc file for HTTP authentication credentials.
+
+*--no-netrc*::
+Disable .netrc authentication lookup.
 

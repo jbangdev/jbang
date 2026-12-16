@@ -7,6 +7,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.URI;
@@ -15,6 +16,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystems;
+import java.nio.file.FileVisitOption;
 import java.nio.file.FileVisitResult;
 import java.nio.file.FileVisitor;
 import java.nio.file.Files;
@@ -37,14 +39,18 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Scanner;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -66,10 +72,9 @@ import org.jspecify.annotations.NonNull;
 import com.google.gson.Gson;
 
 import dev.jbang.Configuration;
+import dev.jbang.ExitException;
 import dev.jbang.Settings;
 import dev.jbang.catalog.Catalog;
-import dev.jbang.cli.BaseCommand;
-import dev.jbang.cli.ExitException;
 import dev.jbang.dependencies.DependencyResolver;
 import dev.jbang.dependencies.DependencyUtil;
 import dev.jbang.dependencies.ModularClassPath;
@@ -82,7 +87,9 @@ public class Util {
 
 	public static final String JBANG_JDK_VENDOR = "JBANG_JDK_VENDOR";
 	public static final String JBANG_RUNTIME_SHELL = "JBANG_RUNTIME_SHELL";
+	public static final String JBANG_LAUNCH_CMD = "JBANG_LAUNCH_CMD";
 	public static final String JBANG_STDIN_NOTTY = "JBANG_STDIN_NOTTY";
+	public static final String JBANG_PS_LEGACY_ARGUMENT_PASSING = "JBANG_PS_LEGACY_ARGUMENT_PASSING";
 	public static final String JBANG_PREFER_GUI = "JBANG_PREFER_GUI";
 	private static final String JBANG_DOWNLOAD_SOURCES = "JBANG_DOWNLOAD_SOURCES";
 
@@ -370,26 +377,37 @@ public class Util {
 			}
 		}
 
-		// it is a non-url let's try to locate it
-		final Path bd;
-		final boolean useAbsPath;
-		Path base = basePathWithoutPattern(filePattern);
-		String fp;
-		if (base.isAbsolute()) {
-			bd = base;
-			fp = filePattern.substring(bd.toString().length() + 1);
-			useAbsPath = true;
-		} else {
-			bd = baseDir.resolve(base);
-			fp = base.toString().isEmpty() ? filePattern : filePattern.substring(base.toString().length() + 1);
-			useAbsPath = false;
+		// A glob uses '/' as the path separator. On Windows a backslash is also a
+		// path separator, but the glob matcher reads it as an escape, so that a
+		// backslash after the first wildcard made the glob match nothing. Windows
+		// file names cannot contain the glob characters, so nothing needs escaping.
+		if (isWindows()) {
+			filePattern = filePattern.replace('\\', '/');
 		}
+
+		// it is a non-url let's try to locate it
+		// Split the pattern at the last '/' before the first wildcard, in the text
+		// itself: the length of the Path is not the same for "lib//*.jar" or "/*.jar"
+		int pp = firstWildcard(filePattern);
+		int ps = filePattern.lastIndexOf('/', pp);
+		final Path base = Paths.get(ps >= 0 ? filePattern.substring(0, ps + 1) : "");
+		final String fp = filePattern.substring(ps + 1);
+		final boolean useAbsPath = base.isAbsolute();
+		final Path bd = useAbsPath ? base : baseDir.resolve(base);
 		PathMatcher matcher = FileSystems.getDefault().getPathMatcher("glob:" + fp);
+		// Without "**" a pattern cannot match deeper than its number of parts, so do
+		// not walk the folders below that
+		int maxDepth = fp.contains("**") ? Integer.MAX_VALUE : fp.split("/", -1).length;
 
 		List<String> results = new ArrayList<>();
 		FileVisitor<Path> matcherVisitor = new SimpleFileVisitor<Path>() {
 			@Override
 			public FileVisitResult visitFile(Path file, BasicFileAttributes attribs) {
+				if (Files.isDirectory(file)) {
+					// a folder (or a link to one) at the maximum depth; a glob matches
+					// files only
+					return FileVisitResult.CONTINUE;
+				}
 				Path relpath = bd.relativize(file);
 				if (matcher.matches(relpath)) {
 					// to avoid windows fail.
@@ -406,22 +424,40 @@ public class Util {
 				}
 				return FileVisitResult.CONTINUE;
 			}
+
+			@Override
+			public FileVisitResult visitFileFailed(Path file, IOException exc) throws IOException {
+				if (file.equals(bd)) {
+					// the folder to search in does not exist or cannot be read
+					throw exc;
+				}
+				// for example a folder that cannot be read, or a link to a folder that
+				// contains the link (FileSystemLoopException)
+				verboseMsg("Skipping " + file + " while looking for " + fp + ": " + exc);
+				return FileVisitResult.CONTINUE;
+			}
 		};
 
 		try {
-			Files.walkFileTree(bd, matcherVisitor);
+			// follow links: a link to a folder is a folder, so "**" goes into it, as it
+			// goes into any other folder
+			Files.walkFileTree(bd, EnumSet.of(FileVisitOption.FOLLOW_LINKS), maxDepth, matcherVisitor);
 		} catch (IOException e) {
-			throw new ExitException(BaseCommand.EXIT_INTERNAL_ERROR,
+			throw new ExitException(ExitException.EXIT_INTERNAL_ERROR,
 					"Problem looking for " + fp + " in " + bd + ": " + e, e);
 		}
 
 		return results;
 	}
 
-	public static Path basePathWithoutPattern(String path) {
+	private static int firstWildcard(String path) {
 		int p1 = path.indexOf('?');
 		int p2 = path.indexOf('*');
-		int pp = p1 < 0 ? p2 : (p2 < 0 ? p1 : Math.min(p1, p2));
+		return p1 < 0 ? p2 : (p2 < 0 ? p1 : Math.min(p1, p2));
+	}
+
+	public static Path basePathWithoutPattern(String path) {
+		int pp = firstWildcard(path);
 		if (pp >= 0) {
 			String npath = isWindows() ? path.replace('\\', '/') : path;
 			int ps = npath.lastIndexOf('/', pp);
@@ -563,7 +599,9 @@ public class Util {
 			Duration d = Duration.between(startTime, Instant.now());
 			long s = d.getSeconds();
 			long n = d.minus(s, ChronoUnit.SECONDS).toMillis();
-			return String.format("[jbang] [%d:%03d] ", s, n);
+			// Locale.ROOT: no locale data needed, which a native image might not include
+			// (#2610), and no non-ASCII digits under e.g. Arabic locales
+			return String.format(Locale.ROOT, "[jbang] [%d:%03d] ", s, n);
 		} else {
 			return "[jbang] ";
 		}
@@ -578,7 +616,7 @@ public class Util {
 		try {
 			return readString(file);
 		} catch (IOException e) {
-			throw new ExitException(BaseCommand.EXIT_UNEXPECTED_STATE, "Could not read content for " + file, e);
+			throw new ExitException(ExitException.EXIT_UNEXPECTED_STATE, "Could not read content for " + file, e);
 		}
 	}
 
@@ -621,6 +659,16 @@ public class Util {
 
 	public static boolean isWindows() {
 		return OsUtils.isWindows();
+	}
+
+	/**
+	 * Tells if the PowerShell that runs jbang.ps1 drops an empty argument when it
+	 * calls a native program. Windows PowerShell 5.1 does this, and PowerShell 7
+	 * does it before 7.3 or with <code>$PSNativeCommandArgumentPassing</code> set
+	 * to <code>Legacy</code>. jbang.ps1 sets JBANG_PS_LEGACY_ARGUMENT_PASSING.
+	 */
+	public static boolean isPowershellLegacyArgumentPassing() {
+		return "true".equalsIgnoreCase(System.getenv(JBANG_PS_LEGACY_ARGUMENT_PASSING));
 	}
 
 	public static Shell getShell() {
@@ -800,13 +848,16 @@ public class Util {
 		url = url.replaceFirst("^https://twitter.com/(.*)/status/(.*)$",
 				"https://twitter.com/$1/");
 
-		url = url.replaceFirst("https://repo1.maven.org/maven2/(.*)/[0-9]+.*$",
-				"https://repo1.maven.org/maven2/$1/");
+		// <group>/<artifactId>/<version>/<artifactId>-<version>... ->
+		// <group>/<artifactId>/
+		url = url.replaceFirst(
+				"^https://(repo1\\.maven\\.org|repo\\.maven\\.apache\\.org)/maven2/(.+/([^/]+))/[^/]+/\\3-[^/]+$",
+				"https://$1/maven2/$2/");
 
 		if (url.equals(originalUrl)) {
-			java.net.URI uri = null;
+			URI uri = null;
 			try {
-				uri = new java.net.URI(url);
+				uri = new URI(url);
 			} catch (URISyntaxException e) {
 				return url;
 			}
@@ -842,7 +893,7 @@ public class Util {
 		try {
 			return getStableID(readString(backingFile.toPath()));
 		} catch (IOException e) {
-			throw new ExitException(BaseCommand.EXIT_GENERIC_ERROR, e);
+			throw new ExitException(ExitException.EXIT_GENERIC_ERROR, e);
 		}
 	}
 
@@ -957,20 +1008,89 @@ public class Util {
 	 * @return The output of the command or null if anything went wrong
 	 */
 	public static String runCommand(String... cmd) {
+		return runCommand(null, null, cmd);
+	}
+
+	/**
+	 * Runs a command and returns its stdout, or {@code null} on failure.
+	 *
+	 * @param stdin Content to write to the process's stdin, or {@code null}
+	 * @param env   Extra environment variables to add to the process, or
+	 *              {@code null}
+	 * @param cmd   The command and arguments to execute
+	 * @return The stdout output of the command or {@code null} if the command
+	 *         failed or could not be run
+	 */
+	public static String runCommand(String stdin, Map<String, String> env, String... cmd) {
+		return runCommand(stdin, env, 0, false, cmd);
+	}
+
+	/**
+	 * Like {@link #runCommand(String, Map, String...)}, but returns only stdout and
+	 * never logs it, e.g. for commands that print credentials. stderr (warnings,
+	 * update notices) is only shown with --verbose.
+	 */
+	public static String runCommandQuietly(String stdin, Map<String, String> env, int timeoutSeconds, String... cmd) {
+		return runCommand(stdin, env, timeoutSeconds, true, cmd);
+	}
+
+	/**
+	 * @param sensitive stdout may contain credentials: return stdout only (a
+	 *                  warning on stderr must not be taken for a token) and never
+	 *                  log it, stderr is only logged with --verbose
+	 */
+	private static String runCommand(String stdin, Map<String, String> env, int timeoutSeconds, boolean sensitive,
+			String... cmd) {
 		try {
 			ProcessBuilder pb = CommandBuffer.of(cmd).asProcessBuilder();
-			pb.redirectErrorStream(true);
+			if (env != null) {
+				pb.environment().putAll(env);
+			}
+			pb.redirectErrorStream(!sensitive);
 			Process p = pb.start();
+			if (stdin != null) {
+				try (OutputStream os = p.getOutputStream()) {
+					os.write(stdin.getBytes(StandardCharsets.UTF_8));
+					os.flush();
+				}
+			}
 			BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()));
-			String cmdOutput = br.lines().collect(Collectors.joining("\n"));
-			int exitCode = p.waitFor();
+			CompletableFuture<String> output = CompletableFuture.supplyAsync(
+					() -> br.lines().collect(Collectors.joining("\n")));
+			// still read stderr when it's separate, so a chatty command can't block on it
+			BufferedReader ebr = new BufferedReader(new InputStreamReader(p.getErrorStream()));
+			CompletableFuture<String> errors = sensitive
+					? CompletableFuture.supplyAsync(() -> ebr.lines().collect(Collectors.joining("\n")))
+					: CompletableFuture.completedFuture("");
+			int exitCode;
+			if (timeoutSeconds <= 0) {
+				exitCode = p.waitFor();
+			} else {
+				boolean finished = p.waitFor(timeoutSeconds, TimeUnit.SECONDS);
+				if (!finished) {
+					p.destroyForcibly();
+					verboseMsg("Command timed out: " + String.join(" ", cmd));
+					return null;
+				}
+				exitCode = p.exitValue();
+			}
+			String cmdOutput = output.join();
+			String cmdErrors = errors.join();
+			if (!cmdErrors.isEmpty()) {
+				verboseMsg(String.format("Command stderr: %s - %s", String.join(" ", cmd), cmdErrors));
+			}
 			if (exitCode == 0) {
 				return cmdOutput;
-			} else {
-				verboseMsg(String.format("Command failed: #%d - %s", exitCode, cmdOutput));
 			}
-		} catch (IOException | InterruptedException ex) {
+			String failure = String.format("Command failed: #%d - %s", exitCode, String.join(" ", cmd));
+			verboseMsg(sensitive || cmdOutput.isEmpty() ? failure : failure + "\n" + cmdOutput);
+		} catch (CompletionException ex) {
+			verboseMsg("Error reading output from: " + String.join(" ", cmd), ex);
+		} catch (IOException ex) {
 			verboseMsg("Error running: " + String.join(" ", cmd), ex);
+		} catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			verboseMsg("Interrupted running: " + String.join(" ", cmd), ex);
 		}
 		return null;
 	}
@@ -1008,27 +1128,59 @@ public class Util {
 
 	public static void createLink(Path link, Path target) {
 		if (!Files.exists(link)) {
-			// On Windows we use junction for directories because their
-			// creation doesn't require any special privileges.
+			Path linkTarget = relativizeLinkTarget(link, target);
 			if (isWindows() && Files.isDirectory(target)) {
+				// Prefer symbolic links when Windows Developer Mode or sufficient
+				// privileges make them available, but retain junctions as a fallback.
+				if (createSymbolicLink(link, linkTarget, false)) {
+					return;
+				}
 				if (createJunction(link, target.toAbsolutePath())) {
 					return;
 				}
 			} else {
-				if (createSymbolicLink(link, target.toAbsolutePath())) {
+				if (createSymbolicLink(link, linkTarget, true)) {
 					return;
 				}
 			}
-			throw new ExitException(BaseCommand.EXIT_GENERIC_ERROR, "Failed to create link " + link + " -> " + target);
+			throw new ExitException(ExitException.EXIT_GENERIC_ERROR,
+					"Failed to create link " + link + " -> " + target);
 		}
 	}
 
-	private static boolean createSymbolicLink(Path link, Path target) {
+	static Path relativizeLinkTarget(Path link, Path target) {
+		Path absoluteLink = link.toAbsolutePath();
+		Path absoluteTarget = target.toAbsolutePath();
+		// A parent traversal after a symlink can resolve differently after
+		// normalization.
+		if (hasParentTraversal(absoluteLink) || hasParentTraversal(absoluteTarget)) {
+			return absoluteTarget;
+		}
+		Path linkParent = absoluteLink.normalize().getParent();
+		Path normalizedTarget = absoluteTarget.normalize();
+		if (linkParent != null && normalizedTarget.startsWith(linkParent)) {
+			return linkParent.equals(normalizedTarget) ? link.getFileSystem().getPath(".")
+					: linkParent.relativize(normalizedTarget);
+		}
+		return absoluteTarget;
+	}
+
+	private static boolean hasParentTraversal(Path path) {
+		for (Path name : path) {
+			if ("..".equals(name.toString())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean createSymbolicLink(Path link, Path target, boolean reportWindowsFailure) {
 		try {
 			Files.createSymbolicLink(link, target);
 			return true;
 		} catch (IOException e) {
-			if (isWindows() && e instanceof AccessDeniedException && e.getMessage().contains("privilege")) {
+			if (reportWindowsFailure && isWindows() && e instanceof AccessDeniedException
+					&& e.getMessage().contains("privilege")) {
 				infoMsg(String.format("Creation of symbolic link failed %s -> %s", link, target));
 				infoMsg("This is a known issue with trying to create symbolic links on Windows.");
 				infoMsg("See the information available at the link below for a solution:");
@@ -1205,7 +1357,7 @@ public class Util {
 			permissions.add(PosixFilePermission.GROUP_EXECUTE);
 			Files.setPosixFilePermissions(file, permissions);
 		} catch (UnsupportedOperationException | IOException e) {
-			throw new ExitException(BaseCommand.EXIT_GENERIC_ERROR, "Couldn't mark script as executable: " + file, e);
+			throw new ExitException(ExitException.EXIT_GENERIC_ERROR, "Couldn't mark script as executable: " + file, e);
 		}
 	}
 
@@ -1495,7 +1647,7 @@ public class Util {
 				try {
 					return Matcher.quoteReplacement(NetUtil.downloadAndCacheFile(txt).toString());
 				} catch (IOException e) {
-					throw new ExitException(BaseCommand.EXIT_INVALID_INPUT, "Error substituting remote file: " + txt,
+					throw new ExitException(ExitException.EXIT_INVALID_INPUT, "Error substituting remote file: " + txt,
 							e);
 				}
 			} else if (txt.startsWith("deps:")) {
@@ -1506,7 +1658,7 @@ public class Util {
 				return mcp.getClassPath();
 			} else {
 				String type = txt.substring(0, txt.indexOf(":"));
-				throw new ExitException(BaseCommand.EXIT_INVALID_INPUT, "Unknown substitution type: " + type);
+				throw new ExitException(ExitException.EXIT_INVALID_INPUT, "Unknown substitution type: " + type);
 			}
 		});
 	}

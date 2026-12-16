@@ -1,12 +1,35 @@
 package dev.jbang.cli;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+import java.util.jar.Attributes;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
 
@@ -191,6 +214,46 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 			assertTrue(!result.stderr.contains("Error downloading JBang"),
 					"download should have succeeded, stderr: " + result.stderr);
 		}
+
+		/**
+		 * On Windows `jbang version --update` can't overwrite the running native exe,
+		 * so it stages it as .exe.new. Under Git Bash/MSYS the bash launcher must apply
+		 * that staged update, like jbang.cmd and jbang.ps1 do.
+		 */
+		@Test
+		void stagedNativeUpdateIsAppliedOnWindowsBash() throws Exception {
+			// The launcher acts on files next to itself, so run a copy of the real
+			// script from a temporary bin dir.
+			Path binDir = Files.createDirectories(tempSubDir("winbin"));
+			Path script = binDir.resolve("jbang");
+			Files.copy(BASH_SCRIPT, script, StandardCopyOption.REPLACE_EXISTING);
+
+			String newExe = "#!/bin/sh\necho native-NEW 1>&2\n";
+			Path exe = binDir.resolve("jbang.bin-windows-x64.exe");
+			Path staged = binDir.resolve("jbang.bin-windows-x64.exe.new");
+			writeExecutable(exe, "#!/bin/sh\necho native-OLD 1>&2\n");
+			writeExecutable(staged, newExe);
+
+			// Fake uname so the real script believes it runs under Git Bash on Windows
+			Path shimDir = Files.createDirectories(tempSubDir("unameshim"));
+			writeExecutable(shimDir.resolve("uname"),
+					"#!/bin/sh\ncase \"$1\" in -m) echo x86_64;; *) echo MINGW64_NT-10.0;; esac\n");
+
+			Map<String, String> env = bashEnv(true);
+			env.put("PATH", shimDir + File.pathSeparator + System.getenv("PATH"));
+
+			RunResult result = runProcess(Arrays.asList("bash", script.toString(), "version"), env);
+
+			assertTrue(result.stderr.contains("native-NEW"),
+					"staged native update should have been applied, stderr: " + result.stderr);
+			assertFalse(Files.exists(staged), "staged .exe.new should be gone");
+			assertEquals(newExe, new String(Files.readAllBytes(exe), StandardCharsets.UTF_8));
+		}
+
+		private void writeExecutable(Path file, String content) throws Exception {
+			Files.write(file, content.getBytes(StandardCharsets.UTF_8));
+			assertTrue(file.toFile().setExecutable(true), "could not make executable: " + file);
+		}
 	}
 
 	// -------------------------------------------------------------------------
@@ -278,6 +341,60 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 					"download should have succeeded, stderr: " + result.stderr);
 		}
 
+		/**
+		 * If the staged .exe.new can't be moved into place (e.g. the exe is locked by
+		 * another jbang process) startup must continue and keep the staged file for the
+		 * next run, instead of aborting because of $erroractionpreference='stop'.
+		 */
+		@Test
+		void failedStagedNativeUpdateDoesNotAbortStartup() throws Exception {
+			// The launcher acts on files next to itself, so run a copy of the real
+			// script from a temporary bin dir, made read-only so the move fails.
+			Path binDir = Files.createDirectories(tempSubDir("ps-lockedbin"));
+			Path script = binDir.resolve("jbang.ps1");
+			Files.copy(PS1_SCRIPT, script, StandardCopyOption.REPLACE_EXISTING);
+			Path exe = binDir.resolve("jbang.bin-windows-" + psArch() + ".exe");
+			Path staged = binDir.resolve(exe.getFileName() + ".new");
+			Files.write(exe, Collections.singletonList("old"));
+			Files.write(staged, Collections.singletonList("new"));
+			assumeTrue(binDir.toFile().setWritable(false), "could not make bin dir read-only");
+			try {
+				List<String> cmd = psCmd("version");
+				cmd.set(cmd.size() - 2, script.toString());
+				RunResult result = runProcess(cmd, psEnv(false));
+
+				assertTrue(result.stderr.contains("could not apply staged JBang update"),
+						"expected deferred update warning, stderr: " + result.stderr);
+				assertTrue(Files.exists(staged), "staged .exe.new should be kept for the next run");
+				// startup continued past the update to the jar download
+				wm.verify(WireMock.getRequestedFor(WireMock.urlEqualTo("/latest/download/jbang.zip")));
+			} finally {
+				binDir.toFile().setWritable(true);
+			}
+		}
+
+		@Test
+		void failedStagedJarUpdateDoesNotAbortStartup() throws Exception {
+			Path binDir = Files.createDirectories(tempSubDir("ps-lockedjar"));
+			Path script = binDir.resolve("jbang.ps1");
+			Files.copy(PS1_SCRIPT, script, StandardCopyOption.REPLACE_EXISTING);
+			Path staged = binDir.resolve("jbang.jar.new");
+			Files.write(binDir.resolve("jbang.jar"), Collections.singletonList("old"));
+			Files.write(staged, Collections.singletonList("new"));
+			assumeTrue(binDir.toFile().setWritable(false), "could not make bin dir read-only");
+			try {
+				List<String> cmd = psCmd("version");
+				cmd.set(cmd.size() - 2, script.toString());
+				RunResult result = runProcess(cmd, psEnv(false));
+
+				assertTrue(result.stderr.contains("could not apply staged JBang update"),
+						"expected deferred update warning, stderr: " + result.stderr);
+				assertTrue(Files.exists(staged), "staged jbang.jar.new should be kept for the next run");
+			} finally {
+				binDir.toFile().setWritable(true);
+			}
+		}
+
 		@Test
 		void downloadUrlOverrideIgnoresNativeFlag() throws Exception {
 			byte[] zip = createJbangZip();
@@ -292,6 +409,84 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 			wm.verify(WireMock.getRequestedFor(WireMock.urlEqualTo("/custom/my-jbang.zip")));
 			assertTrue(!result.stderr.contains("Error downloading JBang"),
 					"download should have succeeded, stderr: " + result.stderr);
+		}
+	}
+
+	@Nested
+	@EnabledOnOs(OS.WINDOWS)
+	class CmdNativeWarning {
+
+		@Test
+		void bootstrapWithNativeEnabledWarnsOnlyOnceWhenFallingBackToJar() throws Exception {
+			Path cmdScript = Paths.get("src/main/scripts/jbang.cmd").toAbsolutePath();
+			Path scriptsDir = Files.createDirectories(tempSubDir("cmd-bootstrap-scripts"));
+			Files.copy(cmdScript, scriptsDir.resolve("jbang.cmd"), StandardCopyOption.REPLACE_EXISTING);
+			Files.copy(PS1_SCRIPT, scriptsDir.resolve("jbang.ps1"), StandardCopyOption.REPLACE_EXISTING);
+
+			byte[] zip = createRealLauncherZip(cmdScript, PS1_SCRIPT);
+			String expectedPath = "/latest/download/jbang-windows-" + detectArch() + ".zip";
+			wm.stubFor(WireMock.get(WireMock.urlEqualTo(expectedPath))
+				.willReturn(WireMock.aResponse().withStatus(200).withBody(zip)));
+
+			Map<String, String> env = psEnv(true);
+			env.put("JAVA_HOME", System.getProperty("java.home"));
+
+			RunResult result = runProcess(
+					Arrays.asList("cmd.exe", "/c", scriptsDir.resolve("jbang.cmd").toString(), "version"), env);
+
+			assertEquals(0, result.exitCode, "jbang.cmd failed, stderr: " + result.stderr);
+			assertEquals("probe ran", result.stdout.trim(), "unexpected stdout, stderr: " + result.stderr);
+			int warningCount = countOccurrences(result.stderr, "WARNING: JBang native binary");
+			assertEquals(1, warningCount,
+					"expected native binary fallback warning exactly once, stderr:\n" + result.stderr);
+		}
+
+		private byte[] createRealLauncherZip(Path cmdScript, Path ps1Script) throws IOException {
+			ByteArrayOutputStream baos = new ByteArrayOutputStream();
+			try (ZipOutputStream zip = new ZipOutputStream(baos)) {
+				zip.putNextEntry(new ZipEntry("jbang/bin/jbang.cmd"));
+				zip.write(Files.readAllBytes(cmdScript));
+				zip.closeEntry();
+
+				zip.putNextEntry(new ZipEntry("jbang/bin/jbang.ps1"));
+				zip.write(Files.readAllBytes(ps1Script));
+				zip.closeEntry();
+
+				zip.putNextEntry(new ZipEntry("jbang/bin/jbang.jar"));
+				zip.write(createProbeJarBytes());
+				zip.closeEntry();
+			}
+			return baos.toByteArray();
+		}
+
+		private byte[] createProbeJarBytes() throws IOException {
+			ByteArrayOutputStream baos = new ByteArrayOutputStream();
+			Manifest manifest = new Manifest();
+			manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+			manifest.getMainAttributes()
+				.put(Attributes.Name.MAIN_CLASS, TestPowerShellExecutionPolicy.Probe.class.getName());
+			String classResource = TestPowerShellExecutionPolicy.Probe.class.getName().replace('.', '/') + ".class";
+			try (InputStream input = TestPowerShellExecutionPolicy.Probe.class.getClassLoader()
+				.getResourceAsStream(classResource);
+					JarOutputStream jar = new JarOutputStream(baos, manifest)) {
+				if (input == null) {
+					throw new IOException("Could not find test probe class: " + classResource);
+				}
+				jar.putNextEntry(new JarEntry(classResource));
+				input.transferTo(jar);
+				jar.closeEntry();
+			}
+			return baos.toByteArray();
+		}
+
+		private int countOccurrences(String text, String needle) {
+			int count = 0;
+			int idx = 0;
+			while ((idx = text.indexOf(needle, idx)) != -1) {
+				count++;
+				idx += needle.length();
+			}
+			return count;
 		}
 	}
 }

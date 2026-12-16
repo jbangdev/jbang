@@ -6,18 +6,22 @@ import java.io.IOError;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import org.aesh.terminal.Connection;
 import org.eclipse.aether.artifact.Artifact;
 
 import dev.jbang.dependencies.ArtifactResolver;
 import dev.jbang.util.Util;
 
+import dev.tamboui.backend.aesh.AeshBackend;
 import dev.tamboui.style.Color;
 import dev.tamboui.style.Modifier;
 import dev.tamboui.style.Style;
@@ -25,6 +29,7 @@ import dev.tamboui.toolkit.app.ToolkitRunner;
 import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.element.StyledElement;
 import dev.tamboui.toolkit.event.EventResult;
+import dev.tamboui.tui.TuiConfig;
 import dev.tamboui.tui.bindings.Actions;
 import dev.tamboui.tui.bindings.BindingSets;
 import dev.tamboui.tui.bindings.Bindings;
@@ -53,9 +58,11 @@ public class ArtifactSearchWidget {
 
 	// --- State ---
 	private final TextInputState searchInput = new TextInputState();
-	private Set<Artifact> localArtifacts;
+	private final Supplier<Set<Artifact>> localArtifactLoader;
+	private Set<Artifact> localArtifacts = new HashSet<>();
 	private List<Fuzz.SearchFuzzedResult<Artifact>> artifactMatches = Collections.emptyList();
 	private int artifactIndex = 0;
+	private boolean loadingLocalArtifacts = true;
 
 	private Artifact selectedArtifact = null;
 	private List<Artifact> versionList = Collections.emptyList();
@@ -73,7 +80,15 @@ public class ArtifactSearchWidget {
 	private ToolkitRunner.ScheduledAction pendingSearch = null;
 
 	public ArtifactSearchWidget() {
-		localArtifacts = SearchUtil.localMavenArtifacts(ArtifactResolver.getLocalMavenRepo())
+		this(() -> SearchUtil.localMavenArtifacts(ArtifactResolver.getLocalMavenRepo()));
+	}
+
+	ArtifactSearchWidget(Supplier<Set<Artifact>> localArtifactLoader) {
+		this.localArtifactLoader = localArtifactLoader;
+	}
+
+	Set<Artifact> loadLocalArtifacts() {
+		return localArtifactLoader.get()
 			.stream()
 			.filter(p -> !p.getArtifactId().contains("-parent"))
 			.collect(Collectors.toSet());
@@ -86,6 +101,10 @@ public class ArtifactSearchWidget {
 	 * @return the selected Artifacts (one or more)
 	 */
 	public Artifact search(String initialQuery) {
+		return search(null, initialQuery);
+	}
+
+	public Artifact search(Connection connection, String initialQuery) {
 		if (initialQuery != null && !initialQuery.isEmpty()) {
 			searchInput.setText(initialQuery);
 			searchInput.moveCursorToEnd();
@@ -101,8 +120,21 @@ public class ArtifactSearchWidget {
 			.bind(KeyTrigger.key(KeyCode.TAB), ACTION_SEARCH_CENTRAL)
 			.bind(KeyTrigger.key(KeyCode.F5), ACTION_SEARCH_CENTRAL)
 			.build();
-		try (ToolkitRunner r = ToolkitRunner.builder().bindings(bindings).build()) {
+
+		ToolkitRunner.Builder builder = ToolkitRunner.builder().bindings(bindings);
+		if (connection != null) {
+			try {
+				AeshBackend backend = new AeshBackend(connection);
+				TuiConfig config = TuiConfig.defaults().toBuilder().backend(backend).build();
+				builder.config(config);
+			} catch (Exception e) {
+				Util.verboseMsg("Failed to reuse Aesh connection for TUI, falling back to default: " + e.getMessage());
+			}
+		}
+
+		try (ToolkitRunner r = builder.build()) {
 			this.runner = r;
+			loadLocalArtifactsAsync();
 			r.run(this::render);
 		} catch (Exception e) {
 			throw new RuntimeException("Terminal error", e);
@@ -151,11 +183,13 @@ public class ArtifactSearchWidget {
 	@SuppressWarnings("unchecked")
 	private Element renderArtifactResults() {
 		if (artifactMatches.isEmpty()) {
-			String hint = searchInput.text().isEmpty()
-					? "Start typing to search local Maven artifacts"
-					: searchingCentral
-							? "Searching Maven Central..."
-							: "No matches. Tab to search Maven Central.";
+			String hint = loadingLocalArtifacts
+					? "Loading local Maven artifacts..."
+					: searchInput.text().isEmpty()
+							? "Start typing to search local Maven artifacts"
+							: searchingCentral
+									? "Searching Maven Central..."
+									: "No matches. Tab to search Maven Central.";
 			return panel(" Results ", text("  " + hint).dim())
 				.rounded()
 				.borderColor(Color.DARK_GRAY);
@@ -400,6 +434,24 @@ public class ArtifactSearchWidget {
 	// -------------------------------------------------------------------------
 	// Search logic
 	// -------------------------------------------------------------------------
+
+	private void loadLocalArtifactsAsync() {
+		runner.schedule(() -> {
+			try {
+				Set<Artifact> loadedArtifacts = loadLocalArtifacts();
+				runner.runOnRenderThread(() -> {
+					localArtifacts = new HashSet<>(loadedArtifacts);
+					loadingLocalArtifacts = false;
+					refreshArtifactMatches();
+				});
+			} catch (Exception e) {
+				runner.runOnRenderThread(() -> {
+					loadingLocalArtifacts = false;
+					statusMessage = "Local artifact scan failed: " + e.getMessage();
+				});
+			}
+		}, Duration.ZERO);
+	}
 
 	private void refreshArtifactMatches() {
 		String query = searchInput.text();

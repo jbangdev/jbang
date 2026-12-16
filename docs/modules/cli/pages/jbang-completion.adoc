@@ -1,4 +1,4 @@
-= JBANG-COMPLETION
+= JBANG COMPLETION
 
 == NAME
 
@@ -8,16 +8,27 @@ jbang completion -- Generate bash/zsh or fish completion script for jbang.
 
 [source]
 ----
-jbang completion [-h] [-s=<shell>] [--config=<config>] [--insecure] [--[no-]verbose] [--[no-]quiet] [--[no-]offline] [--[no-]fresh] [--[no-]stacktrace]
+jbang completion [OPTIONS] [<shell>]
 ----
+
+Run the following to enable TAB completion in the current shell:
+
+  bash/zsh:  source <(jbang completion)
+  fish:      jbang completion | source
+  pwsh:      (jbang completion) -join "`n" | Invoke-Expression  (experimental)
+
+The shell is auto-detected. To make it permanent, see the
+comments at the end of the generated script.
 
 == OPTIONS
 
+*-s*, *--shell*=<shell>::
+The shell to generate the completion script for. Supported shells: bash, zsh, fish, and pwsh (experimental). Default: auto-detected from current shell.. Valid values: bash, zsh, fish, pwsh
+
+=== Global options
+
 *-h*, *--help*::
 Display this help and exit
-
-*-s*, *--shell*=<shell>::
-The shell to generate the completion script for. Supported shells: bash, zsh, and fish
 
 *--config*=<config>::
 Path to config file to be used instead of the default
@@ -40,3 +51,20 @@ Make sure we use fresh (i.e. non-cached) resources.
 *-x*, *--[no-]stacktrace*::
 Print exceptions stacktraces to stderr (even when quiet).
 
+*--netrc*=<netrc>::
+Path to a .netrc file for HTTP authentication credentials.
+
+*--no-netrc*::
+Disable .netrc authentication lookup.
+
+== ARGUMENTS
+
+*<shell>*::
+Shell name (bash, zsh, fish, pwsh (experimental)). Overrides auto-detection.
+
+---
+
+
+   JBang ❤️  Commonhaus Foundation, MIT License
+🏡 https://www.commonhaus.org/community
+🚀 https://jbang.dev

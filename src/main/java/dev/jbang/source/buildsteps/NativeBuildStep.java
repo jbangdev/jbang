@@ -8,7 +8,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
-import dev.jbang.cli.ExitException;
+import dev.jbang.ExitException;
 import dev.jbang.devkitman.Jdk;
 import dev.jbang.source.BuildContext;
 import dev.jbang.source.Builder;
@@ -36,6 +36,9 @@ public class NativeBuildStep implements Builder<Project> {
 
 		optionList.add("-H:+ReportExceptionStackTraces");
 		optionList.add("--enable-https");
+		if (project.enablePreview()) {
+			optionList.add("--enable-preview");
+		}
 		optionList.addAll(project.getMainSourceSet().getNativeOptions());
 
 		String classpath = ctx.resolveClassPath().getClassPath();

@@ -6,6 +6,7 @@ import static dev.jbang.util.Util.getStableID;
 import static dev.jbang.util.Util.infoMsg;
 import static dev.jbang.util.Util.isBlankString;
 import static dev.jbang.util.Util.isFresh;
+import static dev.jbang.util.Util.isNullOrBlankString;
 import static dev.jbang.util.Util.isOffline;
 import static dev.jbang.util.Util.readString;
 import static dev.jbang.util.Util.swizzleURL;
@@ -14,33 +15,43 @@ import static dev.jbang.util.Util.writeString;
 
 import java.io.BufferedReader;
 import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.UnsupportedEncodingException;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLConnection;
 import java.net.URLDecoder;
-import java.nio.channels.Channels;
-import java.nio.channels.ReadableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Map.Entry;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import org.jspecify.annotations.NonNull;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonSyntaxException;
@@ -54,6 +65,23 @@ public class NetUtil {
 	public static final String JBANG_AUTH_BASIC_PASSWORD = "JBANG_AUTH_BASIC_PASSWORD";
 
 	/**
+	 * Whenever the HTTP(S) resource being downloaded has a known extension, the
+	 * corresponding {@code Accept} header will be additionally sent.
+	 * <p>
+	 * This is useful in case a remote server (e.g.: GitHub) may serve different
+	 * content types for the same URL (e.g. both JSON and the HTML view of JSON
+	 * source code), and a proxy server has one of them already cached.
+	 *
+	 * @see ConnectionConfigurator#accept()
+	 */
+	private static final @NonNull Map<@NonNull String, @NonNull String> KNOWN_CONTENT_TYPES;
+
+	static {
+		KNOWN_CONTENT_TYPES = new LinkedHashMap<>();
+		KNOWN_CONTENT_TYPES.put(".json", "application/json");
+	}
+
+	/**
 	 * Either retrieves a previously downloaded file from the cache or downloads a
 	 * file from a URL and stores it in the cache.
 	 *
@@ -64,9 +92,12 @@ public class NetUtil {
 	public static Path downloadAndCacheFile(String fileURL) throws IOException {
 		Path saveDir = getUrlCacheDir(fileURL);
 		Path metaSaveDir = getCacheMetaDir(saveDir);
+		// taken before looking at the cache, so that a download that another process
+		// puts in place after this point is never replaced by this one
+		Object cachedVersion = folderVersion(saveDir);
 		Path cachedFile = getCachedFile(saveDir);
 		if (cachedFile == null || isEvicted(cachedFile)) {
-			return downloadFileAndCache(fileURL, saveDir, metaSaveDir, cachedFile);
+			return downloadFileAndCache(fileURL, saveDir, metaSaveDir, cachedFile, cachedVersion);
 		} else {
 			verboseMsg(String.format("Using cached file %s for remote %s", cachedFile, fileURL));
 			return saveDir.resolve(cachedFile);
@@ -103,17 +134,18 @@ public class NetUtil {
 		}
 	}
 
-	private static Path downloadFileAndCache(String fileURL, Path saveDir, Path metaSaveDir, Path cachedFile)
-			throws IOException {
+	private static Path downloadFileAndCache(String fileURL, Path saveDir, Path metaSaveDir, Path cachedFile,
+			Object cachedVersion) throws IOException {
 		ConnectionConfigurator cfg = ConnectionConfigurator.all(
 				ConnectionConfigurator.userAgent(),
 				ConnectionConfigurator.authentication(),
 				ConnectionConfigurator.timeout(null),
+				ConnectionConfigurator.accept(),
 				ConnectionConfigurator.cacheControl(cachedFile, metaSaveDir));
 		ResultHandler handler = ResultHandler.redirects(cfg,
 				ResultHandler.handleUnmodified(cachedFile,
 						ResultHandler.throwOnError(
-								ResultHandler.downloadToTempDir(saveDir, metaSaveDir,
+								ResultHandler.downloadToTempDir(saveDir, metaSaveDir, cachedVersion,
 										ResultHandler::downloadTo))));
 		return connect(fileURL, cfg, handler);
 	}
@@ -144,7 +176,8 @@ public class NetUtil {
 		ConnectionConfigurator cfg = ConnectionConfigurator.all(
 				ConnectionConfigurator.userAgent(),
 				ConnectionConfigurator.authentication(),
-				ConnectionConfigurator.timeout(timeOut));
+				ConnectionConfigurator.timeout(timeOut),
+				ConnectionConfigurator.accept());
 		ResultHandler handler = ResultHandler.redirects(cfg,
 				ResultHandler.throwOnError(
 						ResultHandler.downloadTo(saveDir, saveDir)));
@@ -180,7 +213,7 @@ public class NetUtil {
 		if (urlConnection instanceof HttpURLConnection) {
 			HttpURLConnection httpConn = (HttpURLConnection) urlConnection;
 			verboseMsg(String.format("Requesting HTTP %s %s", httpConn.getRequestMethod(), httpConn.getURL()));
-			verboseMsg(String.format("Headers %s", httpConn.getRequestProperties()));
+			verboseMsg(String.format("Headers %s", redactAuthHeaders(httpConn.getRequestProperties())));
 		} else {
 			verboseMsg(String.format("Requesting %s", urlConnection.getURL()));
 		}
@@ -238,10 +271,38 @@ public class NetUtil {
 			});
 		}
 
+		/**
+		 * Returns a configurator that sets the {@code Accept} header for an HTTP
+		 * connection based on the file extension of the URL path. The header value is
+		 * determined from a predefined mapping of known content types.
+		 *
+		 * @return a configurator that optionally sets the {@code Accept} header on an
+		 *         HTTP(S) connection.
+		 * @see #KNOWN_CONTENT_TYPES
+		 */
+		static @NonNull ConnectionConfigurator accept() {
+			return forHttp(conn -> {
+				final String path = conn.getURL().getPath();
+				for (final Entry<String, String> entry : KNOWN_CONTENT_TYPES.entrySet()) {
+					if (path.endsWith(entry.getKey())) {
+						conn.setRequestProperty("Accept", entry.getValue());
+						break;
+					}
+				}
+			});
+		}
+
 		static ConnectionConfigurator cacheControl(Path cachedFile, Path metaSaveDir) throws IOException {
 			if (cachedFile != null && !isFresh()) {
 				String cachedETag = safeReadEtagFile(cachedFile, metaSaveDir);
-				Instant lmt = Files.getLastModifiedTime(cachedFile).toInstant();
+				Instant lmt;
+				try {
+					lmt = Files.getLastModifiedTime(cachedFile).toInstant();
+				} catch (NoSuchFileException e) {
+					// another download is replacing it right now, so download it again
+					return conn -> {
+					};
+				}
 				ZonedDateTime zlmt = ZonedDateTime.ofInstant(lmt, ZoneId.of("GMT"));
 				String cachedLastModified = DateTimeFormatter.RFC_1123_DATE_TIME.format(zlmt);
 				return conn -> {
@@ -254,6 +315,67 @@ public class NetUtil {
 				return conn -> {
 				};
 			}
+		}
+	}
+
+	/**
+	 * Moves {@code tmpDir} to {@code dir}, first moving the current content of
+	 * {@code dir} to {@code oldDir}. Other processes may be doing the same with
+	 * their download of the same URL, and may be reading the files in {@code dir}.
+	 * So when another download has put its directory in place since this one
+	 * started, that one is kept and {@code tmpDir} is deleted. The same happens
+	 * when {@code dir} can't be moved, which on Windows is the case while one of
+	 * its files is open.
+	 *
+	 * @param replaces the {@code folderVersion} of {@code dir} when this download
+	 *                 started, or null if it didn't exist then
+	 * @return true if {@code tmpDir} was put in place, false if another download's
+	 *         directory was kept instead
+	 */
+	private static boolean replaceDir(Path dir, Path tmpDir, Path oldDir, Object replaces) throws IOException {
+		for (int attempt = 1;; attempt++) {
+			Object current = folderVersion(dir);
+			if (current != null) {
+				if (!current.equals(replaces)) {
+					// another process put its download in place after this one started
+					deletePath(tmpDir, true);
+					return false;
+				}
+				try {
+					Files.move(dir, oldDir);
+				} catch (IOException e) {
+					if (Files.exists(dir)) {
+						// it's in use, so keep it
+						verboseMsg("Keeping " + dir + " as it is in use, discarding this download");
+						deletePath(tmpDir, true);
+						return false;
+					}
+					// another process moved it away first
+				}
+			}
+			try {
+				Files.move(tmpDir, dir);
+				return true;
+			} catch (IOException e) {
+				// Depending on the platform a directory that is already there gives a
+				// FileAlreadyExistsException or a "Directory not empty" error, so look
+				// at what is there again
+				if (attempt == 3) {
+					throw e;
+				}
+			}
+		}
+	}
+
+	// Identifies a cache folder by its inode (Linux/macOS) and its modification
+	// time, since inode numbers get reused once a folder is deleted. On Windows
+	// fileKey() is null, so there it's the modification time only.
+	private static Object folderVersion(Path path) {
+		try {
+			BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class);
+			return Arrays.asList(attrs.fileKey(), attrs.lastModifiedTime());
+		} catch (IOException e) {
+			return null;
 		}
 	}
 
@@ -327,9 +449,45 @@ public class NetUtil {
 				Path file = saveDir.resolve(fileName);
 				Files.createDirectories(saveDir);
 				Files.createDirectories(metaSaveDir);
-				try (ReadableByteChannel readableByteChannel = Channels.newChannel(conn.getInputStream());
-						FileOutputStream fileOutputStream = new FileOutputStream(file.toFile())) {
-					fileOutputStream.getChannel().transferFrom(readableByteChannel, 0, Long.MAX_VALUE);
+				// A connection that drops early can also just look like the end of the
+				// stream, so check against the announced length to not keep (or cache) a
+				// partial file. The JDK decodes only "chunked", in which case
+				// Transfer-Encoding takes precedence over Content-Length (RFC 9112 6.3). The
+				// count is of the raw (undecoded) stream, so if transparent decompression is
+				// ever added, count before decoding.
+				boolean chunked = "chunked".equalsIgnoreCase(conn.getHeaderField("Transfer-Encoding"));
+				long expected = chunked ? -1 : conn.getContentLengthLong();
+				// Plain copy loop on purpose: FileChannel.transferFrom() swallows errors once
+				// some bytes were written and returns the short count, so a stream that fails
+				// half-way (e.g. a truncated chunked response) would look complete
+				long received = 0;
+				boolean opened = false;
+				try (InputStream in = conn.getInputStream();
+						OutputStream out = Files.newOutputStream(file)) {
+					opened = true;
+					byte[] buf = new byte[64 * 1024];
+					int n;
+					while ((n = in.read(buf)) != -1) {
+						out.write(buf, 0, n);
+						received += n;
+					}
+				} catch (IOException e) {
+					// not every caller downloads into a temp dir that gets cleaned up, but only
+					// remove what this attempt wrote: if it failed before opening the target,
+					// an existing file is still intact
+					if (opened) {
+						deleteQuietly(file, e);
+					}
+					// JDK 24+ (JDK-8335135) throws "Premature EOF" for a body shorter than its
+					// Content-Length instead of ending the stream, report it the same way
+					if (opened && expected >= 0 && received < expected) {
+						throw incompleteDownload(conn, received, expected, e);
+					}
+					throw e;
+				}
+				if (expected >= 0 && received != expected) {
+					Files.deleteIfExists(file);
+					throw incompleteDownload(conn, received, expected, null);
 				}
 				// create an .etag file if the information is present in the response headers
 				String etag = conn.getHeaderField("ETag");
@@ -341,32 +499,58 @@ public class NetUtil {
 			};
 		}
 
-		static ResultHandler downloadToTempDir(Path saveDir, Path metaSaveDir,
+		static IOException incompleteDownload(URLConnection conn, long received, long expected, IOException cause) {
+			return new IOException(String.format("Incomplete download of %s: received %d of %d bytes",
+					conn.getURL().toExternalForm(), received, expected), cause);
+		}
+
+		static void deleteQuietly(Path file, IOException cause) {
+			try {
+				Files.deleteIfExists(file);
+			} catch (IOException e) {
+				cause.addSuppressed(e);
+			}
+		}
+
+		/**
+		 * @param cachedVersion the {@code folderVersion} of {@code saveDir} before this
+		 *                      download looked at the cache, or null if it didn't exist
+		 */
+		static ResultHandler downloadToTempDir(Path saveDir, Path metaSaveDir, Object cachedVersion,
 				BiFunction<Path, Path, ResultHandler> downloader) {
 			return (conn) -> {
-				// create a temp directory for the downloaded content
-				Path saveTmpDir = saveDir.getParent().resolve(saveDir.getFileName() + ".tmp");
-				Path saveOldDir = saveDir.getParent().resolve(saveDir.getFileName() + ".old");
-				Path metaTmpDir = metaSaveDir.getParent().resolve(metaSaveDir.getFileName() + ".tmp");
-				Path metaOldDir = metaSaveDir.getParent().resolve(metaSaveDir.getFileName() + ".old");
+				// Create temp directories for the downloaded content. Other jbang processes
+				// can be downloading the same URL into the same cache at the same time, so
+				// each download gets its own directories instead of fixed ".tmp" and ".old"
+				// ones that the others would delete or write into.
+				Files.createDirectories(saveDir.getParent());
+				Files.createDirectories(metaSaveDir.getParent());
+				Path saveTmpDir = Files.createTempDirectory(saveDir.getParent(), saveDir.getFileName() + ".tmp");
+				Path saveOldDir = saveTmpDir.resolveSibling(saveTmpDir.getFileName() + ".old");
+				Path metaTmpDir = Files.createTempDirectory(metaSaveDir.getParent(),
+						metaSaveDir.getFileName() + ".tmp");
+				Path metaOldDir = metaTmpDir.resolveSibling(metaTmpDir.getFileName() + ".old");
 				try {
-					deletePath(saveTmpDir, true);
-					deletePath(saveOldDir, true);
-					deletePath(metaTmpDir, true);
-					deletePath(metaOldDir, true);
-
 					Path saveFilePath = downloader.apply(saveTmpDir, metaTmpDir).handle(conn);
 
-					// temporarily save the old content
-					if (Files.isDirectory(saveDir)) {
-						Files.move(saveDir, saveOldDir);
+					// rename the folders to their final names, keeping the old content
+					// until that is done. The metadata (ETag) must belong to the content
+					// that is cached, so it is only put in place with this download's
+					// content.
+					if (replaceDir(saveDir, saveTmpDir, saveOldDir, cachedVersion)) {
+						if (!replaceDir(metaSaveDir, metaTmpDir, metaOldDir, folderVersion(metaSaveDir))) {
+							// the old metadata was kept (e.g. in use on Windows), but its ETag
+							// belongs to the old content, so make sure it isn't sent for this one
+							Path etag = etagFile(saveFilePath, metaSaveDir);
+							try {
+								Files.deleteIfExists(etag);
+							} catch (IOException e) {
+								verboseMsg("Could not delete " + etag + ": " + e);
+							}
+						}
+					} else {
+						deletePath(metaTmpDir, true);
 					}
-					if (Files.isDirectory(metaSaveDir)) {
-						Files.move(metaSaveDir, metaOldDir);
-					}
-					// rename the folder to its final name
-					Files.move(saveTmpDir, saveDir);
-					Files.move(metaTmpDir, metaSaveDir);
 					// remove any old content
 					deletePath(saveOldDir, true);
 					deletePath(metaOldDir, true);
@@ -376,15 +560,20 @@ public class NetUtil {
 					// remove the temp folder if anything went wrong
 					deletePath(saveTmpDir, true);
 					deletePath(metaTmpDir, true);
-					// and move the old content back if it exists
-					if (!Files.isDirectory(saveDir) && Files.isDirectory(saveOldDir)) {
+					// and move the old content back if nothing replaced it, otherwise
+					// remove it
+					if (Files.isDirectory(saveDir)) {
+						deletePath(saveOldDir, true);
+					} else if (Files.isDirectory(saveOldDir)) {
 						try {
 							Files.move(saveOldDir, saveDir);
 						} catch (IOException ex) {
 							// Ignore
 						}
 					}
-					if (!Files.isDirectory(metaSaveDir) && Files.isDirectory(metaOldDir)) {
+					if (Files.isDirectory(metaSaveDir)) {
+						deletePath(metaOldDir, true);
+					} else if (Files.isDirectory(metaOldDir)) {
 						try {
 							Files.move(metaOldDir, metaSaveDir);
 						} catch (IOException ex) {
@@ -497,37 +686,420 @@ public class NetUtil {
 		return httpConn;
 	}
 
-	private static void addAuthHeaderIfNeeded(URLConnection urlConnection) {
-		String auth = null;
-		if (isAGithubUrl(urlConnection) && System.getenv().containsKey("GITHUB_TOKEN")) {
-			auth = "token " + System.getenv("GITHUB_TOKEN");
-		} else {
-			URL url = urlConnection.getURL();
-			String username;
-			String password;
-			if (url.getUserInfo() != null) {
-				String[] credentials = url.getUserInfo().split(":", 2);
-				username = PropertiesValueResolver.replaceProperties(credentials[0]);
-				password = credentials.length > 1 ? PropertiesValueResolver.replaceProperties(credentials[1]) : "";
+	private static volatile NetrcParser cachedNetrc;
+	private static volatile Path netrcFile;
+	private static volatile boolean netrcDisabled;
+
+	private static final int AUTH_HELPER_TIMEOUT_SECONDS = 10;
+	private static final ConcurrentHashMap<String, String[]> gitCredentialCache = new ConcurrentHashMap<>();
+
+	static NetrcParser getNetrc() {
+		if (netrcDisabled) {
+			return NetrcParser.empty();
+		}
+		if (cachedNetrc == null) {
+			if (netrcFile != null) {
+				cachedNetrc = NetrcParser.parseWithCompanion(netrcFile);
 			} else {
-				username = System.getenv(JBANG_AUTH_BASIC_USERNAME);
-				password = System.getenv(JBANG_AUTH_BASIC_PASSWORD);
-			}
-			if (username != null && password != null) {
-				String id = username + ":" + password;
-				String encodedId = Base64.getEncoder().encodeToString(id.getBytes(StandardCharsets.UTF_8));
-				auth = "Basic " + encodedId;
+				cachedNetrc = NetrcParser.parseDefault();
 			}
 		}
+		return cachedNetrc;
+	}
+
+	/**
+	 * Sets a custom .netrc file path, overriding the platform default. Resets the
+	 * cache so the new file is picked up on next access.
+	 */
+	public static void setNetrcFile(Path path) {
+		netrcFile = path;
+		netrcDisabled = false;
+		cachedNetrc = null;
+	}
+
+	public static void setNetrcDisabled(boolean disabled) {
+		netrcDisabled = disabled;
+		cachedNetrc = null;
+	}
+
+	// Visible for testing
+	static void resetNetrcCache() {
+		cachedNetrc = null;
+		netrcFile = null;
+		netrcDisabled = false;
+		gitCredentialCache.clear();
+	}
+
+	/** Runs {@code git credential fill} for the given hostname. Cached per-host. */
+	static String[] getGitCredentials(String host) {
+		return gitCredentialCache.computeIfAbsent(host, h -> {
+			String output = Util.runCommandQuietly(
+					"protocol=https\nhost=" + h + "\n\n",
+					Collections.singletonMap("GIT_TERMINAL_PROMPT", "0"),
+					AUTH_HELPER_TIMEOUT_SECONDS,
+					"git", "credential", "fill");
+			if (output != null) {
+				String username = null, password = null;
+				for (String line : output.split("\n")) {
+					if (line.startsWith("username="))
+						username = line.substring(9);
+					else if (line.startsWith("password="))
+						password = line.substring(9);
+				}
+				if (!isNullOrBlankString(username) && !isNullOrBlankString(password)) {
+					verboseMsg("Using git credential for host: " + h);
+					return new String[] { username, password };
+				}
+			}
+			return null;
+		});
+	}
+
+	/**
+	 * Runs {@code gh auth token --hostname <host>} via {@link Util#runCommand}.
+	 * Token cached per-host; username applied per-call from the netrc entry's login
+	 * field.
+	 */
+	static String[] getGhAuthCredentials(String host, String login) {
+		String[] cached = gitCredentialCache.computeIfAbsent("gh-auth:" + host, k -> {
+			String token = Util.runCommandQuietly(null, null, AUTH_HELPER_TIMEOUT_SECONDS,
+					"gh", "auth", "token", "--hostname", host);
+			if (!isNullOrBlankString(token)) {
+				verboseMsg("Using gh auth token for host: " + host);
+				return new String[] { "", token.trim() };
+			}
+			return null;
+		});
+		return withUsername(cached, login, "");
+	}
+
+	/**
+	 * Runs {@code glab config get token --host <host>} via {@link Util#runCommand}.
+	 */
+	static String[] getGlabAuthCredentials(String host, String login) {
+		String[] cached = gitCredentialCache.computeIfAbsent("glab-auth:" + host, k -> {
+			String token = Util.runCommandQuietly(null, null, AUTH_HELPER_TIMEOUT_SECONDS,
+					"glab", "config", "get", "token", "--host", host);
+			if (!isNullOrBlankString(token)) {
+				verboseMsg("Using glab auth token for host: " + host);
+				return new String[] { "", token.trim() };
+			}
+			return null;
+		});
+		return withUsername(cached, login, "__token__");
+	}
+
+	static String[] getEnvCredentials(String spec, String login) {
+		String[] names = spec.split("-", 2);
+		String passName = names[names.length - 1].toUpperCase(Locale.ROOT);
+		String password = System.getenv(passName);
+		if (isNullOrBlankString(password)) {
+			return null;
+		}
+		String username = !isNullOrBlankString(login) ? login : "";
+		if (names.length == 2) {
+			String userName = names[0].toUpperCase(Locale.ROOT);
+			username = System.getenv(userName);
+			if (isNullOrBlankString(username)) {
+				return null;
+			}
+			verboseMsg("Using " + userName + " and " + passName + " environment variables");
+		} else {
+			verboseMsg("Using " + passName + " environment variable");
+		}
+		return new String[] { username, password };
+	}
+
+	private static String[] withUsername(String[] cached, String login, String defaultUsername) {
+		if (cached == null) {
+			return null;
+		}
+		String username = !isNullOrBlankString(login) ? login : defaultUsername;
+		return new String[] { username, cached[1] };
+	}
+
+	private static void addAuthHeaderIfNeeded(URLConnection urlConnection) {
+		AuthHeader auth = null;
+		String host = urlConnection.getURL().getHost();
+		NetrcParser.NetrcEntry entry = null;
+
+		// 1. URL userinfo (https://user:pass@host/...)
+		URL url = urlConnection.getURL();
+		if (url.getUserInfo() != null) {
+			String[] credentials = url.getUserInfo().split(":", 2);
+			String username = PropertiesValueResolver.replaceProperties(credentials[0]);
+			String password = credentials.length > 1 ? PropertiesValueResolver.replaceProperties(credentials[1])
+					: "";
+			auth = AuthHeader.authorization(toBasicAuth(username, password));
+			verboseMsg("Using URL credentials for host: " + host);
+		}
+
+		// 2. .netrc exact host match (more specific than env vars)
+		if (auth == null) {
+			entry = getNetrc().getEntry(host).orElse(null);
+			if (entry != null && !entry.isDefault()) {
+				String[] creds = extractCredsFromEntry(entry, host);
+				if (creds != null) {
+					auth = toHttpAuth(entry, creds);
+				}
+			}
+		}
+
+		// 3. GitHub/GitLab env vars use Bearer auth for HTTP downloads
+		if (auth == null) {
+			String githubToken = System.getenv("GITHUB_TOKEN");
+			String gitlabToken = System.getenv("GITLAB_TOKEN");
+			if (isAGithubUrl(urlConnection) && !isNullOrBlankString(githubToken)) {
+				auth = AuthHeader.authorization("Bearer " + githubToken);
+				verboseMsg("Using GITHUB_TOKEN environment variable for host: " + host);
+			} else if (isAGitlabUrl(urlConnection) && !isNullOrBlankString(gitlabToken)) {
+				auth = AuthHeader.authorization("Bearer " + gitlabToken);
+				verboseMsg("Using GITLAB_TOKEN environment variable for host: " + host);
+			}
+		}
+
+		// 4. .netrc default entry (less specific than env vars)
+		if (auth == null && entry != null && entry.isDefault()) {
+			String[] creds = extractCredsFromEntry(entry, host);
+			if (creds != null) {
+				auth = toHttpAuth(entry, creds);
+			}
+		}
+
+		// 5. Fall back to global basic auth env vars
+		if (auth == null) {
+			String username = System.getenv(JBANG_AUTH_BASIC_USERNAME);
+			String password = System.getenv(JBANG_AUTH_BASIC_PASSWORD);
+			if (!isNullOrBlankString(username) && !isNullOrBlankString(password)) {
+				auth = AuthHeader.authorization(toBasicAuth(username, password));
+				verboseMsg("Using JBANG_AUTH_BASIC environment variables for host: " + host);
+			}
+		}
+
 		if (auth != null) {
-			urlConnection.setRequestProperty("Authorization", auth);
+			urlConnection.setRequestProperty(auth.name, auth.value);
+			verboseMsg("Set " + auth.name + " header for host: " + host);
 		}
 	}
 
+	private static AuthHeader toHttpAuth(NetrcParser.NetrcEntry entry, String[] creds) {
+		String scheme = entry.getJbangAuthScheme();
+		if (isNullOrBlankString(scheme) || "basic".equalsIgnoreCase(scheme)) {
+			return AuthHeader.authorization(toBasicAuth(creds[0], creds[1]));
+		}
+		switch (scheme.toLowerCase(Locale.ROOT)) {
+		case "bearer":
+			return AuthHeader.authorization("Bearer " + creds[1]);
+		default:
+			verboseMsg("Unknown jbang-auth-scheme: " + scheme + ", using basic");
+			return AuthHeader.authorization(toBasicAuth(creds[0], creds[1]));
+		}
+	}
+
+	private static class AuthHeader {
+		private final String name;
+		private final String value;
+
+		private AuthHeader(String name, String value) {
+			this.name = name;
+			this.value = value;
+		}
+
+		private static AuthHeader authorization(String value) {
+			return new AuthHeader("Authorization", value);
+		}
+	}
+
+	private static String toBasicAuth(String username, String password) {
+		String id = username + ":" + password;
+		return "Basic " + Base64.getEncoder().encodeToString(id.getBytes(StandardCharsets.UTF_8));
+	}
+
+	private static Map<String, List<String>> redactAuthHeaders(Map<String, List<String>> headers) {
+		LinkedHashMap<String, List<String>> redacted = new LinkedHashMap<>(headers);
+		if (redacted.containsKey("Authorization")) {
+			redacted.put("Authorization", Collections.singletonList("[REDACTED]"));
+		}
+		return redacted;
+	}
+
 	private static boolean isAGithubUrl(URLConnection urlConnection) {
-		String host = urlConnection.getURL().getHost();
-		return host.endsWith("github.com")
-				|| host.endsWith("githubusercontent.com");
+		return isAGithubHost(urlConnection.getURL().getHost());
+	}
+
+	private static boolean isAGithubHost(String host) {
+		return host.equals("github.com") || host.endsWith(".github.com")
+				|| host.equals("githubusercontent.com") || host.endsWith(".githubusercontent.com");
+	}
+
+	private static boolean isAGitlabUrl(URLConnection urlConnection) {
+		return isAGitlabHost(urlConnection.getURL().getHost());
+	}
+
+	private static boolean isAGitlabHost(String host) {
+		return host.equals("gitlab.com") || host.endsWith(".gitlab.com");
+	}
+
+	/**
+	 * Returns Basic credentials (username + password) for the given hostname, or
+	 * {@code null} when no credentials are found.
+	 * <p>
+	 * Lookup chain (most-specific first):
+	 * <ol>
+	 * <li>{@code .netrc} exact host match (including {@code jbang-auth} delegation
+	 * via git-credential or gh-auth)</li>
+	 * <li>{@code GITHUB_TOKEN} / {@code GITLAB_TOKEN} env vars for known hosts</li>
+	 * <li>{@code .netrc} {@code default} entry (catch-all fallback)</li>
+	 * <li>{@code JBANG_AUTH_BASIC_USERNAME/PASSWORD} env vars</li>
+	 * </ol>
+	 * <p>
+	 * Used by both the HTTP download path ({@link #addAuthHeaderIfNeeded}) and the
+	 * Maven resolver ({@link dev.jbang.dependencies.ArtifactResolver}).
+	 *
+	 * @return a two-element array {@code [username, password]}, or {@code null}
+	 */
+	public static String[] getCredentialsForHost(String host) {
+		// 1. .netrc exact host match (most specific)
+		NetrcParser.NetrcEntry entry = getNetrc().getEntry(host).orElse(null);
+		if (entry != null && !entry.isDefault()) {
+			String[] creds = extractCredsFromEntry(entry, host);
+			if (creds != null) {
+				return creds;
+			}
+		}
+
+		// 2. Well-known env vars for specific hosts
+		String githubToken = System.getenv("GITHUB_TOKEN");
+		String gitlabToken = System.getenv("GITLAB_TOKEN");
+		if (isAGithubHost(host) && !isNullOrBlankString(githubToken)) {
+			verboseMsg("Using GITHUB_TOKEN for host: " + host);
+			return new String[] { "", githubToken };
+		} else if (isAGitlabHost(host) && !isNullOrBlankString(gitlabToken)) {
+			verboseMsg("Using GITLAB_TOKEN for host: " + host);
+			return new String[] { "__token__", gitlabToken };
+		}
+
+		// 3. .netrc default entry (catch-all, less specific than env vars)
+		if (entry != null && entry.isDefault()) {
+			String[] creds = extractCredsFromEntry(entry, host);
+			if (creds != null) {
+				return creds;
+			}
+		}
+
+		// 4. Fall back to global basic auth env vars
+		String envUser = System.getenv(JBANG_AUTH_BASIC_USERNAME);
+		String envPass = System.getenv(JBANG_AUTH_BASIC_PASSWORD);
+		if (!isNullOrBlankString(envUser) && !isNullOrBlankString(envPass)) {
+			verboseMsg("Using JBANG_AUTH_BASIC for host: " + host);
+			return new String[] { envUser, envPass };
+		}
+
+		verboseMsg("No credentials found for host: " + host);
+		return null;
+	}
+
+	/**
+	 * Extracts credentials from a single .netrc entry: tries jbang-auth methods in
+	 * order, then login/password. Returns null if nothing yields credentials.
+	 */
+	private static String[] extractCredsFromEntry(NetrcParser.NetrcEntry entry, String host) {
+		String jbangAuth = entry.getJbangAuth();
+		if (!isNullOrBlankString(jbangAuth)) {
+			// Use jbang-auth-host as the lookup host if specified
+			String authHost = !isNullOrBlankString(entry.getJbangAuthHost())
+					? entry.getJbangAuthHost()
+					: host;
+			for (String method : jbangAuth.split(",")) {
+				String[] creds = runAuthMethod(method.trim(), authHost, entry.getLogin());
+				if (creds != null) {
+					return creds;
+				}
+			}
+		}
+		if (!isNullOrBlankString(entry.getLogin()) && !isNullOrBlankString(entry.getPassword())) {
+			verboseMsg("Using .netrc credentials for host: " + host);
+			return new String[] { entry.getLogin(), entry.getPassword() };
+		}
+		return null;
+	}
+
+	private static String[] runAuthMethod(String method, String host, String login) {
+		switch (method) {
+		case "git-credential":
+			return getGitCredentials(host);
+		case "gh-auth":
+			return getGhAuthCredentials(host, login);
+		case "glab-auth":
+			return getGlabAuthCredentials(host, login);
+		default:
+			if (method.startsWith("env.") && method.length() > 4) {
+				return getEnvCredentials(method.substring(4), login);
+			}
+			verboseMsg("Unknown jbang-auth method: " + method);
+			return null;
+		}
+	}
+
+	/**
+	 * Returns a human-readable description of the authentication method that would
+	 * be used for the given URL, or {@code null} if no authentication is
+	 * configured.
+	 */
+	public static String describeAuthMethod(String url) {
+		try {
+			URL u = new URL(url);
+			String host = u.getHost();
+
+			// 1. URL userinfo
+			if (u.getUserInfo() != null) {
+				return "URL credentials";
+			}
+
+			// 2. .netrc exact host match
+			NetrcParser.NetrcEntry entry = getNetrc().getEntry(host).orElse(null);
+			if (entry != null && !entry.isDefault()) {
+				String desc = describeEntry(entry);
+				if (desc != null) {
+					return desc;
+				}
+			}
+
+			// 3. Well-known env vars for specific hosts
+			if (isAGithubHost(host) && !isNullOrBlankString(System.getenv("GITHUB_TOKEN"))) {
+				return "GITHUB_TOKEN";
+			}
+			if (isAGitlabHost(host) && !isNullOrBlankString(System.getenv("GITLAB_TOKEN"))) {
+				return "GITLAB_TOKEN";
+			}
+
+			// 4. .netrc default entry
+			if (entry != null && entry.isDefault()) {
+				String desc = describeEntry(entry);
+				if (desc != null) {
+					return desc;
+				}
+			}
+
+			// 5. Global basic auth env vars
+			if (!isNullOrBlankString(System.getenv(JBANG_AUTH_BASIC_USERNAME))
+					&& !isNullOrBlankString(System.getenv(JBANG_AUTH_BASIC_PASSWORD))) {
+				return "JBANG_AUTH_BASIC_USERNAME/PASSWORD";
+			}
+		} catch (Exception e) {
+			// ignore
+		}
+		return null;
+	}
+
+	private static String describeEntry(NetrcParser.NetrcEntry entry) {
+		if (!isNullOrBlankString(entry.getJbangAuth())) {
+			return entry.getJbangAuth() + " (via .netrc)";
+		}
+		if (!isNullOrBlankString(entry.getLogin()) && !isNullOrBlankString(entry.getPassword())) {
+			return ".netrc";
+		}
+		return null;
 	}
 
 	public static String getDispositionFilename(String disposition) {
@@ -578,6 +1150,9 @@ public class NetUtil {
 		if (Files.isDirectory(dir)) {
 			try (Stream<Path> files = Files.list(dir)) {
 				return files.findFirst().orElse(null);
+			} catch (NoSuchFileException e) {
+				// another download is replacing it right now
+				return null;
 			}
 		} else {
 			return null;

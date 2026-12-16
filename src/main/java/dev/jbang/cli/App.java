@@ -29,6 +29,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
 import dev.jbang.Cache;
+import dev.jbang.ExitException;
 import dev.jbang.Settings;
 import dev.jbang.catalog.CatalogUtil;
 import dev.jbang.dependencies.DependencyUtil;
@@ -36,18 +37,35 @@ import dev.jbang.devkitman.Jdk;
 import dev.jbang.source.Project;
 import dev.jbang.source.ProjectBuilder;
 import dev.jbang.util.CommandBuffer;
+import dev.jbang.util.JavaUtil;
 import dev.jbang.util.NetUtil;
 import dev.jbang.util.UnpackUtil;
 import dev.jbang.util.Util;
 
 @CommandDefinition(name = "app", description = "Manage scripts installed on the user's PATH as commands.", groupCommands = {
 		App.AppInstall.class, App.AppList.class, App.AppUninstall.class,
-		App.AppSetup.class }, generateHelp = true, helpGroup = "Configuration")
+		App.AppSetup.class }, helpGroup = "Configuration")
 public class App extends BaseCommand {
 
 	@Override
 	public Integer doCall() throws IOException {
 		return missingSubcommand();
+	}
+
+	@Override
+	public String prose() {
+		return "Installs scripts, jars, GAVs or aliases as commands on your PATH, so you can run\n"
+				+ "them without typing ${ROOT-COMMAND-NAME}. Run `${ROOT-COMMAND-NAME} app setup` once to put the install folder\n"
+				+ "on your PATH.";
+	}
+
+	@Override
+	public List<String> examples() {
+		return Arrays.asList(
+				"${COMMAND-FULL-NAME} install --name hello hello.java",
+				"${COMMAND-FULL-NAME} list",
+				"${COMMAND-FULL-NAME} uninstall hello",
+				"${COMMAND-FULL-NAME} setup");
 	}
 
 	public static void deleteCommandFiles(String name) {
@@ -60,9 +78,10 @@ public class App extends BaseCommand {
 		}
 	}
 
-	@CommandDefinition(name = "install", description = "Install a script as a command.", generateHelp = true)
+	@CommandDefinition(name = "install", description = "Install a script as a command.")
 	public static class AppInstall extends BaseBuildCommand {
-		private static final String jbangUrl = "https://www.jbang.dev/releases/latest/download/jbang.zip";
+
+		private static final String jbangDownloadBaseUrl = "https://www.jbang.dev/releases/latest/download/";
 
 		@Mixin
 		RunMixin runMixin;
@@ -81,21 +100,21 @@ public class App extends BaseCommand {
 
 		@Override
 		public Integer doCall() throws IOException {
-			scriptMixin.validate();
 			boolean installed = false;
 			try {
 				if ("jbang".equals(scriptMixin.scriptOrFile)) {
 					if (name != null && !"jbang".equals(name)) {
-						throw new ExitException(EXIT_INVALID_INPUT,
+						throw new ExitException(ExitException.EXIT_INVALID_INPUT,
 								"It's not possible to install jbang with a different name");
 					}
 					installed = installJBang(force);
 				} else {
 					if ("jbang".equals(name)) {
-						throw new ExitException(EXIT_INVALID_INPUT, "jbang is a reserved name.");
+						throw new ExitException(ExitException.EXIT_INVALID_INPUT, "jbang is a reserved name.");
 					}
 					if (name != null && !CatalogUtil.isValidName(name)) {
-						throw new ExitException(EXIT_INVALID_INPUT, "Not a valid command name: '" + name + "'");
+						throw new ExitException(ExitException.EXIT_INVALID_INPUT,
+								"Not a valid command name: '" + name + "'");
 					}
 					installed = install();
 				}
@@ -105,9 +124,9 @@ public class App extends BaseCommand {
 					}
 				}
 			} catch (IOException e) {
-				throw new ExitException(EXIT_INTERNAL_ERROR, "Could not install command", e);
+				throw new ExitException(ExitException.EXIT_INTERNAL_ERROR, "Could not install command", e);
 			}
-			return EXIT_OK;
+			return ExitException.EXIT_OK;
 		}
 
 		private List<String> collectRunOptions() {
@@ -213,6 +232,7 @@ public class App extends BaseCommand {
 		public static boolean installJBang(boolean force) throws IOException {
 			Path binDir = Settings.getConfigBinDir();
 			boolean managedJBang = Files.exists(binDir.resolve("jbang.jar"));
+			boolean useNative = shouldUseNative();
 
 			if (!force && (managedJBang || Util.searchPath("jbang") != null)) {
 				Util.infoMsg("jbang is already available, re-run with --force to install anyway.");
@@ -224,27 +244,28 @@ public class App extends BaseCommand {
 					Util.withCacheEvict(() -> {
 						// Download JBang and unzip to ~/.jbang/bin/
 						Util.infoMsg("Downloading and installing jbang...");
-						Path zipFile = NetUtil.downloadAndCacheFile(jbangUrl);
+						Path zipFile = NetUtil.downloadAndCacheFile(getJBangUrl(useNative));
 						Path urlsDir = Settings.getCacheDir(Cache.CacheClass.urls);
 						Util.deletePath(urlsDir.resolve("jbang"), true);
 						UnpackUtil.unpack(zipFile, urlsDir);
 						App.deleteCommandFiles("jbang");
 						Path fromDir = urlsDir.resolve("jbang").resolve("bin");
-						copyJBangFiles(fromDir, binDir);
+						copyJBangFiles(fromDir, binDir, useNative);
 						return 0;
 					});
 				} else {
 					Path jar = Util.getJarLocation();
 					// TODO: this is duplicated in Wrapper.java - should be more shared.
-					if (!jar.toString().endsWith(".jar") && !jar.toString().endsWith(".bin")
-							&& !jar.toString().endsWith(".bin.exe")) {
-						throw new ExitException(EXIT_GENERIC_ERROR, "Could not determine jbang location from " + jar);
+					String jarName = jar.getFileName().toString();
+					if (!jarName.endsWith(".jar") && !jarName.contains("jbang.bin")) {
+						throw new ExitException(ExitException.EXIT_GENERIC_ERROR,
+								"Could not determine jbang location from " + jar);
 					}
 					Path fromDir = jar.getParent();
 					if (fromDir.endsWith(".jbang")) {
 						fromDir = fromDir.getParent();
 					}
-					copyJBangFiles(fromDir, binDir);
+					copyLocalJBangFiles(fromDir, binDir, useNative);
 				}
 			} else {
 				Util.infoMsg("jbang is already installed.");
@@ -252,14 +273,69 @@ public class App extends BaseCommand {
 			return true;
 		}
 
-		private static void copyJBangFiles(Path from, Path to) throws IOException {
+		static boolean shouldUseNative() {
+			return JavaUtil.inNativeImage() || Boolean.parseBoolean(System.getenv(Settings.ENV_USE_NATIVE));
+		}
+
+		static String getJBangUrl(boolean useNative) {
+			return jbangDownloadBaseUrl + (useNative ? "jbang-" + getNativePlatform() + ".zip" : "jbang.zip");
+		}
+
+		static String getNativeBinaryName() {
+			String name = "jbang.bin-" + getNativePlatform();
+			return Util.isWindows() ? name + ".exe" : name;
+		}
+
+		private static String getNativePlatform() {
+			String os = Util.getOS().name();
+			if (os.equals("alpine_linux")) {
+				os = "linux";
+			}
+			String arch = Util.getArch().name();
+			if (arch.equals("arm64")) {
+				arch = "aarch64";
+			}
+			return os + "-" + arch;
+		}
+
+		// A local jbang distribution might not include the native binary, in which
+		// case we install the jar like before instead of failing
+		static void copyLocalJBangFiles(Path from, Path to, boolean useNative) throws IOException {
+			if (useNative && !Files.isRegularFile(from.resolve(getNativeBinaryName()))) {
+				Util.warnMsg("Native binary " + getNativeBinaryName() + " not found in " + from
+						+ ", installing the jar only");
+				useNative = false;
+				// the launchers prefer an existing native binary over the jar, so an older one
+				// left behind (or staged as .new on Windows) would keep running instead of the
+				// version we install now
+				Path oldNative = to.resolve(getNativeBinaryName());
+				try {
+					Files.deleteIfExists(oldNative.resolveSibling(oldNative.getFileName() + ".new"));
+					Files.deleteIfExists(oldNative);
+				} catch (IOException e) {
+					Util.warnMsg("Could not remove the older native binary " + oldNative
+							+ ", it will keep being used while JBANG_USE_NATIVE=true. Remove it or update again once no other jbang is running.");
+				}
+			}
+			copyJBangFiles(from, to, useNative);
+		}
+
+		static void copyJBangFiles(Path from, Path to, boolean useNative) throws IOException {
 			to.toFile().mkdirs();
-			Stream.of("jbang", "jbang.cmd", "jbang.ps1", "jbang.jar")
+			Stream<String> files = Stream.of("jbang", "jbang.cmd", "jbang.ps1", "jbang.jar");
+			if (useNative) {
+				files = Stream.concat(files, Stream.of(getNativeBinaryName()));
+			}
+			files
 				.map(Paths::get)
 				.forEach(f -> {
 					try {
 						Path fromp = from.resolve(f);
 						Path top = to.resolve(f);
+						if (Util.isWindows() && f.endsWith("jbang.cmd") && Files.isRegularFile(top)) {
+							top = top.resolveSibling(top.getFileName() + ".new");
+							Util.verboseMsg("Staging the Windows command launcher update: " + top);
+						}
 						if (f.endsWith("jbang.jar")) {
 							if (!Files.isReadable(fromp)) {
 								fromp = from.resolve(".jbang/jbang.jar");
@@ -267,17 +343,61 @@ public class App extends BaseCommand {
 							if (Util.isWindows() && Files.isRegularFile(top)) {
 								top = to.resolve("jbang.jar.new");
 							}
+						} else if (Util.isWindows() && f.toString().equals(getNativeBinaryName())
+								&& Files.isRegularFile(top)) {
+							top = to.resolve(f.toString() + ".new");
 						}
 						Files.copy(fromp, top, StandardCopyOption.REPLACE_EXISTING,
 								StandardCopyOption.COPY_ATTRIBUTES);
 					} catch (IOException e) {
-						throw new ExitException(EXIT_GENERIC_ERROR, "Could not copy " + f.toString(), e);
+						throw new ExitException(ExitException.EXIT_GENERIC_ERROR, "Could not copy " + f.toString(), e);
 					}
 				});
+			if (Util.isWindows() && Util.getShell() != Util.Shell.cmd) {
+				replaceStagedCmdLauncher(to);
+			}
+		}
+
+		static String cmdLauncherUpdateCommand() {
+			if (!Util.isWindows() || Util.getShell() != Util.Shell.cmd) {
+				return null;
+			}
+			Path launcher = Settings.getConfigBinDir().resolve("jbang.cmd");
+			Path launcherUpdate = launcher.resolveSibling(launcher.getFileName() + ".new");
+			if (!Files.isRegularFile(launcherUpdate)) {
+				return null;
+			}
+			String moveCommand = CommandBuffer.of("move", "/y", launcherUpdate.toString(), launcher.toString())
+				.shell(Util.Shell.cmd)
+				.asCommandLine();
+			return moveCommand + " > nul 2>&1 && exit /b 0 || exit /b 1";
+		}
+
+		private static void replaceStagedCmdLauncher(Path binDir) throws IOException {
+			Path launcher = binDir.resolve("jbang.cmd");
+			Path launcherUpdate = launcher.resolveSibling(launcher.getFileName() + ".new");
+			if (Files.isRegularFile(launcherUpdate)) {
+				Files.move(launcherUpdate, launcher, StandardCopyOption.REPLACE_EXISTING);
+			}
+		}
+
+		@Override
+		public String prose() {
+			return "Creates a command that runs the given script, jar, GAV or alias, keeping any run\n"
+					+ "options you pass. It is built up front unless you use --no-build.";
+		}
+
+		@Override
+		public List<String> examples() {
+			return Arrays.asList(
+					"${COMMAND-FULL-NAME} hello.java",
+					"${COMMAND-FULL-NAME} --name search gavsearch@jbangdev",
+					"${COMMAND-FULL-NAME} --name blaze com.fizzed:blaze-lite:RELEASE",
+					"${COMMAND-FULL-NAME} --native --name mytool mytool.java");
 		}
 	}
 
-	@CommandDefinition(name = "list", description = "Lists installed commands.", generateHelp = true)
+	@CommandDefinition(name = "list", description = "Lists installed commands.")
 	public static class AppList extends BaseCommand {
 
 		@Option(name = "format", description = "Specify output format ('text' or 'json')")
@@ -291,7 +411,7 @@ public class App extends BaseCommand {
 			} else {
 				listCommandFiles().forEach(app -> System.out.println(app.name));
 			}
-			return EXIT_OK;
+			return ExitException.EXIT_OK;
 		}
 
 		static class AppOut {
@@ -325,7 +445,7 @@ public class App extends BaseCommand {
 		}
 	}
 
-	@CommandDefinition(name = "uninstall", description = "Removes a previously installed command.", generateHelp = true)
+	@CommandDefinition(name = "uninstall", description = "Removes a previously installed command.")
 	public static class AppUninstall extends BaseCommand {
 
 		@Argument(paramLabel = "name", index = "0", arity = "1", description = "The name of the command", required = true)
@@ -336,10 +456,10 @@ public class App extends BaseCommand {
 			if (commandFilesExist(name)) {
 				App.deleteCommandFiles(name);
 				Util.infoMsg("Command removed: " + name);
-				return EXIT_OK;
+				return ExitException.EXIT_OK;
 			} else {
 				Util.infoMsg("Command not found: " + name);
-				return EXIT_INVALID_INPUT;
+				return ExitException.EXIT_INVALID_INPUT;
 			}
 		}
 
@@ -353,10 +473,10 @@ public class App extends BaseCommand {
 		}
 	}
 
-	@CommandDefinition(name = "setup", description = "Make jbang commands available for the user.", generateHelp = true)
+	@CommandDefinition(name = "setup", description = "Make jbang commands available for the user.")
 	public static class AppSetup extends BaseCommand {
 
-		@Option(name = "java", negatable = true, description = "Add JBang's Java to the user's environment as well")
+		@Option(name = "java", hasValue = false, negatable = true, description = "Add JBang's Java to the user's environment as well")
 		Boolean java;
 
 		@Option(name = "force", hasValue = false, description = "Force setup to be performed even when existing configuration has been detected")
@@ -403,7 +523,7 @@ public class App extends BaseCommand {
 				Jdk defJdk = defaultJdkManager().getDefaultJdk();
 				if (defJdk == null) {
 					Util.infoMsg("No default JDK set, use 'jbang jdk default <version>' to set one.");
-					return EXIT_UNEXPECTED_STATE;
+					return ExitException.EXIT_UNEXPECTED_STATE;
 				}
 				jdkHome = Settings.getDefaultJdkDir();
 			}
@@ -464,7 +584,8 @@ public class App extends BaseCommand {
 				Util.infoMsg("JBang environment setup completed...");
 			} else if (chatty) {
 				Util.infoMsg("JBang is already available in PATH.");
-				Util.infoMsg("(You can use --force to perform the setup anyway)");
+				Util.infoMsg("You can use --force to update your shell environment files anyway.");
+				Util.infoMsg("To update JBang itself, run: jbang version --update");
 			}
 			if (Util.getShell() == Util.Shell.bash) {
 				if (changed) {
@@ -481,9 +602,9 @@ public class App extends BaseCommand {
 			}
 			if (!cmd.isEmpty()) {
 				System.out.println(cmd);
-				return EXIT_EXECUTE;
+				return ExitException.EXIT_EXECUTE;
 			} else {
-				return EXIT_OK;
+				return ExitException.EXIT_OK;
 			}
 		}
 
@@ -516,9 +637,7 @@ public class App extends BaseCommand {
 		private static boolean changeBashOrZshRcScript(Path binDir, Path javaHome, Path rcFile) {
 			try {
 				// Detect if JBang has already been set up before
-				boolean jbangFound = Files.exists(rcFile)
-						&& Files.lines(rcFile)
-							.anyMatch(ln -> ln.trim().startsWith("#") && ln.toLowerCase().contains("jbang"));
+				boolean jbangFound = hasJBangSetup(rcFile);
 				if (!jbangFound) {
 					// Add lines to add JBang to PATH
 					String lines = "\n# Add JBang to environment\n" +
@@ -542,6 +661,15 @@ public class App extends BaseCommand {
 			return false;
 		}
 
+		static boolean hasJBangSetup(Path rcFile) throws IOException {
+			if (!Files.exists(rcFile)) {
+				return false;
+			}
+			try (Stream<String> lines = Files.lines(rcFile)) {
+				return lines.anyMatch(ln -> ln.trim().startsWith("#") && ln.toLowerCase().contains("jbang"));
+			}
+		}
+
 		private static Path getHome() {
 			return Paths.get(System.getProperty("user.home"));
 		}
@@ -557,6 +685,19 @@ public class App extends BaseCommand {
 			} else {
 				return path.toString();
 			}
+		}
+
+		@Override
+		public String prose() {
+			return "Adds the folder holding installed commands to your PATH (and optionally jbang's\n"
+					+ "Java) by updating your shell setup. Open a new shell afterwards.";
+		}
+
+		@Override
+		public List<String> examples() {
+			return Arrays.asList(
+					"${COMMAND-FULL-NAME}",
+					"${COMMAND-FULL-NAME} --java");
 		}
 	}
 }

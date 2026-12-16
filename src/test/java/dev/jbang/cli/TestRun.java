@@ -3,7 +3,7 @@ package dev.jbang.cli;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
-import static dev.jbang.cli.BaseCommand.EXIT_EXECUTE;
+import static dev.jbang.ExitException.EXIT_EXECUTE;
 import static dev.jbang.source.Project.ATTR_AGENT_CLASS;
 import static dev.jbang.source.Project.ATTR_PREMAIN_CLASS;
 import static dev.jbang.util.JavaUtil.defaultJdkManager;
@@ -63,6 +63,7 @@ import com.github.tomakehurst.wiremock.client.WireMock;
 
 import dev.jbang.BaseTest;
 import dev.jbang.Cache;
+import dev.jbang.ExitException;
 import dev.jbang.Settings;
 import dev.jbang.catalog.Alias;
 import dev.jbang.catalog.Catalog;
@@ -80,6 +81,7 @@ import dev.jbang.source.ProjectBuilder;
 import dev.jbang.source.Source;
 import dev.jbang.source.buildsteps.JarBuildStep;
 import dev.jbang.source.generators.JshCmdGenerator;
+import dev.jbang.source.generators.NativeCmdGenerator;
 import dev.jbang.source.sources.JavaSource;
 import dev.jbang.util.CommandBuffer;
 import dev.jbang.util.JavaUtil;
@@ -241,6 +243,38 @@ public class TestRun extends BaseTest {
 	}
 
 	@Test
+	void testMarkdownWithMainMethod() throws IOException {
+		Path readme = jbangTempDir.resolve("readme.md");
+		writeString(readme,
+				"```java\nclass Readme {\n    public static void main(String... args) {\n        System.out.println(\"Hello\");\n    }\n}\n```\n");
+
+		Run run = JBang.parseCommand("run", readme.toString());
+		Project prj = run.createProjectBuilderForRun().build(readme.toString());
+		CmdGeneratorBuilder genb = Project.codeBuilder(BuildContext.forProject(prj)).build();
+
+		String result = run.updateGeneratorForRun(genb).build().generate();
+
+		assertThat(result, matchesPattern("^.*java(.exe(\\^\\\")?)? .*$"));
+		assertThat(result, containsString("Readme"));
+	}
+
+	@Test
+	void testMarkdownWithUnnamedMainMethod() throws Exception {
+		assumeTrue(JavaUtil.getCurrentMajorJavaVersion() >= 25);
+		Path readme = jbangTempDir.resolve("readme.md");
+		writeString(readme,
+				"```java\nvoid main() {\n    System.out.println(\"Hello unnamed\");\n}\n```\n");
+
+		CaptureResult<Integer> result = checkedRun(readme.toString());
+
+		// markdown with a main method must be built as a java app (jar), not run via
+		// jshell
+		assertThat(result.out, containsString("-classpath"));
+		assertThat(result.out, containsString(".jar"));
+		assertThat(result.out, not(containsString("jshell")));
+	}
+
+	@Test
 	void testMarkdownWindows() throws IOException {
 		Path readmeFileOrg = examplesTestFolder.resolve("readme.md");
 		String readmeText = Util.readString(readmeFileOrg);
@@ -389,13 +423,28 @@ public class TestRun extends BaseTest {
 		Project code = pb.build(jar);
 
 		assertThat(code.getResourceRef().getFile().toString(),
-				matchesPattern(".*jbang_tests_maven.*codegen-4.6.3.jar"));
+				matchesPattern(".*" + Pattern.quote(mavenTempDir.getFileName().toString()) + ".*codegen-4.6.3.jar"));
 
 		ExitException e = Assertions.assertThrows(ExitException.class,
 				() -> run.updateGeneratorForRun(CmdGenerator.builder(code)).build().generate());
 
 		assertThat(e.getMessage(), startsWith("No main class"));
 		assertThat(e.getMessage(), containsString("- picocli.codegen.docgen.manpage.ManPageGenerator"));
+	}
+
+	@Test
+	void testGAVDependenciesAreResolvedOnceWhenFresh() throws Exception {
+		environmentVariables.clear("JAVA_HOME");
+		Util.setFresh(true);
+
+		CaptureResult<Project> result = captureOutput(() -> {
+			Run run = JBang.parseCommand("run", "--fresh", "info.picocli:picocli-codegen:4.6.3");
+			Project project = run.createProjectBuilderForRun().build("info.picocli:picocli-codegen:4.6.3");
+			BuildContext.forProject(project).resolveClassPath();
+			return project;
+		});
+
+		assertThat(result.err.split("Resolving dependencies\\.\\.\\.", -1).length - 1, equalTo(1));
 	}
 
 	@Test
@@ -411,7 +460,7 @@ public class TestRun extends BaseTest {
 		Project code = pb.build(jar);
 
 		assertThat(code.getResourceRef().getFile().toString(),
-				matchesPattern(".*jbang_tests_maven.*codegen-4.6.3.jar"));
+				matchesPattern(".*" + Pattern.quote(mavenTempDir.getFileName().toString()) + ".*codegen-4.6.3.jar"));
 
 		String result = run.updateGeneratorForRun(CmdGenerator.builder(code)).build().generate();
 		assertThat(result, matchesPattern("^.*jshell(.exe(\\^\")?)?.*"));
@@ -470,12 +519,28 @@ public class TestRun extends BaseTest {
 		Project code = pb.build(jar);
 
 		assertThat(code.getResourceRef().getFile().toString(),
-				matchesPattern(".*jbang_tests_maven.*eclipse.jgit.pgm.*.jar"));
+				matchesPattern(
+						".*" + Pattern.quote(mavenTempDir.getFileName().toString()) + ".*eclipse.jgit.pgm.*.jar"));
 
 		run.updateGeneratorForRun(CmdGenerator.builder(code)).build().generate();
 
 		assertThat(code.getMainClass(), equalTo("org.eclipse.jgit.pgm.Main"));
 
+	}
+
+	@Test
+	void testGAVJarIsOnTheClassPathOnce() throws IOException {
+		environmentVariables.clear("JAVA_HOME");
+		String jar = "com.github.lalyos:jfiglet:0.0.9";
+
+		Run run = JBang.parseCommand("run", jar);
+
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project code = pb.build(jar);
+
+		String cmd = run.updateGeneratorForRun(CmdGenerator.builder(code)).build().generate();
+
+		assertThat(cmd.split(Pattern.quote("jfiglet-0.0.9.jar"), -1).length - 1, equalTo(1));
 	}
 
 	@Test
@@ -495,7 +560,7 @@ public class TestRun extends BaseTest {
 		assertThat(cmd, endsWith("picocli.codegen.aot.graalvm.ReflectionConfigGenerator"));
 
 		assertThat(code.getResourceRef().getFile().toString(),
-				matchesPattern(".*jbang_tests_maven.*codegen-4.6.3.jar"));
+				matchesPattern(".*" + Pattern.quote(mavenTempDir.getFileName().toString()) + ".*codegen-4.6.3.jar"));
 
 		assertThat(cmd, matchesPattern(".* -classpath .*picocli-4.6.3.jar.*"));
 		assertThat(cmd, not(containsString(" -jar ")));
@@ -518,7 +583,7 @@ public class TestRun extends BaseTest {
 		assertThat(cmd, endsWith("info.picocli.codegen/picocli.codegen.aot.graalvm.ReflectionConfigGenerator"));
 
 		assertThat(code.getResourceRef().getFile().toString(),
-				matchesPattern(".*jbang_tests_maven.*codegen-4.6.3.jar"));
+				matchesPattern(".*" + Pattern.quote(mavenTempDir.getFileName().toString()) + ".*codegen-4.6.3.jar"));
 
 		assertThat(cmd, matchesPattern(".* -p .*picocli-4.6.3.jar.*"));
 		assertThat(cmd, not(containsString(" -jar ")));
@@ -865,6 +930,27 @@ public class TestRun extends BaseTest {
 	}
 
 	@Test
+	void testGenArgsEscapesProperties() {
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("dir", "C:\\temp\\new")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"dir\",\"C:\\\\temp\\\\new\");"));
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("msg", "say \"hi\"")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"msg\",\"say \\\"hi\\\"\");"));
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("a\\b", "x")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"a\\\\b\",\"x\");"));
+
+		assertThat(JshCmdGenerator.generateArgs(Collections.emptyList(),
+				Collections.singletonMap("plain.key", "plain value")),
+				equalTo("String[] args = {  }\nSystem.setProperty(\"plain.key\",\"plain value\");"));
+
+	}
+
+	@Test
 	void testBuildPom(@TempDir File output) throws IOException, ParserConfigurationException, SAXException {
 
 		String base = "///usr/bin/env jbang \"$0\" \"$@\" ; exit $?\n" +
@@ -1199,6 +1285,24 @@ public class TestRun extends BaseTest {
 					() -> run.updateGeneratorForRun(CmdGenerator.builder(code)).build().generate());
 			assertThat(cap.err, containsString("ClassDataSharing can only be used on Java versions 13 and later"));
 		}
+	}
+
+	@Test
+	void testCDSCreatesArchiveFolderForJar() throws IOException {
+		assumeTrue(JavaUtil.getCurrentMajorJavaVersion() >= 13);
+		String jar = examplesTestFolder.resolve("hellojar.jar").toAbsolutePath().toString();
+
+		Run run = JBang.parseCommand("run", "--cds", jar);
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		pb.mainClass("fakemain");
+		Project prj = pb.build(jar);
+		Path jsaDir = BuildContext.forProject(prj).getJsaFile().getParent();
+		assertThat(Files.exists(jsaDir), is(false));
+
+		String commandLine = run.updateGeneratorForRun(CmdGenerator.builder(prj)).build().generate();
+
+		assertThat(commandLine, containsString("-XX:ArchiveClassesAtExit="));
+		assertThat(Files.isDirectory(jsaDir), is(true));
 	}
 
 	@Test
@@ -1919,6 +2023,51 @@ public class TestRun extends BaseTest {
 	}
 
 	@Test
+	void testJVMOptsShortAttached() throws IOException {
+		String arg = new File(examplesTestFolder.toFile(), "helloworld.java").getAbsolutePath();
+		Run run = JBang.parseCommand("run", "-R-Xmx4G", "-R-Xms2G", arg);
+
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		pb.mainClass("fakemain");
+
+		Project prj = pb.build(arg);
+		String line = run.updateGeneratorForRun(CmdGenerator.builder(prj)).build().generate();
+
+		assertThat(line, containsString("-Xmx4G"));
+		assertThat(line, containsString("-Xms2G"));
+	}
+
+	@Test
+	void testJVMOptsShortSpace() throws IOException {
+		String arg = new File(examplesTestFolder.toFile(), "helloworld.java").getAbsolutePath();
+		Run run = JBang.parseCommand("run", "-R", "-Xmx4G", "-R", "-Xms2G", arg);
+
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		pb.mainClass("fakemain");
+
+		Project prj = pb.build(arg);
+		String line = run.updateGeneratorForRun(CmdGenerator.builder(prj)).build().generate();
+
+		assertThat(line, containsString("-Xmx4G"));
+		assertThat(line, containsString("-Xms2G"));
+	}
+
+	@Test
+	void testJVMOptsShortEquals() throws IOException {
+		String arg = new File(examplesTestFolder.toFile(), "helloworld.java").getAbsolutePath();
+		Run run = JBang.parseCommand("run", "-R=-Xmx4G", "-R=-Xms2G", arg);
+
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		pb.mainClass("fakemain");
+
+		Project prj = pb.build(arg);
+		String line = run.updateGeneratorForRun(CmdGenerator.builder(prj)).build().generate();
+
+		assertThat(line, containsString("-Xmx4G"));
+		assertThat(line, containsString("-Xms2G"));
+	}
+
+	@Test
 	void testJavaFXViaFileDeps() throws IOException {
 		Path fileref = examplesTestFolder.resolve("SankeyPlotTestWithDeps.java").toAbsolutePath();
 
@@ -1980,7 +2129,8 @@ public class TestRun extends BaseTest {
 
 		// todo fix so --deps can use system properties
 		Run run = JBang.parseCommand("run",
-				"--java", "11",
+				// use the running JDK so we don't trigger a JDK download
+				"--java", String.valueOf(JavaUtil.getCurrentMajorJavaVersion()),
 				"--deps", "org.openjfx:javafx-graphics:17:${os.detected.jfxname}",
 				"--deps", "org.openjfx:javafx-controls:17:${os.detected.jfxname}",
 				"--deps", "eu.hansolo.fx:charts:RELEASE",
@@ -2103,27 +2253,28 @@ public class TestRun extends BaseTest {
 			run.updateGeneratorForRun(code.codeBuilder().build()).build().generate();
 			fail("Should have thrown exception");
 		} catch (ExitException e) {
-			StringWriter sw = new StringWriter();
-			e.printStackTrace(new PrintWriter(sw));
-			assertThat(sw.toString(), containsString("in acme"));
-			assertThat(sw.toString(), not(containsString("in mavencentral=")));
+			// Walk the full cause chain for the repo name — the message may
+			// appear at different nesting levels depending on the resolver
+			String fullMessage = collectMessages(e);
+			assertThat(fullMessage, containsString("acme"));
+			assertThat(fullMessage, not(containsString("mavencentral=")));
 		}
 	}
 
 	@Test
-	void testBuildMissingScript() {
-		assertThrows(ExitException.class, () -> {
-			Build build = JBang.parseCommand("build");
-			build.doCall();
-		});
+	void testBuildMissingScript() throws Exception {
+		CaptureResult<Integer> result = captureOutput(() -> JBang.execute("build"));
+		assertThat(result.result, equalTo(ExitException.EXIT_INVALID_INPUT));
+		assertThat(result.err, containsString("Missing required parameter"));
+		assertThat(result.err, containsString("Usage:"));
 	}
 
 	@Test
-	void testRunMissingScript() {
-		assertThrows(ExitException.class, () -> {
-			Run run = JBang.parseCommand("run");
-			run.doCall();
-		});
+	void testRunMissingScript() throws Exception {
+		CaptureResult<Integer> result = captureOutput(() -> JBang.execute("run"));
+		assertThat(result.result, equalTo(ExitException.EXIT_INVALID_INPUT));
+		assertThat(result.err, containsString("Missing required parameter"));
+		assertThat(result.err, containsString("Usage:"));
 	}
 
 	@Test
@@ -2426,7 +2577,8 @@ public class TestRun extends BaseTest {
 		Project code = pb.build(jar);
 
 		// assertThat(code.getResourceRef().getFile().toString(),
-		// matchesPattern(".*jbang_tests_maven.*codegen-4.6.3.jar"));
+		// matchesPattern(".*" + Pattern.quote(mavenTempDir.getFileName().toString()) +
+		// ".*codegen-4.6.3.jar"));
 
 		ExitException e = Assertions.assertThrows(ExitException.class,
 				() -> run.updateGeneratorForRun(CmdGenerator.builder(code)).build().generate());
@@ -2701,6 +2853,104 @@ public class TestRun extends BaseTest {
 		}
 	}
 
+	@Test
+	void testNativeWarningShowsOnlyTheFlagOfAnOption() {
+		assertThat(NativeCmdGenerator.redactOption("-Dapi.token=secret"), equalTo("-Dapi.token"));
+		assertThat(NativeCmdGenerator.redactOption("-javaagent:/home/me/agent.jar"), equalTo("-javaagent"));
+		assertThat(NativeCmdGenerator.redactOption("-javaagent:/home/me/agent.jar=key=secret"),
+				equalTo("-javaagent"));
+		assertThat(NativeCmdGenerator.redactOption("-agentlib:jdwp=transport=dt_socket,address=4004"),
+				equalTo("-agentlib"));
+		assertThat(NativeCmdGenerator.redactOption("-Xbootclasspath/a:/secret/path.jar"),
+				equalTo("-Xbootclasspath/a"));
+		assertThat(NativeCmdGenerator.redactOption("-Xlog:gc*:file=/tmp/gc.log"), equalTo("-Xlog"));
+		assertThat(NativeCmdGenerator.redactOption("--add-opens=java.base/java.lang=ALL-UNNAMED"),
+				equalTo("--add-opens"));
+		// the ':' after -XX is part of the flag
+		assertThat(NativeCmdGenerator.redactOption("-XX:+UseG1GC"), equalTo("-XX:+UseG1GC"));
+		assertThat(NativeCmdGenerator.redactOption("-XX:HeapDumpPath=/secret/dir"), equalTo("-XX:HeapDumpPath"));
+		assertThat(NativeCmdGenerator.redactOption("-XX:OnError=sh:/secret.sh"), equalTo("-XX:OnError"));
+		// no separator: nothing to remove
+		assertThat(NativeCmdGenerator.redactOption("-Xmx256m"), equalTo("-Xmx256m"));
+		assertThat(NativeCmdGenerator.redactOption("--enable-preview"), equalTo("--enable-preview"));
+		// a separate value, as in "-cp /secret/path"
+		assertThat(NativeCmdGenerator.redactOption("/secret/path"), equalTo("<arg>"));
+	}
+
+	@Test
+	void testNativeWarnsOnIgnoredPropertiesAndRuntimeOptions() throws Exception {
+		Path src = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Run run = JBang.parseCommand("run", "--native", "-Dapi.token=secretValue", "--runtime-option=-Xmx256m",
+				"--runtime-option=-Druntime.token=runtimeSecret",
+				"--runtime-option=-javaagent:/secret/agent.jar", src.toString());
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project prj = pb.build(src.toString());
+		BuildContext ctx = BuildContext.forProject(prj);
+		Path nativeImage = ctx.getNativeImageFile();
+		Files.createDirectories(nativeImage.getParent());
+		Files.write(nativeImage, new byte[0]);
+		try {
+			CaptureResult<String> cap = captureOutput(
+					() -> run.updateGeneratorForRun(CmdGenerator.builder(ctx)).build().generate());
+			assertThat(cap.result, containsString(nativeImage.toString()));
+			assertThat(cap.err,
+					containsString("Properties are not passed when running in native mode; ignoring: -Dapi.token"));
+			assertThat(cap.err, not(containsString("secretValue")));
+			assertThat(cap.err,
+					containsString("Runtime options are not passed when running in native mode; ignoring:"));
+			assertThat(cap.err, containsString("-Xmx256m"));
+			assertThat(cap.err, containsString("-Dfoo"));
+			assertThat(cap.err, containsString("-Dbar"));
+			assertThat(cap.err, containsString("-Druntime.token"));
+			assertThat(cap.err, not(containsString("runtimeSecret")));
+			assertThat(cap.err, containsString("-javaagent"));
+			assertThat(cap.err, not(containsString("/secret/agent.jar")));
+			assertThat(cap.err, not(containsString("=bar")));
+			assertThat(cap.err, not(containsString("aap noot mies")));
+		} finally {
+			Files.deleteIfExists(nativeImage);
+		}
+	}
+
+	@Test
+	void testNativeWithoutOptionsProducesNoIgnoredOptionsWarning() throws Exception {
+		Path src = examplesTestFolder.resolve("foo.java").toAbsolutePath();
+		Run run = JBang.parseCommand("run", "--native", src.toString());
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project prj = pb.build(src.toString());
+		BuildContext ctx = BuildContext.forProject(prj);
+		Path nativeImage = ctx.getNativeImageFile();
+		Files.createDirectories(nativeImage.getParent());
+		Files.write(nativeImage, new byte[0]);
+		try {
+			CaptureResult<String> cap = captureOutput(
+					() -> run.updateGeneratorForRun(CmdGenerator.builder(ctx)).build().generate());
+			assertThat(cap.result, containsString(nativeImage.toString()));
+			assertThat(cap.err, not(containsString("Properties are not passed when running in native mode")));
+			assertThat(cap.err, not(containsString("Runtime options are not passed when running in native mode")));
+		} finally {
+			Files.deleteIfExists(nativeImage);
+		}
+	}
+
+	@Test
+	void testNativeFallbackToJavaDoesNotWarnAboutIgnoredOptions() throws Exception {
+		Path src = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		Run run = JBang.parseCommand("run", "--native", "-Dbaz=qux", "--runtime-option=-Xmx256m", src.toString());
+		ProjectBuilder pb = run.createProjectBuilderForRun();
+		Project prj = pb.build(src.toString());
+		BuildContext ctx = BuildContext.forProject(prj);
+		Files.deleteIfExists(ctx.getNativeImageFile());
+
+		CaptureResult<String> cap = captureOutput(
+				() -> run.updateGeneratorForRun(CmdGenerator.builder(ctx)).mainClass("helloworld").build().generate());
+		assertThat(cap.result, containsString("-Dbaz=qux"));
+		assertThat(cap.result, containsString("-Xmx256m"));
+		assertThat(cap.err, containsString("native built image not found - running in java mode."));
+		assertThat(cap.err, not(containsString("Properties are not passed when running in native mode")));
+		assertThat(cap.err, not(containsString("Runtime options are not passed when running in native mode")));
+	}
+
 	private Path createJar(Path outputDir, String buildJdk, Map<String, String> manifestAttributes) throws IOException {
 		Path jar = outputDir.resolve("manifest-test.jar");
 		Manifest manifest = new Manifest();
@@ -2713,5 +2963,16 @@ public class TestRun extends BaseTest {
 			// Manifest-only JAR is enough for command generation tests.
 		}
 		return jar;
+	}
+
+	private static String collectMessages(Throwable t) {
+		StringBuilder sb = new StringBuilder();
+		while (t != null) {
+			if (t.getMessage() != null) {
+				sb.append(t.getMessage()).append('\n');
+			}
+			t = t.getCause();
+		}
+		return sb.toString();
 	}
 }

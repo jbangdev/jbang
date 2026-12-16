@@ -5,10 +5,10 @@ open := if os() == "macos" { "open" } else if os() == "windows" { "start" } else
 
 # build without tests
 build *args:
-    ./gradlew spotlessApply installDist -x test {{args}}
+    ./gradlew format installDist -x test {{args}}
 
 format:
-    ./gradlew spotlessApply
+    ./gradlew format
 
 # run tests
 test *args:
@@ -33,7 +33,7 @@ itest *args:
 jbang *args:
     PATH="build/install/jbang/bin:$PATH" jbang {{args}}
 
-# open interactive shell with jbang completion (zsh, bash, or fish)
+# open interactive shell with jbang completion (zsh, bash, fish, or pwsh)
 [no-exit-message]
 shell sh="zsh":
     {{preitest}}

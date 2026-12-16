@@ -1,4 +1,4 @@
-= JBANG-EXPORT-MAVEN
+= JBANG EXPORT MAVEN
 
 == NAME
 
@@ -8,13 +8,22 @@ jbang export maven -- Exports a Maven project
 
 [source]
 ----
-jbang export maven [-hn] [-g=<group>] [-a=<artifact>] [-v=<version>] [-O=<output>] [--force] [-s=<sources>] [--files=<files>] [-T=<source-type>] [--jsh] [--catalog=<catalog>] [-j=<java>] [-m=<main>] [--module] [-C=<compile-option>] [--manifest<key>=<value>] [--[no-]integrations] [-D<key>=<value>] [--deps=<deps>] [--repos=<repos>] [--cp=<cp>] [--ignore-transitive-repositories] [-N=<native-option>] [--build-dir=<build-dir>] [--enable-preview] [--config=<config>] [--insecure] [--[no-]verbose] [--[no-]quiet] [--[no-]offline] [--[no-]fresh] [--[no-]stacktrace] [<scriptOrFile>]
+jbang export maven [OPTIONS] [<scriptOrFile>]
 ----
 
-== OPTIONS
+Generates a standalone Maven project (sources plus pom.xml with your
+dependencies) from a script, for when you outgrow jbang. Source files only.
 
-*-h*, *--help*::
-Display this help and exit
+Examples:
+
+[source,bash]
+----
+jbang export maven hello.java
+jbang export maven -g org.acme -a hello -v 1.0 hello.java
+----
+
+
+== OPTIONS
 
 *-g*, *--group*=<group>::
 The group ID to use for the exported project.
@@ -31,6 +40,8 @@ The name or path to use for the exported file.
 *--force*::
 Force export, i.e. overwrite exported file if already exists
 
+=== Source options
+
 *-s*, *--sources*=<sources>::
 Add additional sources.
 
@@ -38,16 +49,15 @@ Add additional sources.
 Add additional files.
 
 *-T*, *--source-type*=<source-type>::
-Force input to be interpreted as the given type. Can be: java, jshell, groovy, kotlin, or markdown
+Force input to be interpreted as the given type. One of: java, jshell, kotlin, groovy, markdown.
 
 *--jsh*::
 Force input to be interpreted with jsh/jshell. Deprecated: use '--source-type jshell'
 
+=== Build options
+
 *--catalog*=<catalog>::
 Path to catalog file to be used instead of the default
-
-*-j*, *--java*=<java>::
-JDK version to use for running the script.
 
 *-m*, *--main*=<main>::
 Main class to use when running. Used primarily for running jar's. Can be a glob pattern using ? and *.
@@ -64,10 +74,29 @@ Add entry to the JAR manifest (e.g. --manifest=Main-Class=com.example.Main)
 *--[no-]integrations*::
 Enable or disable integration execution (default: true)
 
+*--build-dir*=<build-dir>::
+Use given directory for build results
+
+*--enable-preview*::
+Activate Java preview features
+
+=== JDK options
+
+*--jdk-providers*=<jdk-providers>::
+Use the given providers to manage JDKs
+
+*--jdk-distros*=<jdk-distros>::
+Use the given distributions to install new JDKs
+
+*-j*, *--java*=<java>::
+JDK version to use for running the script.
+
+=== Runtime options
+
 *-D*=<key>=<value>::
 set a system property
-+
-Default: `true`
+
+=== Dependency options
 
 *--deps*=<deps>::
 Add additional dependencies (Use commas to separate them).
@@ -85,17 +114,18 @@ Ignore remote repositories found in transitive dependencies
 +
 Aliases: `--itr`
 
+=== Native image options
+
 *-n*, *--native*::
 Build using native-image
 
 *-N*, *--native-option*=<native-option>::
 Options to pass to the native image tool
 
-*--build-dir*=<build-dir>::
-Use given directory for build results
+=== Global options
 
-*--enable-preview*::
-Activate Java preview features
+*-h*, *--help*::
+Display this help and exit
 
 *--config*=<config>::
 Path to config file to be used instead of the default
@@ -117,6 +147,12 @@ Make sure we use fresh (i.e. non-cached) resources.
 
 *-x*, *--[no-]stacktrace*::
 Print exceptions stacktraces to stderr (even when quiet).
+
+*--netrc*=<netrc>::
+Path to a .netrc file for HTTP authentication credentials.
+
+*--no-netrc*::
+Disable .netrc authentication lookup.
 
 == ARGUMENTS
 

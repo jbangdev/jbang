@@ -7,13 +7,13 @@ import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
+import dev.jbang.ExitException;
 import dev.jbang.Settings;
-import dev.jbang.cli.BaseCommand;
-import dev.jbang.cli.ExitException;
 
 public class VersionChecker {
 	private static final String jbangVersionUrl = "https://www.jbang.dev/releases/latest/download/version.txt";
@@ -32,7 +32,7 @@ public class VersionChecker {
 		try {
 			inform(retrieveLatestVersionAsync().get(), false);
 		} catch (ExecutionException e) {
-			throw new ExitException(BaseCommand.EXIT_GENERIC_ERROR, "Couldn't retrieve latest jbang version");
+			throw new ExitException(ExitException.EXIT_GENERIC_ERROR, "Couldn't retrieve latest jbang version");
 		} catch (InterruptedException e) {
 			// Ignore
 		}
@@ -65,7 +65,7 @@ public class VersionChecker {
 				}
 			}
 		} catch (ExecutionException e) {
-			throw new ExitException(BaseCommand.EXIT_GENERIC_ERROR, "Couldn't retrieve latest jbang version");
+			throw new ExitException(ExitException.EXIT_GENERIC_ERROR, "Couldn't retrieve latest jbang version");
 		} catch (InterruptedException e) {
 			// Ignore
 		}
@@ -104,7 +104,7 @@ public class VersionChecker {
 			Util.verboseMsg("Couldn't retrieve latest jbang version", e);
 		} catch (InterruptedException e) {
 			// Ignore
-		} catch (java.util.concurrent.CancellationException e) {
+		} catch (CancellationException e) {
 			// Ignore
 		}
 	}

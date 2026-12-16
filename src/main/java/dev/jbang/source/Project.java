@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
 
 import dev.jbang.dependencies.DependencyResolver;
 import dev.jbang.dependencies.MavenRepo;
+import dev.jbang.dependencies.ModularClassPath;
 import dev.jbang.devkitman.Jdk;
 import dev.jbang.devkitman.JdkManager;
 import dev.jbang.resources.ResourceRef;
@@ -51,6 +52,7 @@ public class Project {
 	// Cached values
 	private String stableId;
 	private Jdk.InstalledJdk projectJdk;
+	private ModularClassPath resolvedClassPath;
 
 	public static final String ATTR_PREMAIN_CLASS = "Premain-Class";
 	public static final String ATTR_AGENT_CLASS = "Agent-Class";
@@ -287,6 +289,14 @@ public class Project {
 		getMainSourceSet().updateDependencyResolver(resolver);
 	}
 
+	ModularClassPath getResolvedClassPath() {
+		return resolvedClassPath;
+	}
+
+	void setResolvedClassPath(ModularClassPath resolvedClassPath) {
+		this.resolvedClassPath = resolvedClassPath;
+	}
+
 	public JdkManager projectJdkManager() {
 		if (jdkManager == null) {
 			throw new IllegalStateException("No JdkManager set");
@@ -297,6 +307,13 @@ public class Project {
 	public Jdk.InstalledJdk projectJdk() {
 		if (projectJdk == null) {
 			projectJdk = projectJdkManager().getOrInstallJdk(getJavaVersion());
+			if (getJavaVersion() == null && mainSource != null) {
+				// Nothing was requested, so the source may pick a JDK its compiler runs on
+				String preferred = mainSource.preferredJavaVersion(projectJdk.majorVersion());
+				if (preferred != null) {
+					projectJdk = projectJdkManager().getOrInstallJdk(preferred);
+				}
+			}
 		}
 		return projectJdk;
 	}

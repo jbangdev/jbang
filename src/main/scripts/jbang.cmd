@@ -12,17 +12,21 @@ rem detect architecture for platform-specific binary lookup
 set "jbang_arch=x64"
 if "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "jbang_arch=aarch64"
 
+rem apply a staged native binary update; move keeps .new if the exe is still
+rem locked (e.g. another jbang running) so it is retried on the next run
+if exist "%~dp0jbang.bin-windows-%jbang_arch%.exe.new" (
+  move /y "%~dp0jbang.bin-windows-%jbang_arch%.exe.new" "%~dp0jbang.bin-windows-%jbang_arch%.exe" > nul 2>&1
+)
+
 rem resolve native binary or jar path from script location
 set binaryPath=
 set jarPath=
 if "%JBANG_USE_NATIVE%"=="true" (
   rem Look for platform-specific native binary first, then fall back to jbang.bin.exe
-  if exist "%~dp0jbang-windows-%jbang_arch%.bin.exe" (
-    set binaryPath=%~dp0jbang-windows-%jbang_arch%.bin.exe
+  if exist "%~dp0jbang.bin-windows-%jbang_arch%.exe" (
+    set binaryPath=%~dp0jbang.bin-windows-%jbang_arch%.exe
   ) else if exist "%~dp0jbang.bin.exe" (
     set binaryPath=%~dp0jbang.bin.exe
-  ) else (
-    echo WARNING: JBang native binary (jbang-windows-%jbang_arch%.bin.exe or jbang.bin.exe^) not found in %~dp0 1>&2
   )
 )
 if "!binaryPath!"=="" (
@@ -32,11 +36,16 @@ if "!binaryPath!"=="" (
   ) else if exist "%~dp0.jbang\jbang.jar" (
     set jarPath=%~dp0.jbang\jbang.jar
   )
+  if "%JBANG_USE_NATIVE%"=="true" if not "!jarPath!"=="" (
+    echo WARNING: JBang native binary (jbang.bin-windows-%jbang_arch%.exe or jbang.bin.exe^) not found in %~dp0 1>&2
+  )
 )
 if "!binaryPath!"=="" if "!jarPath!"=="" (
   if not exist "%JBDIR%\bin\jbang.jar" (
+    set _JBANG_NATIVE_WARNED=1
     powershell -NoProfile -ExecutionPolicy Bypass -NonInteractive -Command "%~dp0jbang.ps1 version" > nul
-    if !ERRORLEVEL! NEQ 0 ( exit /b %ERRORLEVEL% )
+    if !ERRORLEVEL! NEQ 0 ( exit /b !ERRORLEVEL! )
+    set _JBANG_NATIVE_WARNED=
   )
   call "%JBDIR%\bin\jbang.cmd" %*
   exit /b %ERRORLEVEL%
@@ -46,9 +55,9 @@ if not "!binaryPath!"=="" goto :run_with_cli
 if not exist "%jarPath%" goto :run_with_cli
 
 if exist "%jarPath%.new" (
-  rem a new jbang version was found, we replace the old one with it
-  copy /y "%jarPath%.new" "%jarPath%" > nul 2>&1
-  del /f /q "%jarPath%.new"
+  rem a new jbang version was found, we replace the old one with it; move
+  rem keeps .new if the jar is still locked so it is retried on the next run
+  move /y "%jarPath%.new" "%jarPath%" > nul 2>&1
 )
 
 rem Find/get a JDK (only needed for JAR execution)
@@ -76,10 +85,12 @@ if "!JAVA_EXEC!"=="" (
     rem Check if we installed a JDK before
     if not exist "%TDIR%\jdks\%javaVersion%" (
       rem If not, download and install it
+      set _JBANG_NATIVE_WARNED=1
       powershell -NoProfile -ExecutionPolicy Bypass -NonInteractive -Command "%~dp0jbang.ps1 jdk install %JBANG_DEFAULT_JAVA_VERSION%"
-      if !ERRORLEVEL! NEQ 0 ( exit /b %ERRORLEVEL% )
+      if !ERRORLEVEL! NEQ 0 ( exit /b !ERRORLEVEL! )
+      set _JBANG_NATIVE_WARNED=
       rem Set the current JDK
-      "!JAVA_EXEC!" -classpath "%jarPath%" dev.jbang.Main jdk default "%javaVersion%"
+      "!JAVA_EXEC!" -jar "%jarPath%" jdk default "%javaVersion%"
     )
   )
 )
@@ -97,7 +108,7 @@ set tmpfile=%TDIR%\%RANDOM%.jbang.tmp
 
 set CMD=!JAVA_EXEC!
 SETLOCAL DISABLEDELAYEDEXPANSION
-"%CMD%" > "%tmpfile%" %JBANG_JAVA_OPTIONS% -classpath "%jarPath%" dev.jbang.Main %* || goto :handleError
+"%CMD%" > "%tmpfile%" %JBANG_JAVA_OPTIONS% -jar "%jarPath%" %* || goto :handleError
 set ERROR=%ERRORLEVEL%
 goto :onwards
 

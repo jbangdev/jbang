@@ -1,5 +1,6 @@
 package dev.jbang.source.parser;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -9,7 +10,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -303,11 +303,25 @@ public abstract class Directives {
 		return matchList;
 	}
 
+	/**
+	 * The combination of all //JAVA lines (see
+	 * {@link JavaUtil#combineRequestedVersions(String, String)}), conflicting later
+	 * ones are ignored.
+	 */
 	public String javaVersion() {
-		Optional<String> version = collectJavaVersions().stream()
+		String version = null;
+		for (String v : javaVersions()) {
+			String combined = JavaUtil.combineRequestedVersions(version, v);
+			version = combined != null ? combined : version;
+		}
+		return version;
+	}
+
+	/** All //JAVA lines, in order. */
+	public List<String> javaVersions() {
+		return collectJavaVersions().stream()
 			.filter(JavaUtil::checkRequestedVersion)
-			.max(new JavaUtil.RequestedVersionComparator());
-		return version.orElse(null);
+			.collect(Collectors.toList());
 	}
 
 	private List<String> collectJavaVersions() {
@@ -365,7 +379,11 @@ public abstract class Directives {
 		} else {
 			String fileAlias = fileReference.getKey();
 			String filePattern = fileReference.getValue();
-			String alias = !Util.isPattern(filePattern) || fileAlias.isEmpty() || fileAlias.endsWith("/") ? fileAlias
+			// A glob or a folder gives many files, so the alias is a folder. Without the
+			// "/", all files of a folder ("templates=../templates") got the same target,
+			// and only one of them was in the jar (#1664).
+			boolean manyFiles = Util.isPattern(filePattern) || isFolder(baseDir, filePattern);
+			String alias = !manyFiles || fileAlias.isEmpty() || fileAlias.endsWith("/") ? fileAlias
 					: fileAlias + "/";
 			List<String> refs = Util.explode(source, baseDir, filePattern);
 			return refs.stream()
@@ -381,6 +399,10 @@ public abstract class Directives {
 				})
 				.collect(Collectors.toList());
 		}
+	}
+
+	private static boolean isFolder(Path baseDir, String path) {
+		return Util.isValidPath(path) && !Util.isURL(path) && Files.isDirectory(baseDir.resolve(path));
 	}
 
 	public static class Directive {

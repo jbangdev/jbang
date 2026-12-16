@@ -28,6 +28,14 @@ Examples:
 
 In case no matching `java` is found `jbang` will fail.
 
+When several `//JAVA` lines apply, for example in the main script and in files it includes with `//SOURCES`, JBang combines them into a version that satisfies all of them:
+
+* `//JAVA 17+` and `//JAVA 21+` give `21+`
+* `//JAVA 17+` and `//JAVA 21` give `21`
+* `//JAVA 17` and `//JAVA 21` conflict: the main script's version (`17`) is used and JBang prints a warning.
+
+If you get such a warning and newer versions are fine, add a `+` to the `//JAVA` line, i.e. `//JAVA 17+`.
+
 You can always force running with specific version of `java` using `--java` command line option, i.e.
 `jbang --java 8 hello.java`
 
@@ -110,6 +118,23 @@ So if you are managing your jdk installations with https://sdkman.io/[SDKMAN!] y
 ----
 jbang jdk install 17 `sdk home java 17.0.4.1-tem`
 ----
+
+You can also provide an HTTP(S) URL to a JDK archive (`.zip` or `.tar.gz`):
+
+[source,bash]
+----
+jbang jdk install 17 https://example.org/jdk-17.0.14.zip
+----
+
+You can also use local archive files directly, either by path or by `file:` URL:
+
+[source,bash]
+----
+jbang jdk install 17 /path/to/jdk-17.0.14.tar.gz
+jbang jdk install 17 file:///path/to/jdk-17.0.14.zip
+----
+
+For archive inputs, JBang unpacks the archive into the managed JDK folder. The installed folder name is `<version>-unknown-jbang`: for numeric `versionOrId` values the version is read from the extracted `release` file, otherwise the provided `versionOrId` is used.
 
 
 For setting up your current command line environment there's something simpler. You can run:

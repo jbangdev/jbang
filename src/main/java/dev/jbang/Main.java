@@ -2,6 +2,7 @@ package dev.jbang;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -11,17 +12,34 @@ import java.util.stream.Collectors;
 
 import org.aesh.AeshRuntimeRunner;
 import org.aesh.command.CommandResult;
+import org.aesh.command.validator.OptionValidatorException;
 
 import dev.jbang.catalog.Alias;
 import dev.jbang.catalog.Catalog;
-import dev.jbang.cli.BaseCommand;
-import dev.jbang.cli.ExitException;
 import dev.jbang.cli.JBang;
+import dev.jbang.cli.JBangDefaultValueProvider;
+import dev.jbang.search.SearchScorer;
+import dev.jbang.util.JavaUtil;
 import dev.jbang.util.Util;
 import dev.jbang.util.VersionChecker;
 
 public class Main {
+	/**
+	 * aesh built-in commands that {@link AeshRuntimeRunner} intercepts, but only
+	 * when they are the first argument (completion script generation, dynamic
+	 * completion, documentation generation). We must pass these through untouched
+	 * so they stay at {@code args[0]} and are not rewritten into a default
+	 * {@code run} invocation.
+	 */
+	private static final Set<String> AESH_BUILTIN_COMMANDS = new LinkedHashSet<>(Arrays.asList(
+			"--aesh-complete", "--aesh-completion", "--aesh-completion-install", "--aesh-doc"));
+
 	public static void main(String... args) {
+		// In native-image mode the JVM never sees JBANG_JAVA_OPTIONS, so
+		// we parse -Dkey=value entries from it here and set them as system
+		// properties. On the JVM this is harmless (properties are already set).
+		applyJavaOptionsFromEnv();
+
 		// Set up JUL logging so the output looks like JBang output
 		try {
 			LogManager.getLogManager().readConfiguration(Main.class.getResourceAsStream("/logging.properties"));
@@ -40,9 +58,11 @@ public class Main {
 		int exitCode = 0;
 		try {
 			CommandResult result = AeshRuntimeRunner.builder()
+				.helpDefaults(JBang.HELP_DEFAULTS)
+				.argumentsSectionDefault(JBang.ARGUMENTS_SECTION)
 				.command(JBang.class)
 				.args(newArgs)
-				.defaultValueProvider(new dev.jbang.cli.JBangDefaultValueProvider())
+				.defaultValueProvider(new JBangDefaultValueProvider())
 				.execute();
 			if (result != null) {
 				exitCode = result.getResultValue();
@@ -58,10 +78,12 @@ public class Main {
 			while (cause.getCause() != null) {
 				cause = cause.getCause();
 			}
-			if (cause instanceof IllegalArgumentException) {
-				// Converter/validation errors from aesh (e.g. invalid enum values)
+			if (cause instanceof IllegalArgumentException
+					|| cause instanceof OptionValidatorException) {
+				// Converter/validation errors from aesh (e.g. invalid enum values,
+				// option validator rejections)
 				Util.errorMsg(cause.getMessage());
-				exitCode = BaseCommand.EXIT_INVALID_INPUT;
+				exitCode = ExitException.EXIT_INVALID_INPUT;
 			} else if (cause instanceof ExitException) {
 				exitCode = ((ExitException) cause).getStatus();
 				if (exitCode != 0) {
@@ -73,7 +95,7 @@ public class Main {
 					Util.infoMsg(
 							"If you believe this a bug in jbang, open an issue at https://github.com/jbangdev/jbang/issues");
 				}
-				exitCode = BaseCommand.EXIT_INTERNAL_ERROR;
+				exitCode = ExitException.EXIT_INTERNAL_ERROR;
 			}
 		} finally {
 			VersionChecker.informOrCancel(versionCheckResult);
@@ -106,9 +128,38 @@ public class Main {
 			names.add("export");
 			names.add("config");
 			names.add("deps");
+			names.add("skill");
 			subcommandNames = names;
 		}
 		return subcommandNames;
+	}
+
+	/**
+	 * Reads {@code JBANG_JAVA_OPTIONS} from the environment and applies any
+	 * {@code -Dkey=value} entries as system properties. This makes proxy settings,
+	 * trust stores, etc. work in native-image mode where the JVM launcher isn't
+	 * there to process them.
+	 */
+	static void applyJavaOptionsFromEnv() {
+		// Only needed in native-image mode — on JVM the launcher handles -D flags
+		if (!JavaUtil.inNativeImage()) {
+			return;
+		}
+		String opts = System.getenv("JBANG_JAVA_OPTIONS");
+		if (opts == null || opts.isEmpty()) {
+			return;
+		}
+		for (String token : opts.split("\\s+")) {
+			if (token.startsWith("-D") && token.length() > 2) {
+				String prop = token.substring(2);
+				int eq = prop.indexOf('=');
+				if (eq > 0) {
+					System.setProperty(prop.substring(0, eq), prop.substring(eq + 1));
+				} else {
+					System.setProperty(prop, "");
+				}
+			}
+		}
 	}
 
 	public static String[] handleDefaultRun(String[] args) {
@@ -132,6 +183,12 @@ public class Main {
 			}
 			args = filtered.toArray(new String[0]);
 		}
+		// Let aesh's built-in --aesh-* commands pass through untouched so they remain
+		// at args[0] where AeshRuntimeRunner intercepts them (otherwise a trailing
+		// value like `--aesh-doc markdown` would be rewritten into a default run).
+		if (args.length > 0 && AESH_BUILTIN_COMMANDS.contains(args[0])) {
+			return args;
+		}
 		List<String> leadingOpts = new ArrayList<>();
 		List<String> remainingArgs = new ArrayList<>();
 		boolean foundParam = false;
@@ -153,7 +210,7 @@ public class Main {
 				System.err.printf(
 						"%s is a deprecated and now removed flag. See %s for more details on its replacement.%n",
 						key, replacement);
-				throw new ExitException(BaseCommand.EXIT_INVALID_INPUT,
+				throw new ExitException(ExitException.EXIT_INVALID_INPUT,
 						key + " is a deprecated and now removed flag");
 			}
 		}
@@ -187,7 +244,17 @@ public class Main {
 					String cmdLine = String.join(" ", result);
 					Util.verboseMsg("run plugin: " + cmdLine);
 					System.out.println(cmdLine);
-					throw new ExitException(BaseCommand.EXIT_EXECUTE, cmdLine);
+					throw new ExitException(ExitException.EXIT_EXECUTE, cmdLine);
+				} else {
+					// No alias or external command matched. Before falling through
+					// to implicit "run", check for a typo of a known subcommand. Only
+					// suggest if the input doesn't look like a file/script
+					// reference (no path separators, no extensions, no URLs).
+					String suggestion = findClosestSubcommand(cmd);
+					if (suggestion != null && !looksLikeScriptRef(cmd)) {
+						Util.warnMsg("'" + cmd + "' is not a jbang command. Did you mean '" + suggestion + "'?");
+						Util.infoMsg("See 'jbang --help' for available commands.");
+					}
 				}
 				// In all other cases assume it's an implicit "run"
 				List<String> jbangOpts = stripNonInheritedJBangOpts(leadingOpts);
@@ -224,6 +291,40 @@ public class Main {
 		default:
 			return null;
 		}
+	}
+
+	/**
+	 * Finds the closest matching subcommand for a mistyped input using Levenshtein
+	 * distance. Returns the suggestion if the edit distance is small enough (max 2
+	 * for short commands, max 3 for longer ones), or null if no close match.
+	 */
+	public static String findClosestSubcommand(String input) {
+		String bestMatch = null;
+		int bestDistance = Integer.MAX_VALUE;
+		for (String cmd : getSubcommandNames()) {
+			int distance = SearchScorer.calculate(input.toLowerCase(), cmd.toLowerCase()).distance();
+			if (distance < bestDistance) {
+				bestDistance = distance;
+				bestMatch = cmd;
+			}
+		}
+		// Threshold: max distance 2 for short commands (<=5 chars), 3 for longer
+		int maxDistance = input.length() <= 5 ? 2 : 3;
+		if (bestDistance > 0 && bestDistance <= maxDistance) {
+			return bestMatch;
+		}
+		return null;
+	}
+
+	/**
+	 * Returns true if the input looks like a script/file reference rather than a
+	 * mistyped command. Checks for path separators, file extensions, URLs, and GAV
+	 * coordinates.
+	 */
+	private static boolean looksLikeScriptRef(String input) {
+		return input.contains("/") || input.contains("\\")
+				|| input.contains(".") || input.contains(":")
+				|| input.startsWith("http") || input.startsWith("@");
 	}
 
 	private static List<String> stripNonInheritedJBangOpts(List<String> opts) {

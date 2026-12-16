@@ -6,13 +6,17 @@ import static org.hamcrest.Matchers.aMapWithSize;
 import static org.hamcrest.Matchers.anEmptyMap;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasEntry;
-import static org.hamcrest.Matchers.instanceOf;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.iterableWithSize;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -22,20 +26,174 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import dev.jbang.BaseTest;
-import dev.jbang.cli.ExitException;
+import dev.jbang.ExitException;
 import dev.jbang.dependencies.MavenRepo;
+import dev.jbang.resources.ResourceNotFoundException;
 import dev.jbang.resources.ResourceRef;
 import dev.jbang.resources.resolvers.AliasResourceResolver;
 import dev.jbang.util.Util;
 import dev.jbang.util.WarTestFixtures;
 
 public class TestProjectBuilder extends BaseTest {
+
+	/**
+	 * A //SOURCES, //FILES or //DOCS entry that no resolver recognizes is kept as
+	 * an unresolvable reference with the same reason, so that the project still
+	 * builds (for "jbang info"). A //FILES entry into a folder ("dir/=file") gets
+	 * the file name from the entry, and its reason is not wrapped in a second error
+	 * (#2914).
+	 */
+	@Test
+	void testUnresolvableSourcesFilesAndDocs() throws IOException {
+		Path src = cwdDir.resolve("missingrefs.java");
+		Files.write(src, ("//SOURCES nosuchsource.java\n"
+				+ "//FILES conf/=nosuchfile.txt\n"
+				+ "//DOCS nosuchdoc.md\n"
+				+ "public class missingrefs { public static void main(String... a) {} }\n")
+			.getBytes());
+		Project prj = Project.builder().build(src);
+
+		ResourceRef srcRef = prj.getMainSourceSet()
+			.getSources()
+			.stream()
+			.filter(r -> "nosuchsource.java".equals(r.getOriginalResource()))
+			.findFirst()
+			.get();
+		assertUnresolvable(srcRef);
+		assertThat(srcRef.getUnresolvedReason().get(),
+				startsWith("not found at " + src.resolveSibling("nosuchsource.java")));
+
+		assertThat(prj.getMainSourceSet().getResources(), hasSize(1));
+		RefTarget file = prj.getMainSourceSet().getResources().get(0);
+		assertUnresolvable(file.getSource());
+		assertThat(file.getTarget(), equalTo(Paths.get("conf", "nosuchfile.txt")));
+
+		assertThat(prj.getDocs(), hasSize(1));
+		DocRef doc = prj.getDocs().get(0);
+		assertUnresolvable(doc.getRef());
+	}
+
+	/**
+	 * An absolute //FILES path is not allowed. The reason tells which part is
+	 * absolute: the file or its target.
+	 */
+	@Test
+	void testFilesWithAbsolutePaths() throws IOException {
+		Files.write(cwdDir.resolve("local.txt"), "hi".getBytes());
+		Path absolute = cwdDir.resolve("abs.txt").toAbsolutePath();
+		Path absoluteTarget = cwdDir.resolve("out").toAbsolutePath();
+		Path src = cwdDir.resolve("absfiles.java");
+		Files.write(src, ("//FILES " + absoluteTarget + "=local.txt\n"
+				+ "//FILES " + absolute + "\n"
+				+ "public class absfiles { public static void main(String... a) {} }\n")
+			.getBytes());
+		Project prj = Project.builder().build(src);
+
+		List<RefTarget> files = prj.getMainSourceSet().getResources();
+		assertThat(files, hasSize(2));
+		assertThat(files.get(0).getSource().getUnresolvedReason().get(),
+				equalTo("its target " + absoluteTarget + " is an absolute path, and //FILES allows only relative paths"
+						+ " (referenced from " + src + ")"));
+		assertThat(files.get(1).getSource().getUnresolvedReason().get(),
+				equalTo("it is an absolute path, and //FILES allows only relative paths"
+						+ " (referenced from " + src + ")"));
+	}
+
+	/**
+	 * "//FILES alias=folder" puts all files of the folder into the folder "alias",
+	 * also files in subfolders. Before, the alias was a folder only for a glob, so
+	 * all files got the target "alias", and only one of them was in the jar
+	 * (#1664).
+	 */
+	@Test
+	void testFilesWithFolderAndAlias() throws IOException {
+		Path templates = Files.createDirectories(cwdDir.resolve("resources").resolve("templates"));
+		Files.write(templates.resolve("a.txt"), "a".getBytes());
+		Files.write(templates.resolve("b.txt"), "b".getBytes());
+		Files.write(Files.createDirectories(templates.resolve("sub")).resolve("c.txt"), "c".getBytes());
+		Path app = Files.createDirectories(cwdDir.resolve("app"));
+		Path src = app.resolve("folderfiles.java");
+		Files.write(src, ("//FILES templates=../resources/templates\n"
+				+ "//FILES slash/=../resources/templates\n"
+				+ "//FILES sourceslash=../resources/templates/\n"
+				+ "//FILES one.txt=../resources/templates/a.txt\n"
+				+ "public class folderfiles { public static void main(String... a) {} }\n")
+			.getBytes());
+		Project prj = Project.builder().build(src);
+
+		List<Path> targets = prj.getMainSourceSet()
+			.getResources()
+			.stream()
+			.map(RefTarget::getTarget)
+			.collect(Collectors.toList());
+		assertThat(targets, containsInAnyOrder(
+				Paths.get("templates", "a.txt"), Paths.get("templates", "b.txt"),
+				Paths.get("templates", "sub", "c.txt"),
+				Paths.get("slash", "a.txt"), Paths.get("slash", "b.txt"), Paths.get("slash", "sub", "c.txt"),
+				// a "/" at the end of the source does not change anything
+				Paths.get("sourceslash", "a.txt"), Paths.get("sourceslash", "b.txt"),
+				Paths.get("sourceslash", "sub", "c.txt"),
+				// a single file keeps the alias as its name
+				Paths.get("one.txt")));
+	}
+
+	private static void assertUnresolvable(ResourceRef ref) {
+		assertThat(ref.isResolved(), is(false));
+		assertThat(ref.getUnresolvedReason().get(), startsWith("not found at "));
+	}
+
+	/**
+	 * A //DEPS entry that is not a Maven coordinate and not a file that exists must
+	 * not give a NullPointerException (#2330). As for a missing //SOURCES file, the
+	 * project builds (so "jbang info" works), and the code build fails with an
+	 * error that names the entry.
+	 */
+	@Test
+	void testDepsWithUnresolvableSourceRef() throws IOException {
+		Path src = cwdDir.resolve("missingdep.java");
+		Files.write(src, ("//DEPS nosuchfile.java\n"
+				+ "public class missingdep { public static void main(String... a) {} }\n")
+			.getBytes());
+		Project prj = Project.builder().build(src);
+		assertThat(prj.getSubProjects(), hasSize(1));
+		ResourceRef depRef = prj.getSubProjects().get(0).getResourceRef();
+		assertThat(depRef.isResolved(), is(false));
+		assertThat(depRef.getOriginalResource(), equalTo("nosuchfile.java"));
+
+		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class, prj::codeBuilder);
+		assertThat(e.getMessage(), startsWith("Could not read 'nosuchfile.java': not found at "));
+	}
+
+	/**
+	 * A comma separates dependencies, so "g:a:v:mac,linux,win" gives the entries
+	 * "linux" and "win". Each one is an unresolvable entry like any other.
+	 */
+	@Test
+	void testDepsWithCommaSeparatedClassifiers() throws IOException {
+		Path src = cwdDir.resolve("classifiers.java");
+		Files.write(src, ("//DEPS org.openjfx:javafx-controls:21.0.5:mac,linux,win\n"
+				+ "public class classifiers { public static void main(String... a) {} }\n")
+			.getBytes());
+		Project prj = Project.builder().build(src);
+		assertThat(prj.getMainSourceSet().getDependencies(), hasItem("org.openjfx:javafx-controls:21.0.5:mac"));
+		assertThat(prj.getSubProjects()
+			.stream()
+			.map(p -> p.getResourceRef().getOriginalResource())
+			.collect(Collectors.toList()), contains("linux", "win"));
+
+		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class, prj::codeBuilder);
+		assertThat(e.getMessage(), containsString("'linux'"));
+	}
 
 	@Test
 	void testDuplicateAnonRepos() {
@@ -185,7 +343,7 @@ public class TestProjectBuilder extends BaseTest {
 				contains("--add-opens", "java.base/java.net=ALL-UNNAMED", "-Dfoo=bar", "-Dbar=aap noot mies"));
 		assertThat(prj.getMainSourceSet().getSources(), iterableWithSize(7));
 		assertThat(prj.getMainSourceSet().getSources(), containsInAnyOrder(
-				new AliasResourceResolver.AliasedResourceRef(prj.getResourceRef(), null),
+				new AliasResourceResolver.AliasedResourceRef(prj.getResourceRef(), null, null),
 				ResourceRef.forFile(examplesTestFolder.resolve("Two.java")),
 				ResourceRef.forFile(examplesTestFolder.resolve("gh_fetch_release_assets.java")),
 				ResourceRef.forFile(examplesTestFolder.resolve("gh_release_stats.java")),
@@ -235,6 +393,109 @@ public class TestProjectBuilder extends BaseTest {
 		assertThat(prj.getManifestAttributes(), hasEntry("bar", "baz"));
 		assertThat(prj.getManifestAttributes(), hasEntry("baz", "nada"));
 		assertThat(prj.getManifestAttributes(), hasEntry("twom", "2"));
+	}
+
+	@Test
+	void testAliasExplicitVersionExposedAsProperty() throws IOException {
+		// alias:version on a plain file (no pattern) exposes jbang.app.version to the
+		// script
+		Util.setCwd(examplesTestFolder);
+		ProjectBuilder pb = Project.builder();
+		Project prj = pb.build("helloworld:1.2.3");
+		assertThat(prj.getProperties(), hasEntry("jbang.app.version", "1.2.3"));
+	}
+
+	@Test
+	void testAliasWithoutVersionHasNoVersionProperty() throws IOException {
+		Util.setCwd(examplesTestFolder);
+		ProjectBuilder pb = Project.builder();
+		Project prj = pb.build("helloworld");
+		assertThat(prj.getProperties(), not(hasEntry("jbang.app.version", "1.2.3")));
+		assertThat(prj.getProperties().containsKey("jbang.app.version"), is(Boolean.FALSE));
+	}
+
+	@Test
+	void testExplicitVersionPropertyWinsOverAliasVersion() throws IOException {
+		// An explicit -Djbang.app.version=<version> must not be clobbered by
+		// alias:version
+		Util.setCwd(examplesTestFolder);
+		ProjectBuilder pb = Project.builder()
+			.setProperties(Collections.singletonMap("jbang.app.version", "2.33"));
+		Project prj = pb.build("helloworld:1.2");
+		assertThat(prj.getProperties(), hasEntry("jbang.app.version", "2.33"));
+	}
+
+	// --- Scenarios discussed on PR #2433 ---------------------------------------
+	// Alias `versiondefault` defines a default via its properties block:
+	// { "script-ref": "helloworld.java", "properties": { "jbang.app.version":
+	// "2.7.4" } }
+	// Agreed precedence: -D (command line) > alias:version selector > alias
+	// properties
+	// default.
+
+	@Test
+	void testAliasPropertiesDefaultVersion() throws IOException {
+		// No :version, no -D -> the alias properties-block default is used
+		Util.setCwd(examplesTestFolder);
+		Project prj = Project.builder().build("versiondefault");
+		assertThat(prj.getProperties(), hasEntry("jbang.app.version", "2.7.4"));
+	}
+
+	@Test
+	void testAliasVersionOverridesPropertiesDefault() throws IOException {
+		// alias:version must override the alias properties-block default
+		Util.setCwd(examplesTestFolder);
+		Project prj = Project.builder().build("versiondefault:2.7.5b1");
+		assertThat(prj.getProperties(), hasEntry("jbang.app.version", "2.7.5b1"));
+	}
+
+	@Test
+	void testExplicitPropertyWinsOverVersionAndPropertiesDefault() throws IOException {
+		// An explicit -Djbang.app.version wins over both the selector and the alias
+		// default
+		Util.setCwd(examplesTestFolder);
+		Project prj = Project.builder()
+			.setProperties(Collections.singletonMap("jbang.app.version", "1.2.3"))
+			.build("versiondefault:2.7.5b1");
+		assertThat(prj.getProperties(), hasEntry("jbang.app.version", "1.2.3"));
+	}
+
+	// --- Command-line -D vs alias `properties` block: should MERGE per-key, -D
+	// winning
+	// (today it is an all-or-nothing block override; these pin the desired merge)
+	// ------
+
+	@Test
+	void testAliasPropertiesMergedWithCommandLineProperties() throws IOException {
+		// alias `alltags` defines properties { "two": "2" }; an unrelated -D must merge
+		// in
+		Util.setCwd(examplesTestFolder);
+		Map<String, String> cli = new HashMap<>();
+		cli.put("foo", "bar");
+		Project prj = Project.builder().setProperties(cli).build("alltags");
+		assertThat(prj.getProperties(), hasEntry("two", "2")); // from alias properties
+		assertThat(prj.getProperties(), hasEntry("foo", "bar")); // from -D
+	}
+
+	@Test
+	void testCommandLinePropertyOverridesAliasPropertyPerKey() throws IOException {
+		// same key in both -> -D wins for that key
+		Util.setCwd(examplesTestFolder);
+		Project prj = Project.builder()
+			.setProperties(Collections.singletonMap("two", "99"))
+			.build("alltags");
+		assertThat(prj.getProperties(), hasEntry("two", "99"));
+	}
+
+	@Test
+	void testUnrelatedCommandLinePropertyKeepsAliasDefault() throws IOException {
+		// an unrelated -D must NOT wipe the alias properties-block default
+		Util.setCwd(examplesTestFolder);
+		Project prj = Project.builder()
+			.setProperties(Collections.singletonMap("foo", "bar"))
+			.build("versiondefault");
+		assertThat(prj.getProperties(), hasEntry("jbang.app.version", "2.7.4"));
+		assertThat(prj.getProperties(), hasEntry("foo", "bar"));
 	}
 
 	@Test
@@ -297,8 +558,9 @@ public class TestProjectBuilder extends BaseTest {
 		assertThat(prj.getMainSourceSet().getDependencies(), contains(
 				gav, "info.picocli:picocli:4.6.3"));
 		assertThat(prj.getRepositories(), iterableWithSize(2));
-		assertThat(prj.getRepositories(), contains(new MavenRepo("mavencentral", "https://repo1.maven.org/maven2/"),
-				new MavenRepo("tworepo", "tworepo")));
+		assertThat(prj.getRepositories(),
+				contains(new MavenRepo("mavencentral", "https://repo.maven.apache.org/maven2/"),
+						new MavenRepo("tworepo", "tworepo")));
 		assertThat(prj.getMainSourceSet().getClassPaths(), iterableWithSize(1));
 		assertThat(prj.getMainSourceSet().getClassPaths(), contains("twocp"));
 		assertThat(prj.getProperties(), aMapWithSize(1));
@@ -334,7 +596,7 @@ public class TestProjectBuilder extends BaseTest {
 		assertThat(prj.getMainSourceSet()
 			.getResources()
 			.stream()
-			.filter(rt -> rt.getSource() instanceof ResourceRef.UnresolvableResourceRef)
+			.filter(rt -> !rt.getSource().isResolved())
 			.collect(Collectors.toList()), iterableWithSize(2));
 	}
 
@@ -344,12 +606,12 @@ public class TestProjectBuilder extends BaseTest {
 		Path src = examplesTestFolder.resolve("badtags.java");
 		Project prj = pb.build(src);
 		assertThat(prj.getMainSourceSet().getSources(), iterableWithSize(2));
-		assertThat(prj.getMainSourceSet().getSources().get(1), instanceOf(ResourceRef.UnresolvableResourceRef.class));
+		assertThat(prj.getMainSourceSet().getSources().get(1).isResolved(), is(false));
 		assertThat(prj.getMainSourceSet().getResources(), iterableWithSize(2));
 		assertThat(prj.getMainSourceSet()
 			.getResources()
 			.stream()
-			.filter(rt -> rt.getSource() instanceof ResourceRef.UnresolvableResourceRef)
+			.filter(rt -> !rt.getSource().isResolved())
 			.collect(Collectors.toList()), iterableWithSize(2));
 	}
 
