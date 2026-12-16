@@ -44,13 +44,10 @@
 #   macOS runners are the scarcest, and jobs wait for them when many PRs are open. The
 #   "macos" input turns the macOS entries of the build-test-native-image, unit-test-jvm and
 #   integration-test-jvm matrices on or off. ci-build.yml sets it from two repository
-#   variables (Settings > Secrets and variables > Actions > Variables):
-#     CI_MACOS_ON_PULL_REQUEST   "true" enables macOS for PRs; otherwise off
-#     CI_MACOS_ON_MERGE_QUEUE    "false" disables macOS in the merge queue; otherwise on
-#   Fork PRs can see empty variables, so they skip macOS by default.
-#   A change applies to the next run, without a commit:
-#     gh variable set CI_MACOS_ON_PULL_REQUEST --body false
-#     gh variable set CI_MACOS_ON_PULL_REQUEST --body true
+#   custom properties (Settings > Custom properties):
+#     ci_macos_on_pr           "true" enables macOS for PRs, including forks; otherwise off
+#     ci_macos_on_merge_queue  "false" disables macOS in the merge queue; otherwise on
+#   Changes apply to new events, not re-runs of the original event.
 #   A manual run (workflow_dispatch) always runs macOS.
 #   main-build.yml always runs macOS: it publishes the early-access native bundles.
 #   tag-and-release.yml has its own matrix and always builds macOS.
