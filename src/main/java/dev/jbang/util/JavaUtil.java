@@ -81,7 +81,23 @@ public class JavaUtil {
 		private String installerName;
 
 		public static final List<String> PROVIDERS_ALL = JdkProviders.instance().allNames();
-		public static final List<String> PROVIDERS_DEFAULT = JdkProviders.instance().basicNames();
+		public static final List<String> PROVIDERS_DEFAULT = withMultiHome(JdkProviders.instance().basicNames());
+
+		/**
+		 * Makes sure "multihome" (JDKs pointed to by JAVA_HOME_* variables, as set by
+		 * GitHub runners and setup-java) comes right before "jbang", so a JDK that's
+		 * already installed is used instead of downloading one. No-op once devkitman's
+		 * basicNames() includes it.
+		 */
+		static List<String> withMultiHome(List<String> names) {
+			if (names.contains(MultiHomeJdkProvider.Discovery.PROVIDER_ID)) {
+				return names;
+			}
+			List<String> result = new ArrayList<>(names);
+			int idx = result.indexOf(JBangJdkProvider.Discovery.PROVIDER_ID);
+			result.add(idx >= 0 ? idx : result.size(), MultiHomeJdkProvider.Discovery.PROVIDER_ID);
+			return Collections.unmodifiableList(result);
+		}
 
 		public JdkManBuilder provider(String... names) {
 			return provider(names != null ? Arrays.asList(names) : null);

@@ -4,6 +4,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.equalTo;
@@ -33,6 +34,7 @@ import dev.jbang.BaseTest;
 import dev.jbang.Cache;
 import dev.jbang.ExitException;
 import dev.jbang.Settings;
+import dev.jbang.devkitman.Jdk;
 import dev.jbang.util.JavaUtil;
 import dev.jbang.util.Util;
 
@@ -104,6 +106,27 @@ public class TestJdk extends BaseTest {
 		assertThat(result.result, equalTo(SUCCESS_EXIT));
 		assertThat(result.normalizedOut(),
 				equalTo("Installed JDKs (<=default):\n   13 (13.0.7)\n   12 (12.0.7)\n   11 (11.0.7) <\n"));
+	}
+
+	@Test
+	void testDefaultProvidersIncludeMultiHome() {
+		assertThat(JavaUtil.JdkManBuilder.PROVIDERS_DEFAULT,
+				contains("current", "default", "javahome", "path", "linked", "multihome", "jbang"));
+	}
+
+	@Test
+	void testDefaultProvidersUseJavaHomeVersionVariables() throws Exception {
+		// GitHub runners and setup-java expose JDKs as JAVA_HOME_<version>_<arch>;
+		// a requested version they already provide must not get installed again
+		Path jdkPath = jbangTempDir.resolve("jdk13");
+		Util.mkdirs(jdkPath);
+		initMockJdkDir(jdkPath, "13.0.7");
+		environmentVariables.set("JAVA_HOME_13_X64", jdkPath.toString());
+
+		Jdk.InstalledJdk jdk = JavaUtil.defaultJdkManager(null, null, "mock;versions=11.1,17.7")
+			.getOrInstallJdk("13");
+
+		assertThat(jdk.home(), equalTo(jdkPath));
 	}
 
 	@Test

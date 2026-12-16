@@ -87,6 +87,14 @@ public abstract class BaseTest {
 		environmentVariables.set(Settings.JBANG_CACHE_DIR + "_JDKS", jdksTempDir.toString());
 		// Make sure we don't go looking outside our temp dir
 		environmentVariables.set(Settings.JBANG_LOCAL_ROOT, tempPath.toString());
+		// Don't pick up JDKs from the runner's JAVA_HOME_<version>_<arch> variables
+		// (GitHub Actions sets these), tests that need them set them explicitly
+		System.getenv()
+			.keySet()
+			.stream()
+			.filter(k -> k.startsWith("JAVA_HOME_"))
+			.collect(Collectors.toList())
+			.forEach(environmentVariables::clear);
 		// Don't check fo rnew versions while running tests
 		environmentVariables.set(Settings.ENV_NO_VERSION_CHECK, "true");
 		if (Util.isWindows()) {

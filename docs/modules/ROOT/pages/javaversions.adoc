@@ -39,6 +39,34 @@ If you get such a warning and newer versions are fine, add a `+` to the `//JAVA`
 You can always force running with specific version of `java` using `--java` command line option, i.e.
 `jbang --java 8 hello.java`
 
+=== JDKs from `JAVA_HOME_<version>` variables (GitHub Actions)
+
+Besides `JAVA_HOME` and `PATH`, JBang also looks at environment variables whose names start with `JAVA_HOME_`, such as `JAVA_HOME_17_X64` or `JAVA_HOME_21_arm64`.
+GitHub-hosted runners set these for their preinstalled JDKs, and `actions/setup-java` sets them for every JDK it installs.
+So on a runner a `//JAVA 24` script uses the JDK 24 that setup-java installed instead of downloading another one:
+
+[source,yaml]
+----
+- uses: actions/setup-java@v5
+  with:
+    distribution: temurin
+    java-version: |
+      24
+      25
+- run: jbang hello.java   # //JAVA 24 runs on the setup-java JDK 24
+----
+
+The version is read from the JDK itself, not from the variable name, and variables pointing to a folder that doesn't exist are ignored.
+These JDKs are only considered after JBang's own default JDK, `JAVA_HOME`, `PATH` and linked JDKs, and before JBang downloads a JDK.
+
+This comes from the `multihome` JDK provider. The default providers are `current,default,javahome,path,linked,multihome,jbang`.
+To leave out `JAVA_HOME_*` JDKs, list the providers without `multihome`, either with `--jdk-providers` or for every command with:
+
+[source,bash]
+----
+jbang config set jdkproviders current,default,javahome,path,linked,jbang
+----
+
 == Managing JDKs
 
 In the previous section it was mentioned that JBang will automatically download and install JDKs when necessary.
