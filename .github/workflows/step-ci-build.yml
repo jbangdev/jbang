@@ -107,6 +107,16 @@ jobs:
   build-shared:
     runs-on: ubuntu-latest
     steps:
+      - name: Show macOS CI configuration
+        env:
+          PR_SETTING: ${{ vars.CI_MACOS_ON_PULL_REQUEST }}
+          QUEUE_SETTING: ${{ vars.CI_MACOS_ON_MERGE_QUEUE }}
+          MACOS: ${{ inputs.macos }}
+        run: |
+          echo "Event: $GITHUB_EVENT_NAME"
+          echo "CI_MACOS_ON_PULL_REQUEST: '$PR_SETTING'"
+          echo "CI_MACOS_ON_MERGE_QUEUE: '$QUEUE_SETTING'"
+          echo "Effective macOS: $MACOS"
       - uses: actions/checkout@v5.1.0
         with:
           fetch-depth: 0
