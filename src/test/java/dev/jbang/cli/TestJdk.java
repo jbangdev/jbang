@@ -7,6 +7,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -18,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.regex.Matcher;
@@ -33,6 +35,7 @@ import dev.jbang.BaseTest;
 import dev.jbang.Cache;
 import dev.jbang.ExitException;
 import dev.jbang.Settings;
+import dev.jbang.devkitman.jdkproviders.CurrentJdkProvider;
 import dev.jbang.util.JavaUtil;
 import dev.jbang.util.Util;
 
@@ -371,6 +374,14 @@ public class TestJdk extends BaseTest {
 
 		assertThat(result.result, equalTo(SUCCESS_EXIT));
 		assertThat(result.normalizedOut(), containsString("* ->"));
+	}
+
+	@Test
+	void testHomeOrNullForUninstalledJdk() {
+		dev.jbang.devkitman.Jdk.InstalledJdk jdk = new dev.jbang.devkitman.Jdk.InstalledJdk.Default(
+				new CurrentJdkProvider(), "test", null, "17",
+				Collections.emptySet());
+		assertThat(Jdk.homeOrNull(jdk), nullValue());
 	}
 
 	@Test

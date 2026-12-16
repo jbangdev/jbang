@@ -60,6 +60,15 @@ public class Jdk extends BaseCommand {
 				"${COMMAND-FULL-NAME} home 21");
 	}
 
+	/**
+	 * Returns the JDK's home folder or <code>null</code> when the JDK isn't
+	 * actually installed (e.g. a linked JDK whose folder was removed), because
+	 * <code>home()</code> throws in that case.
+	 */
+	static Path homeOrNull(dev.jbang.devkitman.Jdk.InstalledJdk jdk) {
+		return jdk.isInstalled() ? jdk.home() : null;
+	}
+
 	static class JdkOut implements Comparable<JdkOut> {
 		String id;
 		int version;
@@ -329,7 +338,7 @@ public class Jdk extends BaseCommand {
 				List<dev.jbang.devkitman.Jdk.InstalledJdk> jdks = jdkMan.listInstalledJdks();
 				jdkOuts = jdks.stream()
 					.map(jdk -> new JdkOut(jdk.id(), jdk.version(), jdk.provider().name(),
-							jdk.home(),
+							homeOrNull(jdk),
 							jdk instanceof dev.jbang.devkitman.Jdk.LinkedJdk
 									? ((dev.jbang.devkitman.Jdk.LinkedJdk) jdk).linked().id()
 									: null,
@@ -622,7 +631,7 @@ public class Jdk extends BaseCommand {
 				dev.jbang.devkitman.Jdk.InstalledJdk defjdk = forVersion
 						? jdkMan.getDefaultJdkForVersion(jdk.majorVersion())
 						: jdkMan.getDefaultJdk();
-				if (defjdk == null || (!jdk.equals(defjdk) && !Objects.equals(jdk.home(), defjdk.home()))) {
+				if (defjdk == null || (!jdk.equals(defjdk) && !Objects.equals(homeOrNull(jdk), homeOrNull(defjdk)))) {
 					if (forVersion) {
 						jdkMan.setDefaultJdkForVersion(jdk);
 					} else {
@@ -634,7 +643,7 @@ public class Jdk extends BaseCommand {
 			} else {
 				List<dev.jbang.devkitman.Jdk.LinkedJdk> jdks = jdkMan.listDefaultJdks();
 				List<JdkOut> jdkOuts = jdks.stream()
-					.map(jdk -> new JdkOut(jdk.id(), jdk.version(), jdk.provider().name(), jdk.home(),
+					.map(jdk -> new JdkOut(jdk.id(), jdk.version(), jdk.provider().name(), homeOrNull(jdk),
 							jdk.linked().id(), jdk.id().equals("default"), jdk.tags()))
 					.collect(Collectors.toList());
 				PrintStream out = System.out;
