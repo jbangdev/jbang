@@ -222,6 +222,19 @@ This attribute allows code to use restricted methods from the Foreign Function &
 
 NOTE: For executable JARs run with `java -jar`, the JAR specification restricts `Enable-Native-Access` to only `ALL-UNNAMED` in Java 22 and later. The JVM will reject other values. JBang passes through whatever value is in the manifest, allowing the JVM to perform validation.
 
+=== Ignoring Manifest Attributes
+
+If a third-party JAR carries manifest attributes that are broken or incompatible with your Java version, you can tell JBang to skip them with `--ignore-manifest`:
+
+[source, bash]
+----
+jbang run --ignore-manifest=Enable-Native-Access broken.jar
+jbang run --ignore-manifest=Add-Opens,Add-Exports broken.jar
+jbang run --ignore-manifest='*' broken.jar # ignore all of the above
+----
+
+This only affects the attributes JBang converts to JVM flags (`Add-Opens`, `Add-Exports`, `Enable-Native-Access`); `Main-Class` and `Build-Jdk` are always honored.
+
 === Other Manifest Attributes
 
 JBang also reads and honors:

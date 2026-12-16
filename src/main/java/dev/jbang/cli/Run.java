@@ -154,7 +154,11 @@ public class Run extends BaseBuildCommand {
 	}
 
 	ProjectBuilder createProjectBuilderForRun() {
-		return createBaseProjectBuilder();
+		ProjectBuilder pb = createBaseProjectBuilder();
+		if (runMixin.ignoreManifestAttributes != null) {
+			pb.ignoreManifestAttributes(runMixin.ignoreManifestAttributes);
+		}
+		return pb;
 	}
 
 	CmdGeneratorBuilder updateGeneratorForRun(CmdGeneratorBuilder gb) {
