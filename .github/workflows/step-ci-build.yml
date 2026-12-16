@@ -105,17 +105,13 @@ jobs:
     steps:
       - name: Show macOS CI configuration
         env:
-          PR_SETTING: ${{ vars.CI_MACOS_ON_PULL_REQUEST }}
-          QUEUE_SETTING: ${{ vars.CI_MACOS_ON_MERGE_QUEUE }}
-          REPO_PROPERTY: ${{ toJSON(github.event.repository.custom_properties.ci_macos_on_pr) }}
-          BASE_PROPERTY: ${{ toJSON(github.event.pull_request.base.repo.custom_properties.ci_macos_on_pr) }}
+          PR_SETTING: ${{ github.event.repository.custom_properties.ci_macos_on_pr }}
+          QUEUE_SETTING: ${{ github.event.repository.custom_properties.ci_macos_on_merge_queue }}
           MACOS: ${{ inputs.macos }}
         run: |
           echo "Event: $GITHUB_EVENT_NAME"
-          echo "CI_MACOS_ON_PULL_REQUEST: '$PR_SETTING'"
-          echo "CI_MACOS_ON_MERGE_QUEUE: '$QUEUE_SETTING'"
-          echo "repository.custom_properties.ci_macos_on_pr: $REPO_PROPERTY"
-          echo "pull_request.base.repo.custom_properties.ci_macos_on_pr: $BASE_PROPERTY"
+          echo "ci_macos_on_pr: '$PR_SETTING'"
+          echo "ci_macos_on_merge_queue: '$QUEUE_SETTING'"
           echo "Effective macOS: $MACOS"
       - uses: actions/checkout@v5.1.0
         with:
