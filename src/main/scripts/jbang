@@ -323,6 +323,7 @@ if [[ -z "$binaryPath" && -z "$jarPath" ]]; then
     rm -rf "$TDIR/urls/jbang"
     # read from stdin, GNU tar takes a file name like C:\... for a remote archive
     tar xf - -C "$TDIR/urls" < "$TDIR/urls/jbang.tar"
+    retval=$?
     if [ $retval -ne 0 ]; then echo "Error installing JBang" 1>&2; exit $retval; fi
     mkdir -p "$JBDIR/bin"
     rm -f "$JBDIR/bin/jbang" "$JBDIR/bin"/jbang.*
