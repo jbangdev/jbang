@@ -63,6 +63,6 @@ public abstract class BaseCmdGenerator<T extends CmdGenerator> implements CmdGen
 
 	protected String generateCommandLineString(List<String> fullArgs) throws IOException {
 		CommandBuffer cb = CommandBuffer.of(fullArgs);
-		return cb.shell(shell).asCommandLine();
+		return cb.shell(shell).runByStartupScript().asCommandLine();
 	}
 }
