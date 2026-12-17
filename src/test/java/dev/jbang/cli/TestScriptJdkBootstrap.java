@@ -95,7 +95,8 @@ class TestScriptJdkBootstrap extends AbstractScriptTest {
 		env.put("JBANG_TEST_SCRIPT", bin.resolve("jbang.ps1").toString());
 		String command = "$env:PATH=$PSHOME; $global:attempts=0; "
 				+ "function Rename-Item { $global:attempts++; throw 'locked' }; "
-				+ "try { . $env:JBANG_TEST_SCRIPT version } catch { Write-Output \"caught $global:attempts $_\" }";
+				+ "try { . $env:JBANG_TEST_SCRIPT version } "
+				+ "catch { Write-Output ('caught {0} {1}' -f $global:attempts, $_.Exception.Message) }";
 		RunResult result = runProcess(Arrays.asList(psCommand, "-NoProfile", "-ExecutionPolicy", "Bypass",
 				"-Command", command), env);
 		assertTrue(result.stdout.contains("caught 10 Error installing JDK: locked"), result.stdout + result.stderr);
