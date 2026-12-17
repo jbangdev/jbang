@@ -319,6 +319,14 @@ the file first (eg by running `touch jbang-catalog.json`) or by explicitly speci
 
   jbang alias add -f jbang-catalog.json --name hello https://github.com/jbangdev/jbang-examples/blob/HEAD/examples/helloworld.java
 
+Relative script paths start at the catalog directory unless the catalog sets a `base-ref`.
+For example, if `/work/project` links to `/work/real/deep`, the same `../hello.java` reference resolves to
+`/work/hello.java` through `/work/project/jbang-catalog.json` and to `/work/real/hello.java` through
+`/work/real/deep/jbang-catalog.json`. In `/work/project/.jbang/jbang-catalog.json`, it resolves to `/work/project/hello.java`.
+
+When adding an alias, JBang keeps the script path relative to the selected catalog even if the project directory is a symlink.
+If a reference crosses the symlink with `..`, opening the same catalog through a different path can still select a different script.
+
 Btw, the flag `--show-origin` is very useful when listing aliases to find out where exactly an alias is defined:
 
   jbang alias list --show-origin
