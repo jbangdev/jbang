@@ -25,6 +25,7 @@ import dev.jbang.Settings;
 import dev.jbang.catalog.Alias;
 import dev.jbang.catalog.AliasRef;
 import dev.jbang.catalog.Catalog;
+import dev.jbang.catalog.CatalogUtil;
 import dev.jbang.resources.resolvers.FileResourceResolver;
 import dev.jbang.util.Util;
 
@@ -180,6 +181,48 @@ public class TestAlias extends BaseTest {
 		assertThat(Paths.get(alias.scriptRef()), is(Paths.get(expected)));
 		Path resolved = new FileResourceResolver().resolve(alias.resolve()).getFile();
 		assertThat(Files.isSameFile(resolved, script), is(true));
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"project/.jbang, ../scripts",
+			"real/deep/.jbang, ../scripts",
+			"project, scripts"
+	})
+	void testLinkedCatalogWithBaseRef(String directory, String baseRef) throws IOException {
+		Path root = Util.getCwd().toRealPath();
+		Path real = Files.createDirectories(root.resolve("real/deep"));
+		Files.createDirectory(real.resolve(".jbang"));
+		createDirectoryLink(root.resolve("project"), real);
+		Path dir = root.resolve(directory);
+		Files.writeString(dir.resolve(Catalog.JBANG_CATALOG_JSON), "{\"base-ref\":\"" + baseRef + "\"}");
+		Path script = Files.createFile(Files.createDirectory(real.resolve("scripts")).resolve("hello.java"));
+		Util.setCwd(real);
+		JBang.execute("alias", "add", "-f", dir.toString(), "--name=linked", "scripts/hello.java");
+		clearSettingsCaches();
+		Alias alias = Catalog.get(dir).aliases.get("linked");
+		assertThat(alias.scriptRef(), is("hello.java"));
+		assertThat(Files.isSameFile(new FileResourceResolver().resolve(alias.resolve()).getFile(), script), is(true));
+	}
+
+	@Test
+	void testNamedCatalogThroughDirectoryLink() throws IOException {
+		Path root = Util.getCwd().toRealPath();
+		Path project = Files.createDirectory(root.resolve("project"));
+		Path link = root.resolve("link");
+		createDirectoryLink(link, Files.createDirectory(project.resolve(".jbang")));
+		Path script = Files.createFile(project.resolve("hello.java"));
+		Files.createFile(root.resolve("hello.java"));
+		Util.setCwd(project);
+		JBang.execute("alias", "add", "-f", link.toString(), "--name=linked", "./hello.java");
+		CatalogUtil.addCatalogRef(Settings.getUserCatalogFile(), "demo", link.toString(), "Linked catalog", null);
+		clearSettingsCaches();
+		Alias local = Catalog.get(link).aliases.get("linked");
+		assertThat(Paths.get(local.scriptRef()), is(Paths.get("../project/hello.java")));
+		assertThat(Files.isSameFile(new FileResourceResolver().resolve(local.resolve()).getFile(), script), is(true));
+		Alias alias = Alias.get("linked@demo");
+		assertThat(alias.scriptRef(), is(local.scriptRef()));
+		assertThat(Files.isSameFile(new FileResourceResolver().resolve(alias.resolve()).getFile(), script), is(true));
 	}
 
 	@Test

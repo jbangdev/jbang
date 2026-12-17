@@ -1,6 +1,7 @@
 package dev.jbang.it;
 
 import static dev.jbang.it.CommandResultAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
@@ -11,6 +12,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 public class AliasIT extends AbstractHelpBaseIT {
 
@@ -38,20 +40,37 @@ public class AliasIT extends AbstractHelpBaseIT {
 	}
 
 	@Test
-	void shouldDiscoverNewUserCatalogUnderTheSamePath() throws IOException {
-		Path project = Files.createDirectories(scratch().resolve("real/deep"));
-		Path link = scratch().resolve("linked-project");
+	void shouldDiscoverNewUserCatalogUnderTheSamePath(@TempDir Path root) throws IOException {
+		Path project = Files.createDirectories(root.resolve("real/deep"));
+		Path link = root.resolve("linked-project");
 		linkDirectory(link, project);
 		Files.copy(baseDir().resolve("echo.java"), project.getParent().resolve("echo.java"));
 		Map<String, String> env = new HashMap<>(baseEnv);
+		env.put("JBANG_LOCAL_ROOT", root.toRealPath().toString());
 		env.put("JBANG_DIR", link.resolve(".jbang").toString());
 		assertThat(run(project, env, prefixShellArgs(Collections.singletonList(
 				"jbang alias add --name outside ../echo.java"))))
 			.succeeded();
+		assertTrue(Files.isRegularFile(project.resolve(".jbang/jbang-catalog.json")));
 		assertThat(run(project, env, prefixShellArgs(Collections.singletonList(
 				"jbang run --fresh outside rediscovered"))))
 			.succeeded()
 			.outContains("rediscovered");
+	}
+
+	@Test
+	void shouldAddAndRunAliasWithBaseRef(@TempDir Path project) throws IOException {
+		Path scripts = Files.createDirectory(project.resolve("scripts"));
+		Files.copy(baseDir().resolve("echo.java"), scripts.resolve("echo.java"));
+		Files.writeString(project.resolve("echo.java"), "not the script");
+		Files.writeString(project.resolve("jbang-catalog.json"), "{\"base-ref\":\"scripts\"}");
+		assertThat(run(project, baseEnv, prefixShellArgs(Collections.singletonList(
+				"jbang alias add --name frombase ./scripts/echo.java"))))
+			.succeeded();
+		assertThat(run(project, baseEnv, prefixShellArgs(Collections.singletonList(
+				"jbang run --fresh frombase resolved"))))
+			.succeeded()
+			.outContains("resolved");
 	}
 
 	@Test
