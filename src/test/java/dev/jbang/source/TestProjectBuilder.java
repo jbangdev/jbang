@@ -832,6 +832,114 @@ public class TestProjectBuilder extends BaseTest {
 	}
 
 	@Test
+	void testEnvJavaOptionsNotDuplicatedWithSources(@TempDir Path dir) throws IOException {
+		// issue #2361: JBANG_APP_JAVA_OPTIONS was appended once per //SOURCES file
+		Path main = dir.resolve("Main.java");
+		Path extra = dir.resolve("Extra.java");
+		Util.writeString(main, "//SOURCES Extra.java\npublic class Main { public static void main(String... a){} }\n");
+		Util.writeString(extra, "public class Extra {}\n");
+		environmentVariables.set("JBANG_APP_JAVA_OPTIONS", "-Xmx256m");
+		Project prj = Project.builder().build(main);
+		// env var must appear exactly once regardless of how many //SOURCES files there
+		// are
+		assertThat(prj.getRuntimeOptions(), iterableWithSize(1));
+		assertThat(prj.getRuntimeOptions(), contains("-Xmx256m"));
+	}
+
+	@Test
+	void testEnvRuntimeOptionsNotDuplicatedWithSources(@TempDir Path dir) throws IOException {
+		Path main = dir.resolve("Main.java");
+		Path extra = dir.resolve("Extra.java");
+		Util.writeString(main, "//SOURCES Extra.java\npublic class Main { public static void main(String... a){} }\n");
+		Util.writeString(extra, "public class Extra {}\n");
+		environmentVariables.set("JBANG_APP_RUNTIME_OPTIONS", "-Dfoo=bar");
+		Project prj = Project.builder().build(main);
+		assertThat(prj.getRuntimeOptions(), iterableWithSize(1));
+		assertThat(prj.getRuntimeOptions(), contains("-Dfoo=bar"));
+	}
+
+	@Test
+	void testEnvCompileOptionsNotDuplicatedWithSources(@TempDir Path dir) throws IOException {
+		Path main = dir.resolve("Main.java");
+		Path extra = dir.resolve("Extra.java");
+		Util.writeString(main, "//SOURCES Extra.java\npublic class Main { public static void main(String... a){} }\n");
+		Util.writeString(extra, "public class Extra {}\n");
+		environmentVariables.set("JBANG_APP_COMPILE_OPTIONS", "--verbose");
+		Project prj = Project.builder().build(main);
+		// Java sources always get -g and -parameters; env var must appear exactly once
+		long count = prj.getMainSourceSet()
+			.getCompileOptions()
+			.stream()
+			.filter("--verbose"::equals)
+			.count();
+		assertThat(count, equalTo(1L));
+	}
+
+	@Test
+	void testEnvJavacOptionsNotDuplicatedWithSources(@TempDir Path dir) throws IOException {
+		Path main = dir.resolve("Main.java");
+		Path extra = dir.resolve("Extra.java");
+		Util.writeString(main, "//SOURCES Extra.java\npublic class Main { public static void main(String... a){} }\n");
+		Util.writeString(extra, "public class Extra {}\n");
+		environmentVariables.set("JBANG_APP_JAVAC_OPTIONS", "--verbose");
+		Project prj = Project.builder().build(main);
+		long count = prj.getMainSourceSet()
+			.getCompileOptions()
+			.stream()
+			.filter("--verbose"::equals)
+			.count();
+		assertThat(count, equalTo(1L));
+	}
+
+	@Test
+	void testEnvNativeOptionsNotDuplicatedWithSources(@TempDir Path dir) throws IOException {
+		Path main = dir.resolve("Main.java");
+		Path extra = dir.resolve("Extra.java");
+		Util.writeString(main, "//SOURCES Extra.java\npublic class Main { public static void main(String... a){} }\n");
+		Util.writeString(extra, "public class Extra {}\n");
+		environmentVariables.set("JBANG_APP_NATIVE_OPTIONS", "-O1");
+		Project prj = Project.builder().build(main);
+		assertThat(prj.getMainSourceSet().getNativeOptions(), iterableWithSize(1));
+		assertThat(prj.getMainSourceSet().getNativeOptions(), contains("-O1"));
+	}
+
+	@Test
+	void testEnvCdsEnablesProject(@TempDir Path dir) throws IOException {
+		Path main = dir.resolve("Main.java");
+		Util.writeString(main, "public class Main { public static void main(String... a){} }\n");
+		environmentVariables.set("JBANG_APP_CDS", "");
+		Project prj = Project.builder().build(main);
+		assertThat(prj.enableCDS(), is(Boolean.TRUE));
+	}
+
+	@Test
+	void testEnvPreviewEnablesProject(@TempDir Path dir) throws IOException {
+		Path main = dir.resolve("Main.java");
+		Util.writeString(main, "public class Main { public static void main(String... a){} }\n");
+		environmentVariables.set("JBANG_APP_PREVIEW", "");
+		Project prj = Project.builder().build(main);
+		assertThat(prj.enablePreview(), is(Boolean.TRUE));
+	}
+
+	@Test
+	void testEnvNoIntegrationsDisablesProject(@TempDir Path dir) throws IOException {
+		Path main = dir.resolve("Main.java");
+		Util.writeString(main, "public class Main { public static void main(String... a){} }\n");
+		environmentVariables.set("JBANG_APP_NOINTEGRATIONS", "");
+		Project prj = Project.builder().build(main);
+		assertThat(prj.disableIntegrations(), is(Boolean.TRUE));
+	}
+
+	@Test
+	void testEnvJavaSetsVersion(@TempDir Path dir) throws IOException {
+		Path main = dir.resolve("Main.java");
+		Util.writeString(main, "public class Main { public static void main(String... a){} }\n");
+		environmentVariables.set("JBANG_APP_JAVA", "17+");
+		Project prj = Project.builder().build(main);
+		assertThat(prj.getJavaVersion(), equalTo("17+"));
+	}
+
+	@Test
 	void testBuildWarFile() throws IOException {
 		Path warPath = Files.createTempFile("test", ".war");
 		try {
