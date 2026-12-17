@@ -18,6 +18,11 @@ jbangDownloadBaseUrl=${JBANG_DOWNLOAD_BASEURL:-https://github.com/jbangdev/jbang
 # Override for testing or corporate mirrors.
 # Example: JBANG_JDK_DOWNLOAD_BASEURL=http://localhost:18080
 jdkDownloadBaseUrl=${JBANG_JDK_DOWNLOAD_BASEURL:-https://api.foojay.io}
+jdkLocalHttp='^http://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?(/|$)'
+if [[ $jdkDownloadBaseUrl != https://* && ! $jdkDownloadBaseUrl =~ $jdkLocalHttp ]]; then
+  echo "Error: JBANG_JDK_DOWNLOAD_BASEURL requires HTTPS except on loopback" 1>&2
+  exit 1
+fi
 
 # Number of retry attempts for downloads (curl/wget)
 downloadRetry=${JBANG_DOWNLOAD_RETRY:-5}

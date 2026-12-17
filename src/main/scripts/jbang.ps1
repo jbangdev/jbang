@@ -79,7 +79,10 @@ if (-not (Test-Path env:JBANG_DOWNLOAD_BASEURL)) { $jbangDownloadBaseUrl='https:
 # Base URL for downloading the bootstrap JDK (foojay Disco API).
 # Override for testing or corporate mirrors.
 # Example: $env:JBANG_JDK_DOWNLOAD_BASEURL='http://localhost:18080'
-if (-not (Test-Path env:JBANG_JDK_DOWNLOAD_BASEURL)) { $jdkDownloadBaseUrl='https://api.foojay.io' } else { $jdkDownloadBaseUrl=$env:JBANG_JDK_DOWNLOAD_BASEURL }
+if (-not $env:JBANG_JDK_DOWNLOAD_BASEURL) { $jdkDownloadBaseUrl='https://api.foojay.io' } else { $jdkDownloadBaseUrl=$env:JBANG_JDK_DOWNLOAD_BASEURL }
+if ($jdkDownloadBaseUrl -cnotlike 'https://*' -and $jdkDownloadBaseUrl -cnotmatch '^http://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?(/|$)') {
+    throw 'JBANG_JDK_DOWNLOAD_BASEURL requires HTTPS except on loopback'
+}
 
 # Number of retry attempts for downloads
 if (-not (Test-Path env:JBANG_DOWNLOAD_RETRY)) { $downloadRetry=5 } else { $downloadRetry=[int]$env:JBANG_DOWNLOAD_RETRY }

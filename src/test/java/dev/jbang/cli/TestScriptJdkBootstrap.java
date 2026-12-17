@@ -77,6 +77,30 @@ class TestScriptJdkBootstrap extends AbstractScriptTest {
 	}
 
 	@Test
+	void bashRejectsInsecureJdkMirrors() throws Exception {
+		requireBash();
+		checkInsecureMirrors(bashCmd("version"), baseBashEnv("mirror"));
+	}
+
+	@Test
+	void powerShellRejectsInsecureJdkMirrors() throws Exception {
+		requirePowerShell();
+		checkInsecureMirrors(psCmd("version"), basePsEnv("mirror"));
+	}
+
+	private void checkInsecureMirrors(List<String> command, Map<String, String> env) throws Exception {
+		env.put("JBANG_DOWNLOAD_BASEURL", wm.baseUrl());
+		env.put("JBANG_DOWNLOAD_RETRY", "0");
+		for (String url : List.of("http://mirror.invalid", "http://localhost.example.org",
+				"http://127.0.0.1:8080@mirror.invalid", "file:///tmp/jdk")) {
+			env.put("JBANG_JDK_DOWNLOAD_BASEURL", url);
+			RunResult result = runProcess(command, env);
+			assertTrue(result.exitCode != 0, url);
+			assertTrue(result.stderr.contains("JBANG_JDK_DOWNLOAD_BASEURL"), url + ": " + result.stderr);
+		}
+	}
+
+	@Test
 	void testPermanentRenameFailureCanBeCaughtByCaller() throws Exception {
 		requirePowerShell();
 		Path bin = tempSubDir("bin-rename-failure");
