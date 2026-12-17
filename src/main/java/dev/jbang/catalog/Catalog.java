@@ -2,6 +2,7 @@ package dev.jbang.catalog;
 
 import static dev.jbang.ExitException.EXIT_INVALID_INPUT;
 import static dev.jbang.ExitException.EXIT_UNEXPECTED_STATE;
+import static java.lang.Boolean.TRUE;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -154,6 +155,11 @@ public class Catalog {
 		}
 	}
 
+	private static boolean pointsToScript(Path base, String ref, Path script) {
+		Path candidate = base.resolve(ref);
+		return Util.isSameFile(candidate, script) && Util.isSameFile(candidate.normalize(), script);
+	}
+
 	private static Path toRealPathSafe(Path path) {
 		try {
 			return path.toRealPath();
@@ -180,15 +186,12 @@ public class Catalog {
 				// symbolic links in them (they might be used intentionally)
 				Path base = Paths.get(baseRef);
 				scriptRef = relativizeIn(base, script.toAbsolutePath());
-				// But when one of base and script goes through a symbolic link
-				// while the other uses the resolved path (e.g. /tmp vs
-				// /private/tmp on macOS) that produces a ref that doesn't lead
-				// back to the script; only then redo the calculation with
-				// symlinks fully resolved on both sides.
-				// NB: deliberately not normalize()d, "link/.." must be resolved
-				// by the file system, not textually
-				if (!Files.exists(base.resolve(scriptRef))) {
+				// Check both filesystem traversal and FileResourceResolver's normalized path.
+				if (!pointsToScript(base, scriptRef, script)) {
 					scriptRef = relativizeIn(toRealPathSafe(base), toRealPathSafe(script));
+					if (!pointsToScript(base, scriptRef, script)) {
+						scriptRef = script.toAbsolutePath().toString();
+					}
 				}
 			}
 			if (!Util.isRemoteRef(baseRef)
@@ -348,7 +351,7 @@ public class Catalog {
 
 	static Catalog findImportedCatalogsWith(Catalog catalog, Function<Catalog, Catalog> accept) {
 		for (CatalogRef cr : catalog.catalogs.values()) {
-			if (cr.importItems() == Boolean.TRUE) {
+			if (TRUE.equals(cr.importItems())) {
 				try {
 					Catalog cat = Catalog.getByRef(cr.catalogRef());
 					Catalog result = accept.apply(cat);
@@ -527,10 +530,12 @@ public class Catalog {
 				return ref.toString();
 			}
 		} else if (!isValidCatalogReference(catalogRefString)) {
-			if (catalogRefString.endsWith("/" + JBANG_CATALOG_REPO)) {
-				return catalogRefString.substring(0, catalogRefString.length() - 14);
-			} else {
-				return catalogRefString.replace("/" + JBANG_CATALOG_REPO + "~", "~");
+			String[] parts = catalogRefString.split("~", 2);
+			String[] names = parts[0].split("/", 3);
+			if (names.length == 2 && !names[0].isEmpty()
+					&& !".".equals(names[0]) && !"..".equals(names[0])
+					&& JBANG_CATALOG_REPO.equals(names[1])) {
+				return parts.length == 2 ? names[0] + "~" + parts[1] : names[0];
 			}
 		}
 		return catalogRefString;

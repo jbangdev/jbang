@@ -21,7 +21,7 @@ $global:progresspreference='SilentlyContinue'
 if (($PSVersionTable.PSVersion.Major) -lt 5) {
     [Console]::Error.WriteLine("PowerShell 5 or later is required to run. For instruction on how to update,")
     [Console]::Error.WriteLine("see: https://docs.microsoft.com/en-us/powershell/scripting/setup/installing-windows-powershell")
-    break
+    exit 1
 }
 
 # Check that the correct Execution Policy is set. This matters when we're run through
@@ -41,13 +41,13 @@ if ($executionPolicy.ToString() -notin $allowedExecutionPolicy) {
     [Console]::Error.WriteLine("PowerShell requires an execution policy in [$($allowedExecutionPolicy -join ", ")] to continue.")
     [Console]::Error.WriteLine("For example, to set the execution policy to 'RemoteSigned' please run :")
     [Console]::Error.WriteLine("'Set-ExecutionPolicy RemoteSigned -scope CurrentUser'")
-    break
+    exit 1
 }
 
 if ([System.Enum]::GetNames([System.Net.SecurityProtocolType]) -notcontains 'Tls12') {
     [Console]::Error.WriteLine(".NET Framework 4.5 or later is required to run. For instructions on how to update,")
     [Console]::Error.WriteLine("see: https://www.microsoft.com/net/download")
-    break
+    exit 1
 }
 
 # The Java version to install when it's not installed on the system yet
@@ -76,6 +76,14 @@ if (-not (Test-Path env:JBANG_USE_NATIVE)) { $env:JBANG_USE_NATIVE="false" }
 # Example: $env:JBANG_DOWNLOAD_BASEURL='http://localhost:18080'
 if (-not (Test-Path env:JBANG_DOWNLOAD_BASEURL)) { $jbangDownloadBaseUrl='https://github.com/jbangdev/jbang/releases' } else { $jbangDownloadBaseUrl=$env:JBANG_DOWNLOAD_BASEURL }
 
+# Base URL for downloading the bootstrap JDK (foojay Disco API).
+# Override for testing or corporate mirrors.
+# Example: $env:JBANG_JDK_DOWNLOAD_BASEURL='http://localhost:18080'
+if (-not $env:JBANG_JDK_DOWNLOAD_BASEURL) { $jdkDownloadBaseUrl='https://api.foojay.io' } else { $jdkDownloadBaseUrl=$env:JBANG_JDK_DOWNLOAD_BASEURL }
+if ($jdkDownloadBaseUrl -cnotlike 'https://*' -and $jdkDownloadBaseUrl -cnotmatch '^http://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?(/|$)') {
+    throw 'JBANG_JDK_DOWNLOAD_BASEURL requires HTTPS except on loopback'
+}
+
 # Number of retry attempts for downloads
 if (-not (Test-Path env:JBANG_DOWNLOAD_RETRY)) { $downloadRetry=5 } else { $downloadRetry=[int]$env:JBANG_DOWNLOAD_RETRY }
 if (-not (Test-Path env:JBANG_DOWNLOAD_RETRY_DELAY)) { $downloadRetryDelay=0 } else { $downloadRetryDelay=[int]$env:JBANG_DOWNLOAD_RETRY_DELAY }
@@ -86,7 +94,7 @@ function Invoke-Download {
     while ($true) {
         $attempt++
         try {
-            Invoke-WebRequest "$url" -OutFile "$outFile"
+            Invoke-WebRequest -UseBasicParsing "$url" -OutFile "$outFile"
             return $true
         } catch {
             if ($attempt -gt $downloadRetry) {
@@ -111,29 +119,46 @@ function Invoke-Download {
 function Invoke-JBang {
     param([string]$binaryPath, [string]$jarPath, [string]$javaExec, [Parameter(ValueFromRemainingArguments=$true)]$args)
     
-    $oldShell, $oldNotty, $oldCmd=$env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD
-    $env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD="powershell", $MyInvocation.ExpectingInput, $PSCommandPath
+    $oldShell, $oldNotty, $oldCmd, $oldLegacy=$env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD, $env:JBANG_PS_LEGACY_ARGUMENT_PASSING
+    # Restore the variables also when the call fails, for example when java.exe
+    # cannot start, so that they do not stay in the session of the caller.
+    try {
+      $env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD="powershell", $MyInvocation.ExpectingInput, $PSCommandPath
+
+      # Windows PowerShell 5.1 drops an empty argument when it calls a native
+      # program. PowerShell 7 does the same before 7.3, or when
+      # $PSNativeCommandArgumentPassing is 'Legacy'. Then pass '""', which arrives
+      # as an empty argument. JBANG_PS_LEGACY_ARGUMENT_PASSING tells JBang to do
+      # the same in the command that it generates.
+      $passing = Get-Variable PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue
+      if ($null -eq $passing -or "$passing" -eq 'Legacy') {
+        $env:JBANG_PS_LEGACY_ARGUMENT_PASSING="true"
+        $args = @($args | ForEach-Object { if ($_ -is [string] -and $_ -eq '') { '""' } else { $_ } })
+      } else {
+        $env:JBANG_PS_LEGACY_ARGUMENT_PASSING="false"
+      }
     
-    if ($binaryPath) {
-        # Run native binary
-        $output = & "$binaryPath" $args
-        $err=$LASTEXITCODE
-    } else {
-        # Run JAR
-        $output = & "$javaExec" $env:JBANG_JAVA_OPTIONS -jar "$jarPath" $args
-        $err=$LASTEXITCODE
+      if ($binaryPath) {
+          # Run native binary
+          $output = & "$binaryPath" $args
+          $err=$LASTEXITCODE
+      } else {
+          # Run JAR
+          $output = & "$javaExec" $env:JBANG_JAVA_OPTIONS -jar "$jarPath" $args
+          $err=$LASTEXITCODE
+      }
+    
+      $erroractionpreference=$old_erroractionpreference
+      $global:progresspreference=$old_progresspreference
+    
+      if ($err -eq 255) {
+        Invoke-Expression "& $output"
+      } elseif ($output -ne "") {
+        Write-Output $output
+      }
+    } finally {
+      $env:JAVA_HOME, $env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD, $env:JBANG_PS_LEGACY_ARGUMENT_PASSING=$oldJavaHome, $oldShell, $oldNotty, $oldCmd, $oldLegacy
     }
-    
-    $erroractionpreference=$old_erroractionpreference
-    $global:progresspreference=$old_progresspreference
-    
-    if ($err -eq 255) {
-      Invoke-Expression "& $output"
-    } elseif ($output -ne "") {
-      Write-Output $output
-    }
-    
-    $env:JAVA_HOME, $env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD=$oldJavaHome, $oldShell, $oldNotty, $oldCmd
 }
 
 # detect architecture for platform-specific binary lookup
@@ -159,8 +184,6 @@ if ($env:JBANG_USE_NATIVE -eq "true") {
     $binaryPath="$PSScriptRoot\jbang.bin-windows-${jbang_arch}.exe"
   } elseif (Test-Path "$PSScriptRoot\jbang.bin.exe") {
     $binaryPath="$PSScriptRoot\jbang.bin.exe"
-  } else {
-    [Console]::Error.WriteLine("WARNING: JBang native binary (jbang.bin-windows-${jbang_arch}.exe or jbang.bin.exe) not found in $PSScriptRoot")
   }
 }
 if (-not $binaryPath) {
@@ -169,6 +192,9 @@ if (-not $binaryPath) {
     $jarPath="$PSScriptRoot\jbang.jar"
   } elseif (Test-Path "$PSScriptRoot\.jbang\jbang.jar") {
     $jarPath="$PSScriptRoot\.jbang\jbang.jar"
+  }
+  if ($env:JBANG_USE_NATIVE -eq "true" -and $jarPath -and -not $env:_JBANG_NATIVE_WARNED) {
+    [Console]::Error.WriteLine("WARNING: JBang native binary (jbang.bin-windows-${jbang_arch}.exe or jbang.bin.exe) not found in $PSScriptRoot")
   }
 }
 if (-not $binaryPath -and -not $jarPath) {
@@ -202,14 +228,20 @@ if (-not $binaryPath -and -not $jarPath) {
     }
     [Console]::Error.WriteLine("Installing JBang...")
     Remove-Item -LiteralPath "$TDIR\urls\jbang" -Force -Recurse -ErrorAction Ignore >$null 2>&1
-    try { Expand-Archive -Path "$TDIR\urls\jbang.zip" -DestinationPath "$TDIR\urls"; $ok=$? } catch {
+    try {
+      # Windows PowerShell started (indirectly) from PowerShell 7 inherits its
+      # PSModulePath and autoloads PowerShell 7's Archive module, which fails
+      # there, so load the one that comes with the PowerShell we're running in
+      if ($PSVersionTable.PSVersion.Major -le 5) { Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Archive') }
+      Expand-Archive -Path "$TDIR\urls\jbang.zip" -DestinationPath "$TDIR\urls"; $ok=$?
+    } catch {
       $ok=$false
       $err=$_
     }
     if (-not ($ok)) {
       [Console]::Error.WriteLine("Error unzipping JBang from $TDIR\urls\jbang.zip to $TDIR\urls")
       [Console]::Error.WriteLine($err)
-      break
+      exit 1
     }
     New-Item -ItemType Directory -Force -Path "$JBDIR\bin" >$null 2>&1
     Remove-Item -LiteralPath "$JBDIR\bin\jbang" -Force -ErrorAction Ignore >$null 2>&1
@@ -258,23 +290,39 @@ if (-not $binaryPath) {
         # If not, download and install it
         New-Item -ItemType Directory -Force -Path "$TDIR\jdks" >$null 2>&1
         [Console]::Error.WriteLine("Downloading JDK $javaVersion. Be patient, this can take several minutes...")
-        $jdkurl="https://api.foojay.io/disco/v3.0/directuris?distro=$distro&javafx_bundled=false&libc_type=$libc_type&archive_type=zip&operating_system=$os&package_type=jdk&version=$javaVersion&architecture=$arch&latest=available"
+        $jdkurl="$jdkDownloadBaseUrl/disco/v3.0/directuris?distro=$distro&javafx_bundled=false&libc_type=$libc_type&archive_type=zip&operating_system=$os&package_type=jdk&version=$javaVersion&architecture=$arch&latest=available"
         $ok = Invoke-Download "$jdkurl" "$TDIR\bootstrap-jdk.zip"
-        if (-not ($ok)) { [Console]::Error.WriteLine("Error downloading JDK"); exit 1 }
+        if (-not ($ok)) { [Console]::Error.WriteLine("Error downloading JDK from $jdkurl"); exit 1 }
         [Console]::Error.WriteLine("Installing JDK $javaVersion...")
         Remove-Item -LiteralPath "$TDIR\jdks\$javaVersion.tmp" -Force -Recurse -ErrorAction Ignore >$null 2>&1
-        try { Expand-Archive -Path "$TDIR\bootstrap-jdk.zip" -DestinationPath "$TDIR\jdks\$javaVersion.tmp"; $ok=$? } catch { $ok=$false }
-        if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); break }
+        try {
+        # see the note at the JBang unzip above
+        if ($PSVersionTable.PSVersion.Major -le 5) { Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Archive') }
+        Expand-Archive -Path "$TDIR\bootstrap-jdk.zip" -DestinationPath "$TDIR\jdks\$javaVersion.tmp"; $ok=$?
+      } catch { $ok=$false }
+      if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); exit 1 }
         $dirs=Get-ChildItem -Directory -Path "$TDIR\jdks\$javaVersion.tmp"
         foreach ($d in $dirs) {
           $p=$d.FullName
           Move-Item -Path "$p\*" -Destination "$TDIR\jdks\$javaVersion.tmp" -Force
         }
         # Check if the JDK was installed properly
-        $ok=$false; try { & $TDIR\jdks\$javaVersion.tmp\bin\javac -version >$null 2>&1; $ok=$true } catch {}
-        if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); break }
-        # Activate the downloaded JDK giving it its proper name
-        Rename-Item -Path "$TDIR\jdks\$javaVersion.tmp" -NewName "$javaVersion" >$null 2>&1
+        $javac = Join-Path $TDIR "jdks\$javaVersion.tmp\bin\javac"
+        $ok=$false; try { & $javac -version >$null 2>&1; $ok=$true } catch {}
+        if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); exit 1 }
+        # Windows can briefly keep the just-run javac locked after it exits.
+        for ($attempt=1; ; $attempt++) {
+          try {
+            Rename-Item -LiteralPath "$TDIR\jdks\$javaVersion.tmp" -NewName "$javaVersion" -ErrorAction Stop
+            break
+          } catch {
+            if ($attempt -ge 10) {
+              $env:JAVA_HOME=$oldJavaHome
+              throw "Error installing JDK: $_"
+            }
+            Start-Sleep -Milliseconds 500
+          }
+        }
         # Set the current JDK
         & "$JAVA_EXEC" -jar "$jarPath" jdk default $javaVersion
       }

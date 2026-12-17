@@ -86,7 +86,7 @@ public class RefTarget {
 	}
 
 	public static RefTarget create(String ref, Path dest, ResourceResolver siblingResolver) {
-		return new RefTarget(siblingResolver.resolve(ref), dest);
+		return new RefTarget(siblingResolver.resolveOrUnresolvable(ref), dest);
 	}
 
 	public static RefTarget create(ResourceRef ref, Path dest) {

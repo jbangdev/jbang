@@ -48,4 +48,30 @@ public class QuotingWinIT extends BaseIT {
 				"jbang echo.java \"foo *\""))
 			.outIsExactly("0:foo *" + lineSeparator());
 	}
+
+	// An empty argument must reach the script as an argument of its own. The
+	// generated command is run by jbang.cmd, which dropped an unquoted empty
+	// string.
+	@Test
+	public void shouldKeepEmptyArguments() {
+		assertThat(shell("jbang echo.java \"\" x")).outIsExactly("0:" + lineSeparator() + "1:x" + lineSeparator());
+		assertThat(shell("jbang echo.java a \"\" \"\" b")).outIsExactly(
+				"0:a" + lineSeparator() + "1:" + lineSeparator() + "2:" + lineSeparator() + "3:b" + lineSeparator());
+	}
+
+	// The same through jbang.ps1. BaseIT runs "powershell", which is Windows
+	// PowerShell 5.1: it drops '' when it calls a native program, so jbang.ps1
+	// must pass the empty argument in another way.
+	@Test
+	public void shouldKeepEmptyArgumentsWithPowershell() {
+		System.setProperty("jbang.it.usePowershell", "true");
+		try {
+			assertThat(shell("jbang echo.java '' x")).outIsExactly("0:" + lineSeparator() + "1:x" + lineSeparator());
+			assertThat(shell("jbang echo.java a '' '' b")).outIsExactly(
+					"0:a" + lineSeparator() + "1:" + lineSeparator() + "2:" + lineSeparator() + "3:b"
+							+ lineSeparator());
+		} finally {
+			System.clearProperty("jbang.it.usePowershell");
+		}
+	}
 }

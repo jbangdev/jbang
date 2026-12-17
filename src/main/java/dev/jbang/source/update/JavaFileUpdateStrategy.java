@@ -6,14 +6,17 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import dev.jbang.source.Project;
 import dev.jbang.util.Util;
 
 class JavaFileUpdateStrategy implements FileUpdateStrategy {
 
 	@Override
 	public boolean canHandle(Path file) {
+		// other *.jbang files are Java scripts, build.jbang is a build file
 		String fileName = file.getFileName().toString();
-		return fileName.endsWith(".java") || fileName.endsWith(".jbang");
+		return fileName.endsWith(".java")
+				|| (fileName.endsWith(".jbang") && !fileName.equals(Project.BuildFile.jbang.fileName));
 	}
 
 	@Override

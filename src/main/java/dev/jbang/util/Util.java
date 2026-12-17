@@ -16,6 +16,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystems;
+import java.nio.file.FileVisitOption;
 import java.nio.file.FileVisitResult;
 import java.nio.file.FileVisitor;
 import java.nio.file.Files;
@@ -38,6 +39,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -87,6 +89,7 @@ public class Util {
 	public static final String JBANG_RUNTIME_SHELL = "JBANG_RUNTIME_SHELL";
 	public static final String JBANG_LAUNCH_CMD = "JBANG_LAUNCH_CMD";
 	public static final String JBANG_STDIN_NOTTY = "JBANG_STDIN_NOTTY";
+	public static final String JBANG_PS_LEGACY_ARGUMENT_PASSING = "JBANG_PS_LEGACY_ARGUMENT_PASSING";
 	public static final String JBANG_PREFER_GUI = "JBANG_PREFER_GUI";
 	private static final String JBANG_DOWNLOAD_SOURCES = "JBANG_DOWNLOAD_SOURCES";
 
@@ -233,9 +236,9 @@ public class Util {
 	static Path determineCwd(String pwdEnv, Path physical) {
 		if (pwdEnv != null && !pwdEnv.isEmpty()) {
 			try {
-				Path logical = Paths.get(pwdEnv);
+				Path logical = Paths.get(pwdEnv).normalize();
 				if (logical.isAbsolute() && logical.toRealPath().equals(physical.toRealPath())) {
-					return logical.normalize();
+					return logical;
 				}
 			} catch (Exception e) {
 				// invalid or stale $PWD, ignore
@@ -399,26 +402,37 @@ public class Util {
 			}
 		}
 
-		// it is a non-url let's try to locate it
-		final Path bd;
-		final boolean useAbsPath;
-		Path base = basePathWithoutPattern(filePattern);
-		String fp;
-		if (base.isAbsolute()) {
-			bd = base;
-			fp = filePattern.substring(bd.toString().length() + 1);
-			useAbsPath = true;
-		} else {
-			bd = baseDir.resolve(base);
-			fp = base.toString().isEmpty() ? filePattern : filePattern.substring(base.toString().length() + 1);
-			useAbsPath = false;
+		// A glob uses '/' as the path separator. On Windows a backslash is also a
+		// path separator, but the glob matcher reads it as an escape, so that a
+		// backslash after the first wildcard made the glob match nothing. Windows
+		// file names cannot contain the glob characters, so nothing needs escaping.
+		if (isWindows()) {
+			filePattern = filePattern.replace('\\', '/');
 		}
+
+		// it is a non-url let's try to locate it
+		// Split the pattern at the last '/' before the first wildcard, in the text
+		// itself: the length of the Path is not the same for "lib//*.jar" or "/*.jar"
+		int pp = firstWildcard(filePattern);
+		int ps = filePattern.lastIndexOf('/', pp);
+		final Path base = Paths.get(ps >= 0 ? filePattern.substring(0, ps + 1) : "");
+		final String fp = filePattern.substring(ps + 1);
+		final boolean useAbsPath = base.isAbsolute();
+		final Path bd = useAbsPath ? base : baseDir.resolve(base);
 		PathMatcher matcher = FileSystems.getDefault().getPathMatcher("glob:" + fp);
+		// Without "**" a pattern cannot match deeper than its number of parts, so do
+		// not walk the folders below that
+		int maxDepth = fp.contains("**") ? Integer.MAX_VALUE : fp.split("/", -1).length;
 
 		List<String> results = new ArrayList<>();
 		FileVisitor<Path> matcherVisitor = new SimpleFileVisitor<Path>() {
 			@Override
 			public FileVisitResult visitFile(Path file, BasicFileAttributes attribs) {
+				if (Files.isDirectory(file)) {
+					// a folder (or a link to one) at the maximum depth; a glob matches
+					// files only
+					return FileVisitResult.CONTINUE;
+				}
 				Path relpath = bd.relativize(file);
 				if (matcher.matches(relpath)) {
 					// to avoid windows fail.
@@ -435,10 +449,24 @@ public class Util {
 				}
 				return FileVisitResult.CONTINUE;
 			}
+
+			@Override
+			public FileVisitResult visitFileFailed(Path file, IOException exc) throws IOException {
+				if (file.equals(bd)) {
+					// the folder to search in does not exist or cannot be read
+					throw exc;
+				}
+				// for example a folder that cannot be read, or a link to a folder that
+				// contains the link (FileSystemLoopException)
+				verboseMsg("Skipping " + file + " while looking for " + fp + ": " + exc);
+				return FileVisitResult.CONTINUE;
+			}
 		};
 
 		try {
-			Files.walkFileTree(bd, matcherVisitor);
+			// follow links: a link to a folder is a folder, so "**" goes into it, as it
+			// goes into any other folder
+			Files.walkFileTree(bd, EnumSet.of(FileVisitOption.FOLLOW_LINKS), maxDepth, matcherVisitor);
 		} catch (IOException e) {
 			throw new ExitException(ExitException.EXIT_INTERNAL_ERROR,
 					"Problem looking for " + fp + " in " + bd + ": " + e, e);
@@ -447,10 +475,14 @@ public class Util {
 		return results;
 	}
 
-	public static Path basePathWithoutPattern(String path) {
+	private static int firstWildcard(String path) {
 		int p1 = path.indexOf('?');
 		int p2 = path.indexOf('*');
-		int pp = p1 < 0 ? p2 : (p2 < 0 ? p1 : Math.min(p1, p2));
+		return p1 < 0 ? p2 : (p2 < 0 ? p1 : Math.min(p1, p2));
+	}
+
+	public static Path basePathWithoutPattern(String path) {
+		int pp = firstWildcard(path);
 		if (pp >= 0) {
 			String npath = isWindows() ? path.replace('\\', '/') : path;
 			int ps = npath.lastIndexOf('/', pp);
@@ -652,6 +684,16 @@ public class Util {
 
 	public static boolean isWindows() {
 		return OsUtils.isWindows();
+	}
+
+	/**
+	 * Tells if the PowerShell that runs jbang.ps1 drops an empty argument when it
+	 * calls a native program. Windows PowerShell 5.1 does this, and PowerShell 7
+	 * does it before 7.3 or with <code>$PSNativeCommandArgumentPassing</code> set
+	 * to <code>Legacy</code>. jbang.ps1 sets JBANG_PS_LEGACY_ARGUMENT_PASSING.
+	 */
+	public static boolean isPowershellLegacyArgumentPassing() {
+		return "true".equalsIgnoreCase(System.getenv(JBANG_PS_LEGACY_ARGUMENT_PASSING));
 	}
 
 	public static Shell getShell() {

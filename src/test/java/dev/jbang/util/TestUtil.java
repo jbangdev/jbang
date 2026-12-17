@@ -20,6 +20,9 @@ import java.util.Locale;
 
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 import dev.jbang.BaseTest;
 import dev.jbang.catalog.Catalog;
@@ -28,7 +31,7 @@ public class TestUtil extends BaseTest {
 
 	@Test
 	void testDetermineCwd() throws IOException {
-		Path real = Files.createDirectory(cwdDir.resolve("detreal")).toRealPath();
+		Path real = Files.createDirectories(cwdDir.resolve("detreal/deep")).toRealPath();
 		Path link = cwdDir.resolve("detlink");
 		try {
 			Files.createSymbolicLink(link, real);
@@ -39,6 +42,8 @@ public class TestUtil extends BaseTest {
 		assertThat(Util.determineCwd(null, real), equalTo(real));
 		// $PWD is a symlinked path to the same directory -> logical path wins
 		assertThat(Util.determineCwd(link.toString(), real), equalTo(link));
+		// Normalizing link/.. would point to cwdDir instead of detreal.
+		assertThat(Util.determineCwd(link.resolve("..").toString(), real.getParent()), equalTo(real.getParent()));
 		// $PWD points at a different directory (stale) -> physical wins
 		Path other = Files.createDirectory(cwdDir.resolve("detother"));
 		assertThat(Util.determineCwd(other.toString(), real), equalTo(real));
@@ -190,6 +195,58 @@ public class TestUtil extends BaseTest {
 		assertThat(p, containsInAnyOrder("res/resource.java"));
 		assertThat(p, not(hasItem("test.java")));
 
+	}
+
+	/**
+	 * On Windows a backslash is a path separator also after the first wildcard.
+	 * Before, "**\\*.java" matched nothing, because the glob matcher reads a
+	 * backslash as an escape.
+	 */
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testExplodeWithBackslashOnWindows() throws IOException {
+		Path baseDir = examplesTestFolder;
+		assertThat(Util.explode(".", baseDir, "res\\*.java"), hasItem("res/resource.java"));
+		assertThat(Util.explode(".", baseDir, "**\\*.java"), hasItem("res/resource.java"));
+		assertThat(Util.explode(".", baseDir, "res\\**\\*.java"), not(hasItem("quote.java")));
+		assertThat(Util.explode(".", baseDir, "**\\*.java"), not(hasItem("quote.java")));
+	}
+
+	@Test
+	void testExplodeWithDoubleSlash() throws IOException {
+		assertThat(Util.explode(".", examplesTestFolder, "res//*.java"), hasItem("res/resource.java"));
+	}
+
+	/**
+	 * A link to a folder is a folder: a glob does not match it, and "**" goes into
+	 * it, as for any other folder. Before, a link to a folder was matched as a file
+	 * (so "//FILES res/*" failed the build), and "**" did not go into it.
+	 */
+	@Test
+	@DisabledOnOs(OS.WINDOWS)
+	void testExplodeTreatsLinkToFolderAsFolder() throws IOException {
+		Path res = Files.createDirectories(cwdDir.resolve("res"));
+		Files.createFile(res.resolve("a.txt"));
+		Files.createFile(Files.createDirectories(res.resolve("realdir")).resolve("inreal.txt"));
+		Path elsewhere = Files.createDirectories(cwdDir.resolve("elsewhere"));
+		Files.createFile(elsewhere.resolve("inlinked.txt"));
+		Files.createSymbolicLink(res.resolve("linkdir"), Paths.get("../elsewhere"));
+
+		assertThat(Util.explode(".", cwdDir, "res/*"), containsInAnyOrder("res/a.txt"));
+		assertThat(Util.explode(".", cwdDir, "res/**.txt"),
+				containsInAnyOrder("res/a.txt", "res/realdir/inreal.txt", "res/linkdir/inlinked.txt"));
+	}
+
+	/**
+	 * A link to a folder above it is a loop. The walk skips it and stops.
+	 */
+	@Test
+	@DisabledOnOs(OS.WINDOWS)
+	void testExplodeStopsAtLinkLoop() throws IOException {
+		Path res = Files.createDirectories(cwdDir.resolve("res"));
+		Files.createFile(res.resolve("a.txt"));
+		Files.createSymbolicLink(res.resolve("loop"), Paths.get(".."));
+		assertThat(Util.explode(".", cwdDir, "res/**.txt"), containsInAnyOrder("res/a.txt"));
 	}
 
 	@Test

@@ -10,6 +10,8 @@ import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
 
+import dev.jbang.util.JavaUtil;
+
 public class InitIT extends BaseIT {
 
 	// Feature: init
@@ -25,17 +27,17 @@ public class InitIT extends BaseIT {
 	// * match err !contains "[jbang] Building jar"
 	@Test
 	public void testInitAndRun() throws IOException {
+		CommandResult defaultJdk = shell("jbang jdk home");
+		assertThat(defaultJdk).succeeded();
+		int javaVersion = JavaUtil.resolveJavaVersionFromPath(Path.of(defaultJdk.out().trim())).orElseThrow();
+
 		Path testFile = scratch().resolve("test.java");
 		assertThat(shell("jbang init " + testFile))
 			.succeeded();
 
 		String contents = new String(Files.readAllBytes(testFile));
 
-		assertThat(contents).satisfiesAnyOf(
-				item -> item.contains("class test"), // using java < 25
-				item -> item.contains("IO.println(") // using java >= 25 especially nativeimage
-		);
-
+		assertThat(contents).contains(javaVersion >= 25 ? "\nvoid main(" : "public class test");
 		assertThat(shell("jbang " + testFile))
 			.succeeded()
 			.errContains("[jbang] Building jar for test.java..." + lineSeparator());
@@ -62,10 +64,8 @@ public class InitIT extends BaseIT {
 
 		String contents = new String(Files.readAllBytes(testFile));
 
-		assertThat(contents).satisfiesAnyOf(
-				item -> item.contains("class test"), // using java < 25
-				item -> item.contains("IO.println(") // using java >= 25 especially nativeimage
-		);
+		// "class test" with java < 25, "IO.println(" with java >= 25 / native image
+		assertThat(contents).containsAnyOf("class test", "IO.println(");
 
 		// TODO: this is to avoid the file being cached.
 		contents = contents + "// " + System.currentTimeMillis();

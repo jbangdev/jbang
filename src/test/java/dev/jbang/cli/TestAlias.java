@@ -23,6 +23,7 @@ import dev.jbang.Settings;
 import dev.jbang.catalog.Alias;
 import dev.jbang.catalog.AliasRef;
 import dev.jbang.catalog.Catalog;
+import dev.jbang.resources.resolvers.FileResourceResolver;
 import dev.jbang.util.Util;
 
 public class TestAlias extends BaseTest {
@@ -132,7 +133,9 @@ public class TestAlias extends BaseTest {
 		// Mimics macOS /tmp: the catalog lives under a symlinked path while
 		// the script resolves to its real path; the stored relative script-ref
 		// must still resolve (#2796)
-		Path realCatDir = Files.createDirectory(Util.getCwd().resolve("realcat")).toRealPath();
+		Path realCatDir = Files.createDirectories(Util.getCwd().resolve("real/deep")).toRealPath();
+		// ../scripts/test.java exists through the symlink, but is the wrong file.
+		Files.createFile(Files.createDirectory(realCatDir.getParent().resolve("scripts")).resolve("test.java"));
 		Path linkCatDir = Util.getCwd().resolve("linkcat");
 		try {
 			Files.createSymbolicLink(linkCatDir, realCatDir);
@@ -150,8 +153,8 @@ public class TestAlias extends BaseTest {
 		assertThat(alias, notNullValue());
 		String resolved = alias.resolve();
 		assertThat(resolved, notNullValue());
-		assertThat("resolved ref should point at an existing file: " + resolved,
-				Files.isRegularFile(Paths.get(resolved)), is(true));
+		assertThat(Files.isSameFile(Paths.get(resolved), testFile), is(true));
+		assertThat(Files.isSameFile(new FileResourceResolver().resolve(resolved).getFile(), testFile), is(true));
 	}
 
 	@Test
@@ -658,6 +661,31 @@ public class TestAlias extends BaseTest {
 		Exception exception = assertThrows(IllegalArgumentException.class,
 				() -> AliasRef.parse(":1.0@catalog"));
 		assertThat(exception.getMessage(), containsString("Invalid alias"));
+	}
+
+	@Test
+	void testRemoveReportsCatalogLocation() throws Exception {
+		Path globalCatalog = jbangTempDir.resolve(Catalog.JBANG_CATALOG_JSON);
+		CaptureResult<Integer> nearestResult = captureOutput(() -> JBang.execute("alias", "remove", "one"));
+		assertThat(nearestResult.result, equalTo(ExitException.EXIT_OK));
+		assertThat(nearestResult.err, containsString("Alias 'one' removed from '" + globalCatalog + "'"));
+		assertThat(Alias.get("one"), nullValue());
+
+		Path cwd = Util.getCwd();
+		Path testFile = cwd.resolve("local.java");
+		Files.write(testFile, "// Local test".getBytes());
+		Path localCatalog = cwd.resolve(Catalog.JBANG_CATALOG_JSON);
+		JBang.execute("alias", "add", "-f", cwd.toString(), "--name=localone", testFile.toString());
+
+		CaptureResult<Integer> fileResult = captureOutput(
+				() -> JBang.execute("alias", "remove", "-f", localCatalog.toString(), "localone"));
+		assertThat(fileResult.result, equalTo(ExitException.EXIT_OK));
+		assertThat(fileResult.err, containsString("Alias 'localone' removed from '" + localCatalog + "'"));
+
+		CaptureResult<Integer> missingResult = captureOutput(() -> JBang.execute("alias", "remove", "nonexistent"));
+		assertThat(missingResult.result, equalTo(ExitException.EXIT_OK));
+		assertThat(missingResult.err, containsString("Alias 'nonexistent' not found"));
+		assertThat(missingResult.err, not(containsString("removed from")));
 	}
 
 }
