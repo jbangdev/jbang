@@ -1,6 +1,7 @@
 package dev.jbang.it;
 
 import static dev.jbang.it.CommandResultAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -15,6 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import dev.jbang.catalog.Catalog;
 
 public class AliasIT extends AbstractHelpBaseIT {
 
@@ -55,11 +58,15 @@ public class AliasIT extends AbstractHelpBaseIT {
 				"jbang alias add " + option + " --name outside ../echo.java"))))
 			.succeeded();
 		assertTrue(Files.isRegularFile(project.resolve(".jbang/jbang-catalog.json")));
-		// Once the catalog exists, local discovery can select its physical path.
+		// Both creation orders must use the configured path after discovery.
 		String other = option.isEmpty() ? "--global" : "";
 		assertThat(run(project, env, prefixShellArgs(Collections.singletonList(
 				"jbang alias add " + other + " --name second ../echo.java"))))
 			.succeeded();
+		Catalog catalog = Catalog.get(link.resolve(".jbang"));
+		for (String alias : new String[] { "outside", "second" }) {
+			assertFalse(Path.of(catalog.aliases.get(alias).scriptRef()).isAbsolute(), "Keep references relative");
+		}
 		for (Path cwd : new Path[] { project, root }) {
 			for (String alias : new String[] { "outside", "second" }) {
 				assertThat(run(cwd, env, prefixShellArgs(Collections.singletonList(

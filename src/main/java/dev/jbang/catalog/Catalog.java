@@ -147,38 +147,17 @@ public class Catalog {
 		return result.normalize().toString();
 	}
 
-	private Path relativeScriptPath(Path base, Path script) {
-		if (!base.getRoot().equals(script.getRoot())) {
-			return script;
-		}
-		Path relative = base.relativize(script);
-		Path directory = catalogRef.getFile().getParent();
-		Path other;
-		try {
-			other = directory.toRealPath();
-		} catch (IOException e) {
-			return relative;
-		}
-		if (directory.equals(other)) {
-			// Local discovery may already have found the user catalog by its real path.
-			other = Settings.getConfigDir(false).toAbsolutePath().normalize();
-			if (directory.equals(other) || !Util.isSameFile(directory, other)) {
-				return relative;
+	// Express the working directory in the catalog's namespace. Match only
+	// ancestors of cwd, so links explicitly named in the script stay intact.
+	private static Path inCatalogTree(Path base, Path cwd, Path script) {
+		for (Path dir = base; dir != null && !script.startsWith(dir); dir = dir.getParent()) {
+			for (Path parent = cwd; parent != null && !base.startsWith(parent); parent = parent.getParent()) {
+				if (script.startsWith(parent) && Util.isSameFile(dir, parent)) {
+					return dir.resolve(parent.relativize(script));
+				}
 			}
 		}
-		Path otherBase = baseRef == null ? other : other.resolve(baseRef).normalize();
-		if (!otherBase.getRoot().equals(script.getRoot())) {
-			return script;
-		}
-
-		// Check each candidate from the other base, as the file resolver would.
-		Path alternate = otherBase.relativize(script);
-		boolean works = Util.isSameFile(otherBase.resolve(relative).normalize(), script);
-		if ((!works || alternate.getNameCount() < relative.getNameCount())
-				&& Util.isSameFile(base.resolve(alternate).normalize(), script)) {
-			return alternate;
-		}
-		return works ? relative : script;
+		return script;
 	}
 
 	String relativize(String scriptRef) {
@@ -195,7 +174,13 @@ public class Catalog {
 			if (!Util.isAbsoluteRef(scriptRef)
 					&& !Util.isRemoteRef(baseRef)
 					&& (!isValidName(scriptRef) || Files.isRegularFile(script))) {
-				scriptRef = relativeScriptPath(Paths.get(baseRef), script.toAbsolutePath()).toString();
+				Path base = Paths.get(baseRef);
+				Path target = inCatalogTree(base, cwd, script);
+				if (base.getRoot().equals(target.getRoot())) {
+					scriptRef = base.relativize(target).toString();
+				} else {
+					scriptRef = target.toString();
+				}
 			}
 			if (!Util.isRemoteRef(baseRef)
 					&& !isValidName(scriptRef)
@@ -315,14 +300,21 @@ public class Catalog {
 		return result;
 	}
 
+	private static Function<Path, Path> catalogFinder() {
+		// Discovery and --global must use the same base for the same catalog.
+		Path user = Settings.getConfigDir(false).resolve(JBANG_CATALOG_JSON);
+		return Util.acceptFile(JBANG_CATALOG_JSON)
+			.andThen(Util.notNull(file -> Util.isSameFile(file, user) ? user : file));
+	}
+
 	private static Catalog findNearestCatalog(Path dir) {
-		Path catalogFile = Util.findNearestWith(dir, Util.acceptFile(JBANG_CATALOG_JSON));
+		Path catalogFile = Util.findNearestWith(dir, catalogFinder());
 		return catalogFile != null ? get(catalogFile) : null;
 	}
 
 	static Catalog findNearestCatalogWith(Path dir, boolean includeImported, boolean includeImplicits,
 			Function<Catalog, Catalog> acceptCatalog) {
-		Function<Path, Path> acceptFile = Util.acceptFile(JBANG_CATALOG_JSON);
+		Function<Path, Path> acceptFile = catalogFinder();
 		Catalog catalog = Util.findNearestWith(dir, acceptFile.andThen(Util.notNull(p -> {
 			Catalog cat = getIfReadable(p);
 			return cat != null ? acceptCatalog.apply(cat) : null;

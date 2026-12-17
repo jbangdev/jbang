@@ -324,9 +324,9 @@ For example, if `/work/project` links to `/work/real/deep`, the same `../hello.j
 `/work/hello.java` through `/work/project/jbang-catalog.json` and to `/work/real/hello.java` through
 `/work/real/deep/jbang-catalog.json`. In `/work/project/.jbang/jbang-catalog.json`, it resolves to `/work/project/hello.java`.
 
-When saving a local alias, JBang prefers a relative path that works through both the symlink and the real catalog
-directory. If neither relative path points to the same script from both locations, JBang saves an absolute path.
-Such an alias needs updating if you move the script.
+If local discovery finds the same catalog file as `--global`, JBang uses the configured user catalog path in both cases.
+This keeps relative references consistent when `JBANG_DIR` contains a symlink.
+An explicit `-f` still uses the path you supply.
 
 Btw, the flag `--show-origin` is very useful when listing aliases to find out where exactly an alias is defined:
 
