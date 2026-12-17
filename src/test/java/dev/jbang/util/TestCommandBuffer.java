@@ -5,6 +5,9 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -44,6 +47,24 @@ public class TestCommandBuffer extends BaseTest {
 				equalTo("-Djavafx.preview=true"));
 		assertThat(CommandBuffer.escapeShellArgument("abc,def", Util.Shell.cmd),
 				equalTo("abc,def"));
+	}
+
+	// PowerShell 5.1 splits -Dfoo.bar=baz at the dot and passes the rest on as a
+	// class name, so dotted system property names must be quoted. See #1849.
+	@Test
+	void testPowershellQuotesDottedDashD() {
+		assertThat(CommandBuffer.escapeShellArgument("-Dgroovy.grape.enable=false", Util.Shell.powershell),
+				equalTo("'-Dgroovy.grape.enable=false'"));
+		assertThat(CommandBuffer.escapeShellArgument("-Dfoo.bar=baz", Util.Shell.powershell),
+				equalTo("'-Dfoo.bar=baz'"));
+	}
+
+	@Test
+	void testPowershellQuotesDashDWithSpecialValues() {
+		assertThat(CommandBuffer.escapeShellArgument("-Dfoo=a b", Util.Shell.powershell),
+				equalTo("'-Dfoo=a b'"));
+		assertThat(CommandBuffer.escapeShellArgument("-Dfoo=a'b", Util.Shell.powershell),
+				equalTo("'-Dfoo=a''b'"));
 	}
 
 	@Test
@@ -155,6 +176,45 @@ public class TestCommandBuffer extends BaseTest {
 		ProcessBuilder pb = CommandBuffer.of("abc", "def", "ghi").usingArgsFile().asProcessBuilder();
 		assertThat(pb.command().size(), equalTo(2));
 		assertThat(pb.command().get(1), anyOf(startsWith("@"), startsWith("\"@")));
+	}
+
+	@Test
+	void testEmptyArgumentIsKept() {
+		assertThat(CommandBuffer.of("java", "", "x").shell(Util.Shell.bash).asCommandLine(), equalTo("java '' x"));
+		assertThat(CommandBuffer.of("java", "", "x").shell(Util.Shell.cmd).asCommandLine(), equalTo("java ^\"^\" x"));
+		assertThat(CommandBuffer.of("java", "", "x").shell(Util.Shell.powershell).asCommandLine(),
+				equalTo("java '' x"));
+	}
+
+	@Test
+	void testEmptyArgumentForLegacyPowershell() {
+		environmentVariables.set(Util.JBANG_PS_LEGACY_ARGUMENT_PASSING, "true");
+
+		// the start script runs this command right away, in the same PowerShell
+		assertThat(CommandBuffer.of("java", "", "x").shell(Util.Shell.powershell).runByStartupScript().asCommandLine(),
+				equalTo("java '\"\"' x"));
+		// a stored command, such as an installed launcher, can run in another
+		// PowerShell later, so it does not depend on the current one
+		assertThat(CommandBuffer.of("jbang", "", "x").shell(Util.Shell.powershell).asCommandLine(),
+				equalTo("jbang '' x"));
+		// only an empty argument changes
+		assertThat(
+				CommandBuffer.of("java", "a b", "x").shell(Util.Shell.powershell).runByStartupScript().asCommandLine(),
+				equalTo("java 'a b' x"));
+	}
+
+	@Test
+	void testEmptyArgumentForPowershell() {
+		environmentVariables.set(Util.JBANG_PS_LEGACY_ARGUMENT_PASSING, "false");
+		assertThat(CommandBuffer.of("java", "", "x").shell(Util.Shell.powershell).runByStartupScript().asCommandLine(),
+				equalTo("java '' x"));
+	}
+
+	@Test
+	void testUsingArgsFileKeepsEmptyArgument() throws IOException {
+		ProcessBuilder pb = CommandBuffer.of("java", "", "x").usingArgsFile().asProcessBuilder();
+		Path argsFile = Paths.get(pb.command().get(1).replace("\"", "").substring(1));
+		assertThat(Files.readAllLines(argsFile), contains("\"\"", "x"));
 	}
 
 	@Test

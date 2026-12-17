@@ -28,6 +28,14 @@ jbang info tools --select=resolvedDependencies hello.java
 *--select*=<select>::
 Indicate the name of the field to select and return from the full info result
 
+*--build-dir*=<build-dir>::
+Use given directory for build results
+
+*--module*=<module>::
+Treat resource as a module. Optionally with the given module name
+
+=== Source options
+
 *-s*, *--sources*=<sources>::
 Add additional sources.
 
@@ -40,13 +48,17 @@ Force input to be interpreted as the given type. One of: java, jshell, kotlin, g
 *--jsh*::
 Force input to be interpreted with jsh/jshell. Deprecated: use '--source-type jshell'
 
+=== Build options
+
 *--catalog*=<catalog>::
 Path to catalog file to be used instead of the default
 
+=== Runtime options
+
 *-D*=<key>=<value>::
 set a system property
-+
-Default: `true`
+
+=== Dependency options
 
 *--deps*=<deps>::
 Add additional dependencies (Use commas to separate them).
@@ -64,11 +76,7 @@ Ignore remote repositories found in transitive dependencies
 +
 Aliases: `--itr`
 
-*--build-dir*=<build-dir>::
-Use given directory for build results
-
-*--module*=<module>::
-Treat resource as a module. Optionally with the given module name
+=== Global options
 
 *-h*, *--help*::
 Display this help and exit

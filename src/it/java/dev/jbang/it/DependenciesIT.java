@@ -3,6 +3,8 @@ package dev.jbang.it;
 import static dev.jbang.it.CommandResultAssert.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -36,5 +38,22 @@ public class DependenciesIT extends BaseIT {
 								"\n", System.lineSeparator()));
 
 		assertThat(Files.exists(newRepo)).isTrue();
+	}
+
+	@Test
+	public void testDepsAddToBuildJbang() throws IOException {
+		Path dir = scratch().resolve("depsaddbuild");
+		Files.createDirectories(dir);
+		Files.write(dir.resolve("hello.java"),
+				("public class hello { public static void main(String... args) {"
+						+ " System.out.println(\"log4j \" + org.apache.log4j.Logger.class.getSimpleName()); } }\n")
+					.getBytes(StandardCharsets.UTF_8));
+		Path build = dir.resolve("build.jbang");
+		Files.write(build, "SOURCES hello.java\n".getBytes(StandardCharsets.UTF_8));
+
+		assertThat(shell("jbang deps add log4j:log4j:1.2.17 " + build)).succeeded();
+		assertThat(shell("jbang --preview " + build))
+			.succeeded()
+			.outContains("log4j Logger");
 	}
 }

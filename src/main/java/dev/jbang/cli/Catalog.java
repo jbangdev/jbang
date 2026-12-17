@@ -351,11 +351,15 @@ public class Catalog extends BaseCommand {
 
 		@Override
 		public Integer doCall() throws IOException {
-			Path cat = catalogOptions.getCatalog(true);
+			final Path cat = catalogOptions.getCatalog(true);
+			final Path removedFrom;
 			if (cat != null) {
-				CatalogUtil.removeCatalogRef(cat, name);
+				removedFrom = CatalogUtil.removeCatalogRef(cat, name);
 			} else {
-				CatalogUtil.removeNearestCatalogRef(name);
+				removedFrom = CatalogUtil.removeNearestCatalogRef(name);
+			}
+			if (removedFrom != null) {
+				info(String.format("Catalog '%s' removed from '%s'", name, removedFrom));
 			}
 			return ExitException.EXIT_OK;
 		}

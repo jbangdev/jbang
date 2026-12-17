@@ -27,6 +27,8 @@ jbang [OPTIONS] [COMMAND]
 
 == OPTIONS
 
+=== Global options
+
 *-V*, *--version*::
 Display version info (use `jbang --verbose version` for more details)
 
@@ -81,10 +83,6 @@ Disable .netrc authentication lookup.
 * xref:jbang:cli:jbang-info.adoc[*info*] - Provides info about the script for tools (and humans who are tools).
 * xref:jbang:cli:jbang-version.adoc[*version*] - Display version info.
 * xref:jbang:cli:jbang-wrapper.adoc[*wrapper*] - Manage jbang wrapper for a folder.
-
-== EXTERNAL
-
-*mac-aarch64*
 
 ---
 

@@ -194,6 +194,8 @@ public class Edit extends BaseCommand {
 				throw new ExitException(ExitException.EXIT_INVALID_INPUT, "You can only edit source files");
 			}
 
+			warnIfShebangConflict(prj);
+
 			Path project = createProjectForLinkedEdit(prj, Collections.emptyList(), false);
 			String projectPathString = pathToString(project.toAbsolutePath());
 
@@ -296,6 +298,37 @@ public class Edit extends BaseCommand {
 			new ProcessBuilder(cmd).start();
 		}
 		return true;
+	}
+
+	void warnIfShebangConflict(Project prj) {
+		// Only a local file can be a copy of something the user edits. Remote,
+		// classpath and stdin resources have no original file to write back to.
+		ResourceRef ref = prj.getResourceRef();
+		if (ref.getOriginalResource() == null || ref.isURL() || ref.isClasspath() || ref.isStdin()) {
+			return;
+		}
+		try {
+			Path originalPath = Util.getCwd().resolve(ref.getOriginalResource()).normalize();
+			if (!Files.isRegularFile(originalPath)) {
+				return;
+			}
+			Path resolvedFile = prj.getResourceRef().getFile();
+			if (resolvedFile == null || Files.isSameFile(originalPath, resolvedFile)) {
+				return;
+			}
+			// JBang copies a script without a known extension to the cache (and strips
+			// a '#!' line). The IDE then edits that copy, not the original file.
+			String msg = "JBang edits a copy of this script, because the file has no known extension.\n"
+					+ "  Edits in the IDE will NOT reach the original file.\n"
+					+ "  To edit the original, give it a known extension (for example '.java').";
+			if (Util.readString(originalPath).startsWith("#!")) {
+				msg += "\n  To keep it executable, replace '#!' with: ///usr/bin/env jbang \"$0\" \"$@\" ; exit $?"
+						+ "\n  If the file must stay without an extension (e.g. a Git/kubectl plugin), edit the original file directly.";
+			}
+			warn(msg);
+		} catch (IOException | InvalidPathException e) {
+			Util.verboseMsg("Could not check whether the edited script is a copy: " + e.getMessage());
+		}
 	}
 
 	ProjectBuilder createProjectBuilder() {
@@ -454,8 +487,25 @@ public class Edit extends BaseCommand {
 		Path srcDir = tmpProjectDir.resolve("src");
 		Util.mkdirs(srcDir);
 
-		Path link = srcDir.resolve(name);
-		Util.createLink(link, originalFile);
+		// Read the package once; used to decide the root link and to generate
+		// build.gradle.
+		Optional<String> packageName = Util.getSourcePackage(
+				new String(Files.readAllBytes(originalFile), Charset.defaultCharset()));
+
+		// No-package scripts get a root-level link (src/<name>) so the class is
+		// visible when `src` is on the compile path. Package scripts must NOT get
+		// this root link — the loop below already places them under the package dir,
+		// and a duplicate root link causes a duplicate-class compile error.
+		// When a reused sandbox has a stale root link (script previously had no
+		// package), remove it now so there is no duplicate-class error.
+		Path rootLink = srcDir.resolve(name);
+		if (packageName.isPresent()) {
+			if (Files.isSymbolicLink(rootLink) || Files.exists(rootLink)) {
+				Files.delete(rootLink);
+			}
+		} else {
+			Util.createLink(rootLink, originalFile);
+		}
 
 		for (ResourceRef sourceRef : prj.getMainSourceSet().getSources()) {
 			Path linkFile;
@@ -478,8 +528,6 @@ public class Edit extends BaseCommand {
 		}
 
 		// create build gradle
-		Optional<String> packageName = Util.getSourcePackage(
-				new String(Files.readAllBytes(link), Charset.defaultCharset()));
 		String baseName = Util.getBaseName(name);
 		String fullClassName;
 		fullClassName = packageName.map(s -> s + "." + baseName).orElse(baseName);
