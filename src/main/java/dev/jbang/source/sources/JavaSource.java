@@ -109,6 +109,7 @@ public class JavaSource extends Source {
 
 			private void addPreviewVersion(List<String> options, List<String> userOpts, int jdkVersion) {
 				boolean target = false;
+				boolean argumentFile = false;
 				boolean useRelease = jdkVersion >= 9;
 				for (int i = 0; i < userOpts.size(); i++) {
 					String opt = userOpts.get(i);
@@ -148,6 +149,11 @@ public class JavaSource extends Source {
 					case "-h":
 						break;
 					default:
+						// javac expands @files later. Keep the old -source behavior for opaque options.
+						if (opt.startsWith("@")) {
+							argumentFile = true;
+							useRelease = false;
+						}
 						continue;
 					}
 					// A separate operand can itself look like a version flag.
@@ -157,7 +163,7 @@ public class JavaSource extends Source {
 				}
 				options.add(useRelease ? "--release" : "-source");
 				options.add(Integer.toString(jdkVersion));
-				if (!useRelease && jdkVersion >= 9 && !target) {
+				if (!useRelease && jdkVersion >= 9 && !target && !argumentFile) {
 					options.add("-target");
 					options.add(Integer.toString(jdkVersion));
 				}

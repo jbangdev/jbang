@@ -134,6 +134,19 @@ public class TestBuilder extends BaseTest {
 	}
 
 	@Test
+	void testPreviewWithArgumentFileKeepsSourceFallback() throws IOException {
+		TestJdk.createMockJdk(21);
+		Project project = Project.builder()
+			.javaVersion("21")
+			.compileOptions(Arrays.asList("@options"))
+			.build(examplesTestFolder.resolve("helloworld.java").toString());
+		List<String> options = previewOptions(project);
+		assertThat(options, hasItems("-source", "21", "@options"));
+		assertThat(options, not(hasItem("--release")));
+		assertThat(options, not(hasItem("-target")));
+	}
+
+	@Test
 	void testEnablePreviewWithExplicitTargetSkipsRelease() throws IOException {
 		TestJdk.createMockJdk(21);
 		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
