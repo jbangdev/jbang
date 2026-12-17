@@ -47,14 +47,15 @@ class TestScriptJdkBootstrap extends AbstractScriptTest {
 		// The locker must be started fully detached (fresh stdio via
 		// Start-Process); if it inherits javac's output pipe, the calling
 		// PowerShell waits for the locker to exit before renaming and the
-		// lock is gone by then. The spin-wait makes javac only return once
+		// lock is gone by then. The bounded wait makes javac return once
 		// the lock is actually held.
 		String javacBat = "@echo off\r\n"
 				+ "del \"%~dp0lock.tmp\" >nul 2>&1\r\n"
+				+ "set \"JBANG_TEST_BIN=%~dp0\"\r\n"
 				+ "powershell -NoProfile -Command \"Start-Process -WindowStyle Hidden powershell"
-				+ " -WorkingDirectory '%~dp0' -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','locker.ps1'\"\r\n"
-				+ ":waitlock\r\n"
-				+ "if not exist \"%~dp0lock.tmp\" goto waitlock\r\n"
+				+ " -WorkingDirectory $env:JBANG_TEST_BIN -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','locker.ps1';"
+				+ " $lock=Join-Path $env:JBANG_TEST_BIN 'lock.tmp';"
+				+ " for ($i=0; $i -lt 200 -and !(Test-Path -LiteralPath $lock); $i++) { Start-Sleep -Milliseconds 50 }\"\r\n"
 				+ "echo javac 17.0.1\r\n"
 				+ "exit /b 0\r\n";
 		String lockerPs1 = "$f=[IO.File]::Open(\"$PSScriptRoot\\lock.tmp\",'Create','ReadWrite','None')\n"
@@ -144,6 +145,7 @@ class TestScriptJdkBootstrap extends AbstractScriptTest {
 		Path jdks = Paths.get(env.get("JBANG_CACHE_DIR"), "jdks");
 		assertTrue(Files.isRegularFile(jdks.resolve("17").resolve("bin").resolve("javac.bat")),
 				"bootstrap JDK should have been renamed to its final name despite the lingering handle");
+		assertTrue(Files.isRegularFile(jdks.resolve("17/bin/lock.tmp")), "the locker must have run");
 		assertFalse(Files.exists(jdks.resolve("17.tmp")),
 				"no .tmp leftover should remain after a successful install");
 	}
