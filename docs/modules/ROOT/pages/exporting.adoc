@@ -53,6 +53,11 @@ If you want to transition your developed script to a full-scale Java project, yo
 
 Unless explicitly specified via command options or tags, the GAV of the exported project defaults to `org.example:<script name>:999-SNAPSHOT`.
 
+[NOTE]
+====
+A source dependency (`//DEPS Other.java`) is not exported by `jbang export gradle|maven` and `jbang export mavenrepo`. JBang shows a warning, and the result does not have the classes and dependencies of that file. Use `//SOURCES Other.java` for it, or export with `jbang export portable` or `jbang export fatjar`, which include it.
+====
+
 Let's say you want to export the following `hello.java` to a project:
 
 [source,java]

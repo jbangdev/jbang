@@ -90,23 +90,8 @@ public class JavaSource extends Source {
 				Project project = ctx.getProject();
 				if (project.enablePreview()) {
 					optionList.add("--enable-preview");
-					List<String> userOpts = project.getMainSourceSet().getCompileOptions();
-					int jdkVersion = project.projectJdk().majorVersion();
-					if (hasVersionSatisfierFlag(userOpts)) {
-						// user already has -source/--source/--release; --enable-preview requirement is
-						// met
-					} else if (jdkVersion >= 9 && !hasTargetFlag(userOpts) && !hasReleaseIncompatibleFlag(userOpts)) {
-						optionList.add("--release");
-						optionList.add("" + jdkVersion);
-					} else {
-						// Java 8, or --release conflicts with user opts (-target, --add-exports, etc.)
-						optionList.add("-source");
-						optionList.add("" + jdkVersion);
-						if (jdkVersion >= 9 && !hasTargetFlag(userOpts)) {
-							optionList.add("-target");
-							optionList.add("" + jdkVersion);
-						}
-					}
+					addPreviewVersion(optionList, project.getMainSourceSet().getCompileOptions(),
+							project.projectJdk().majorVersion());
 				}
 				optionList.addAll(project.getMainSourceSet().getCompileOptions());
 				String path = ctx.resolveClassPath().getClassPath();
@@ -122,41 +107,60 @@ public class JavaSource extends Source {
 				return optionList;
 			}
 
-			// user has a flag that itself satisfies --enable-preview's source/release
-			// requirement
-			private boolean hasVersionSatisfierFlag(List<String> opts) {
-				for (String opt : opts) {
-					String flag = opt.contains("=") ? opt.substring(0, opt.indexOf('=')) : opt;
-					if (flag.equals("-source") || flag.equals("--source") || flag.equals("--release")) {
-						return true;
+			private void addPreviewVersion(List<String> options, List<String> userOpts, int jdkVersion) {
+				boolean target = false;
+				boolean useRelease = jdkVersion >= 9;
+				for (int i = 0; i < userOpts.size(); i++) {
+					String opt = userOpts.get(i);
+					int equals = opt.indexOf('=');
+					String flag = equals < 0 ? opt : opt.substring(0, equals);
+					switch (flag) {
+					case "-source":
+					case "--source":
+					case "--release":
+						return;
+					case "-target":
+					case "--target":
+						target = true;
+						useRelease = false;
+						break;
+					case "--add-exports":
+					case "--add-opens":
+					case "--add-reads":
+					case "--patch-module":
+					case "--system":
+					case "--upgrade-module-path":
+						useRelease = false;
+						break;
+					case "-sourcepath":
+					case "--source-path":
+					case "-classpath":
+					case "-cp":
+					case "--class-path":
+					case "-p":
+					case "--module-path":
+					case "--module-source-path":
+					case "-processorpath":
+					case "--processor-path":
+					case "--processor-module-path":
+					case "-d":
+					case "-s":
+					case "-h":
+						break;
+					default:
+						continue;
+					}
+					// A separate operand can itself look like a version flag.
+					if (equals < 0) {
+						i++;
 					}
 				}
-				return false;
-			}
-
-			// user has -target/--target, which conflicts with --release
-			private boolean hasTargetFlag(List<String> opts) {
-				for (String opt : opts) {
-					String flag = opt.contains("=") ? opt.substring(0, opt.indexOf('=')) : opt;
-					if (flag.equals("-target") || flag.equals("--target")) {
-						return true;
-					}
+				options.add(useRelease ? "--release" : "-source");
+				options.add(Integer.toString(jdkVersion));
+				if (!useRelease && jdkVersion >= 9 && !target) {
+					options.add("-target");
+					options.add(Integer.toString(jdkVersion));
 				}
-				return false;
-			}
-
-			// --add-exports/--add-opens/--add-reads/--patch-module/--system/--upgrade-module-path
-			// all conflict with --release
-			private boolean hasReleaseIncompatibleFlag(List<String> opts) {
-				for (String opt : opts) {
-					String flag = opt.contains("=") ? opt.substring(0, opt.indexOf('=')) : opt;
-					if (flag.equals("--add-exports") || flag.equals("--add-opens")
-							|| flag.equals("--add-reads") || flag.equals("--patch-module")
-							|| flag.equals("--system") || flag.equals("--upgrade-module-path")) {
-						return true;
-					}
-				}
-				return false;
 			}
 
 			@Override

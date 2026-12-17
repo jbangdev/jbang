@@ -190,6 +190,27 @@ bare `:` (`#:` or `#name-of-module:`).
 |com.github.jbangdev.jbang:mymodule:main
 |===
 
+== Adding jar files and folders with `--cp`
+
+`--cp` (or `--class-path`) adds files and folders to the class path, for example jar files that are not in a Maven repository:
+
+[source,bash]
+----
+jbang --cp lib/mylib.jar app.java
+jbang --cp 'lib/*.jar' app.java           # the jar files in lib
+jbang --cp 'lib/**.jar' app.java          # the jar files in lib and in its subfolders
+jbang --cp 'classes:lib/*.jar' app.java   # more paths in one value (use ; on Windows)
+----
+
+* You can give `--cp` more than one time, or put more paths in one value, joined with the path separator (`:`, or `;` on Windows), as for `java -cp`.
+* A path with `*` or `?` is a glob, as for `//SOURCES`. JBang finds the files when it builds the script. `*` does not go into subfolders, and `**` does. A glob matches files, not folders, and the files are added in sorted order. If a glob matches no files, JBang shows a warning.
+* `lib/*` is all files in `lib`. Use `lib/*.jar` to get only the jar files. This is different from `java -cp lib/*`, which takes only the `.jar` and `.JAR` files.
+* Relative paths are relative to the current folder.
+* Use `/` in a glob to make it work on all platforms. On Windows, `\` also works.
+* Put a glob in quotes, so that your shell does not expand it.
+
+JBang does not build the script again when a file on the class path changes, or when a glob matches other files. Use `--fresh` to build again.
+
 == Offline mode
 
 In case you prefer `jbang` to just fail-fast when dependencies cannot be found locally you can run `jbang` in offline mode using

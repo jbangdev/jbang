@@ -111,6 +111,20 @@ public class Export extends BaseCommand {
 
 		abstract int apply(BuildContext ctx) throws IOException;
 
+		/**
+		 * Warns for each source dependency (//DEPS Other.java) of the project. Some
+		 * exports cannot include them, see #2909.
+		 *
+		 * @param missing what the export will not have, e.g. "The exported project"
+		 */
+		void warnAboutSourceDependencies(Project prj, String missing) {
+			for (Project sub : prj.getSubProjects()) {
+				Util.warnMsg("Source dependency '" + sub.getResourceRef().getFile().getFileName()
+						+ "' is not exported. " + missing + " will not have its classes and its dependencies."
+						+ " Use //SOURCES for it, or export with 'jbang export portable' or 'jbang export fatjar'.");
+			}
+		}
+
 		protected ProjectBuilder createExportProjectBuilder() {
 			return createBaseProjectBuilder().mainClass(buildMixin.main);
 		}
@@ -202,14 +216,32 @@ public class Export extends BaseCommand {
 				Path libDir = outputPath.getParent().resolve(LIB);
 				Util.mkdirs(libDir);
 				StringBuilder newPath = new StringBuilder();
+				// the files on the class path can have the same name (for example
+				// lib/a.jar and lib/sub/a.jar from --cp 'lib/**.jar'), so give each file
+				// its own name in lib/, and copy a file only one time
+				Map<Path, String> copied = new HashMap<>();
+				Map<String, Path> firstWithName = new HashMap<>();
+				Set<String> names = new HashSet<>();
 				for (ArtifactInfo dep : deps) {
-					if (force) {
-						Files.copy(dep.getFile(), libDir.resolve(dep.getFile().getFileName()),
-								StandardCopyOption.REPLACE_EXISTING);
-					} else {
-						Files.copy(dep.getFile(), libDir.resolve(dep.getFile().getFileName()));
+					Path file = dep.getFile().toAbsolutePath();
+					if (copied.containsKey(file)) {
+						continue;
 					}
-					newPath.append(" " + LIB + "/" + dep.getFile().getFileName());
+					String fileName = file.getFileName().toString();
+					String name = uniqueName(fileName, names);
+					if (name.equals(fileName)) {
+						firstWithName.put(fileName, file);
+					} else {
+						Util.warnMsg(file + " has the same name as " + firstWithName.get(fileName)
+								+ ", so it is copied as " + LIB + "/" + name);
+					}
+					copied.put(file, name);
+					if (force) {
+						Files.copy(file, libDir.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+					} else {
+						Files.copy(file, libDir.resolve(name));
+					}
+					newPath.append(" " + LIB + "/" + name);
 				}
 
 				Util.infoMsg("Updating jar...");
@@ -218,6 +250,21 @@ public class Export extends BaseCommand {
 			}
 			Util.infoMsg("Exported to " + outputPath);
 			return ExitException.EXIT_OK;
+		}
+
+		/**
+		 * Gives the name, or "name-2.jar", "name-3.jar" and so on if the name is
+		 * already used, and adds it to the used names.
+		 */
+		static String uniqueName(String name, Set<String> used) {
+			String result = name;
+			int dot = name.lastIndexOf('.');
+			String stem = dot > 0 ? name.substring(0, dot) : name;
+			String ext = dot > 0 ? name.substring(dot) : "";
+			for (int i = 2; !used.add(result); i++) {
+				result = stem + "-" + i + ext;
+			}
+			return result;
 		}
 
 		@Override
@@ -248,6 +295,7 @@ public class Export extends BaseCommand {
 
 		@Override
 		int apply(BuildContext ctx) throws IOException {
+			warnAboutSourceDependencies(ctx.getProject(), "The exported artifact");
 			Path outPath = outputFile;
 
 			if (outPath == null) {
@@ -662,6 +710,7 @@ public class Export extends BaseCommand {
 				Util.errorMsg("You can only export source files");
 				return ExitException.EXIT_INVALID_INPUT;
 			}
+			warnAboutSourceDependencies(prj, "The exported project");
 
 			if (prj.getGav().isPresent()) {
 				MavenCoordinate coord = MavenCoordinate.fromString(prj.getGav().get()).withVersion();

@@ -25,14 +25,18 @@ jbang jdk exec -j 21 mvn package
 
 == OPTIONS
 
+*-j*, *--java*=<java>::
+JDK version to use for executing the command.
+
+=== JDK options
+
 *--jdk-providers*=<jdk-providers>::
 Use the given providers to manage JDKs
 
 *--jdk-distros*=<jdk-distros>::
 Use the given distributions to install new JDKs
 
-*-j*, *--java*=<java>::
-JDK version to use for executing the command.
+=== Global options
 
 *-h*, *--help*::
 Display this help and exit
