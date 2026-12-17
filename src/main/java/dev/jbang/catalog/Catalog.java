@@ -147,8 +147,23 @@ public class Catalog {
 		return result.normalize().toString();
 	}
 
-	// Express the working directory in the catalog's namespace. Match only
-	// ancestors of cwd, so links explicitly named in the script stay intact.
+	/**
+	 * Finds a directory shared by the catalog base and working directory, even when
+	 * a symlink gives it different names. Replaces that prefix of the script path
+	 * with the catalog's spelling before calling {@link Path#relativize}.
+	 * <p>
+	 * For example, with a base of {@code /tmp/app/.jbang} and a working directory
+	 * of {@code /private/tmp/app}, the two {@code app} directories can be the same.
+	 * Returning {@code /tmp/app/hello.java} lets us save {@code ../hello.java}
+	 * instead of climbing to the filesystem root and back through {@code /private}.
+	 * <p>
+	 * Match only the working directory and its ancestors, not links named in the
+	 * script argument. For example, {@code current/tool.java} must still follow
+	 * {@code current} when it is retargeted to a new version.
+	 *
+	 * @return the script path with the matching prefix replaced, or the original
+	 *         path if no replacement is needed or possible
+	 */
 	private static Path inCatalogTree(Path base, Path cwd, Path script) {
 		for (Path dir = base; dir != null && !script.startsWith(dir); dir = dir.getParent()) {
 			for (Path parent = cwd; parent != null && !base.startsWith(parent); parent = parent.getParent()) {
