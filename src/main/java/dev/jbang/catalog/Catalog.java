@@ -188,7 +188,8 @@ public class Catalog {
 				scriptRef = relativizeIn(base, script.toAbsolutePath());
 				// Check both filesystem traversal and FileResourceResolver's normalized path.
 				if (!pointsToScript(base, scriptRef, script)) {
-					scriptRef = relativizeIn(toRealPathSafe(base), toRealPathSafe(script));
+					// Preserve any symlink the user named in the script path.
+					scriptRef = relativizeIn(toRealPathSafe(base), script.toAbsolutePath());
 					if (!pointsToScript(base, scriptRef, script)) {
 						scriptRef = script.toAbsolutePath().toString();
 					}

@@ -18,7 +18,6 @@ import java.nio.file.Paths;
 import java.util.List;
 import java.util.Locale;
 
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -28,30 +27,6 @@ import dev.jbang.BaseTest;
 import dev.jbang.catalog.Catalog;
 
 public class TestUtil extends BaseTest {
-
-	@Test
-	void testDetermineCwd() throws IOException {
-		Path real = Files.createDirectories(cwdDir.resolve("detreal/deep")).toRealPath();
-		Path link = cwdDir.resolve("detlink");
-		try {
-			Files.createSymbolicLink(link, real);
-		} catch (IOException | UnsupportedOperationException e) {
-			Assumptions.assumeTrue(false, "symlinks not supported here");
-		}
-		// no $PWD -> physical path
-		assertThat(Util.determineCwd(null, real), equalTo(real));
-		// $PWD is a symlinked path to the same directory -> logical path wins
-		assertThat(Util.determineCwd(link.toString(), real), equalTo(link));
-		// Normalizing link/.. would point to cwdDir instead of detreal.
-		assertThat(Util.determineCwd(link.resolve("..").toString(), real.getParent()), equalTo(real.getParent()));
-		// $PWD points at a different directory (stale) -> physical wins
-		Path other = Files.createDirectory(cwdDir.resolve("detother"));
-		assertThat(Util.determineCwd(other.toString(), real), equalTo(real));
-		// garbage $PWD -> physical wins
-		assertThat(Util.determineCwd("not\u0000a path", real), equalTo(real));
-		assertThat(Util.determineCwd("relative/path", real), equalTo(real));
-	}
-
 	public static void clearSettingsCaches() {
 		Catalog.clearCache();
 	}

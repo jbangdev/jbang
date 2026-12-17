@@ -183,6 +183,26 @@ public class TestAlias extends BaseTest {
 	}
 
 	@Test
+	void testSymlinkedCatalogPreservesScriptLinkOnRetry() throws IOException {
+		Path real = Files.createDirectories(Util.getCwd().resolve("private/tmp")).toRealPath();
+		Path logical = Util.getCwd().resolve("tmp");
+		Path version = Files.createDirectory(real.resolve("v2"));
+		try {
+			Files.createSymbolicLink(logical, real);
+			Files.createSymbolicLink(real.resolve("current"), version);
+		} catch (IOException | UnsupportedOperationException e) {
+			Assumptions.assumeTrue(false, "symlinks not supported here");
+		}
+		Files.createFile(version.resolve("test.java"));
+		Path catDir = Files.createDirectory(logical.resolve("cat"));
+		Util.setCwd(real);
+		JBang.execute("alias", "add", "-f", catDir.toString(), "--name=linked", "current/test.java");
+		clearSettingsCaches();
+		Alias alias = Catalog.get(catDir.resolve(Catalog.JBANG_CATALOG_JSON)).aliases.get("linked");
+		assertThat(Paths.get(alias.scriptRef()), is(Paths.get("../current/test.java")));
+	}
+
+	@Test
 	void testAddWithDefaultCatalogFile() throws IOException {
 		Path cwd = Util.getCwd();
 		Path testFile = cwd.resolve("test.java");
