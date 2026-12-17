@@ -169,7 +169,11 @@ public class TestCacheLock {
 	private static CompletableFuture<Void> acquireAsync(Path entry) {
 		CompletableFuture<Void> result = new CompletableFuture<>();
 		Thread t = new Thread(() -> {
-			try (CacheLock lock = CacheLock.acquire(entry)) {
+			try {
+				try (CacheLock lock = CacheLock.acquire(entry)) {
+					// acquired
+				}
+				// only after close(), so a test that waits for this has no lock file open
 				result.complete(null);
 			} catch (IOException e) {
 				result.completeExceptionally(new UncheckedIOException(e));
