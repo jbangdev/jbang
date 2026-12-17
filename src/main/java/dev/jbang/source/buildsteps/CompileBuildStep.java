@@ -62,7 +62,7 @@ public abstract class CompileBuildStep implements Builder<Project> {
 
 		Project project = ctx.getProject();
 		compileCmd.add(getCompilerBinary());
-		compileCmd.addAll(Util.handleRemoteFiles(getCompileCommandOptions()));
+		compileCmd.addAll(getCompileCommandOptions());
 
 		// add source files to compile
 		compileCmd.addAll(project.getMainSourceSet()

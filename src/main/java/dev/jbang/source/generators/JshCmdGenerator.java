@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -103,8 +102,7 @@ public class JshCmdGenerator extends BaseCmdGenerator<JshCmdGenerator> {
 
 		fullArgs.add(javacmd);
 
-		fullArgs.addAll(jshellOpts(project.getRuntimeOptions()));
-		fullArgs.addAll(jshellOpts(runtimeOptions));
+		resolvedRuntimeOptions().forEach(option -> fullArgs.add("-J" + option));
 		fullArgs.addAll(ctx.resolveClassPath()
 			.getAutoDectectedModuleArguments(jdk));
 		fullArgs.addAll(optionalArgs);
@@ -125,10 +123,6 @@ public class JshCmdGenerator extends BaseCmdGenerator<JshCmdGenerator> {
 		}
 
 		return fullArgs;
-	}
-
-	private Collection<String> jshellOpts(List<String> opts) {
-		return opts.stream().map(it -> "-J" + it).collect(Collectors.toList());
 	}
 
 	public static String generateArgs(List<String> args, Map<String, String> properties) {

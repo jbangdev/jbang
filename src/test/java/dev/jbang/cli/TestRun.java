@@ -2516,60 +2516,59 @@ public class TestRun extends BaseTest {
 	}
 
 	@Test
-
-	void testRemoteFileXXargs() throws Exception {
-
-		wms.stubFor(
-				WireMock.get(urlEqualTo("/flags.json"))
-					.willReturn(aResponse()
-						.withHeader("Content-Type", "text/plain")
-						.withBody(
-								Files.readString(
-										examplesTestFolder.resolve("flags.json")))));
-
+	void testRemoteFileRuntimeOptions(@TempDir Path dir) throws Exception {
+		wms.stubFor(WireMock.get(urlEqualTo("/flags.json")).willReturn(aResponse().withBody("[]")));
 		wms.start();
+		String url = "http://localhost:" + wms.port() + "/flags.json";
+		Files.writeString(dir.resolve("Hello.java"),
+				"//RUNTIME_OPTIONS -Dsource=%{" + url + "}\n"
+						+ "class Hello { public static void main(String[] args) {} }");
+		Path catalog = dir.resolve("jbang-catalog.json");
+		Files.writeString(catalog, "{\"aliases\":{\"demo\":{\"script-ref\":\"Hello.java\","
+				+ "\"runtime-options\":[\"-Dalias=%{" + url + "}\"]}}}");
 
-		String script = examplesTestFolder.resolve("helloworld.java").toString();
-		String arg = "http://localhost:" + wms.port() + "/flags.json";
-		CaptureResult<Integer> result = checkedRun(null, "run", "--verbose",
-				"-R=-XX:CompilerDirectivesFile=%{" + arg + "}",
-				script);
-		assertThat(result.err, containsString("Requesting HTTP GET " + arg));
-		Path file = NetUtil.downloadAndCacheFile(arg);
-		assertThat(result.err, containsString("-XX:CompilerDirectivesFile=" + file));
+		CaptureResult<Integer> result = checkedRun(null, "run", "--verbose", "--catalog", catalog.toString(),
+				"-R=-XX:+UnlockDiagnosticVMOptions", "-R=-XX:CompilerDirectivesFile=%{" + url + "}", "demo");
+		assertThat(result.err, containsString("Requesting HTTP GET " + url));
+		Path file = NetUtil.downloadAndCacheFile(url);
+		assertThat(result.out, containsString("-Dsource=" + file));
+		assertThat(result.out, containsString("-Dalias=" + file));
+		assertThat(result.out, containsString("-XX:CompilerDirectivesFile=" + file));
 	}
 
 	@Test
-	void testRemoteFileEmbeddedXXargs(@TempDir File output) throws Exception {
-
-		wms.stubFor(
-				WireMock.get(urlEqualTo("/flags2.json"))
-					.willReturn(aResponse()
-						.withHeader("Content-Type", "text/plain")
-						.withBody(
-								Files.readString(
-										examplesTestFolder.resolve("flags.json")))));
-
+	void testRemoteFileJShellRuntimeOption() throws Exception {
+		wms.stubFor(WireMock.get(urlEqualTo("/config.txt")).willReturn(aResponse().withBody("config")));
 		wms.start();
-		String arg = "http://localhost:" + wms.port() + "/flags2.json";
-
-		String directives = "//RUNTIME_OPTIONS -XX:CompilerDirectivesFile=%{" + arg + "}\n"
-				+ "class funky { static void main(String args[]) {} }";
-
-		Path f = output.toPath().resolve("funky.java");
-
-		Files.writeString(f, directives);
-
-		String script = f.toAbsolutePath().toString();
-
-		CaptureResult<Integer> result = checkedRun(null, "run", "--verbose",
-				script);
-		assertThat(result.err, containsString("Requesting HTTP GET " + arg));
-		Path file = NetUtil.downloadAndCacheFile(arg);
-		assertThat(result.err, containsString("-XX:CompilerDirectivesFile=" + file));
-
+		String url = "http://localhost:" + wms.port() + "/config.txt";
+		CaptureResult<Integer> result = checkedRun(null, "run", "-R=-Dconfig=%{" + url + "}",
+				examplesTestFolder.resolve("helloworld.jsh").toString());
+		assertThat(result.out, containsString("-J-Dconfig=" + NetUtil.downloadAndCacheFile(url)));
 	}
 
+	@Test
+	void testRemoteFileRuntimeOptionEscaped() throws Exception {
+		wms.start();
+		String url = "http://localhost:" + wms.port() + "/literal";
+		CaptureResult<Integer> result = checkedRun(null, "run", "--verbose", "-R=-Dliteral=%%{" + url + "}",
+				examplesTestFolder.resolve("helloworld.java").toString());
+		assertThat(result.err, not(containsString("Requesting HTTP GET " + url)));
+		assertThat(result.out, containsString("-Dliteral=%{" + url + "}"));
+	}
+
+	@Test
+	void testRemoteFileJavaagentSimple() throws Exception {
+		wms.stubFor(WireMock.get(urlEqualTo("/config.txt")).willReturn(aResponse().withBody("config")));
+		wms.start();
+		String url = "http://localhost:" + wms.port() + "/config.txt";
+		CaptureResult<Integer> result = checkedRun(null, "run", "--verbose",
+				"--javaagent=" + examplesTestFolder.resolve("JULAgent.java") + "=%" + url,
+				examplesTestFolder.resolve("helloworld.java").toString());
+		assertThat(result.err, containsString("Requesting HTTP GET " + url));
+		assertThat(result.out, containsString(".jar=" + NetUtil.downloadAndCacheFile(url)));
+	}
+
+	@Test
 	void testRemoteFileArgSimpleEscaped() throws Exception {
 		String script = examplesTestFolder.resolve("helloworld.java").toString();
 		String arg = "http://localhost:1234/readme.md";

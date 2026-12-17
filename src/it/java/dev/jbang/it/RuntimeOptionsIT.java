@@ -1,8 +1,11 @@
 package dev.jbang.it;
 
 import static dev.jbang.it.CommandResultAssert.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -11,6 +14,10 @@ import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 import org.zeroturnaround.exec.ProcessExecutor;
 import org.zeroturnaround.exec.ProcessResult;
+
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.WireMock;
+import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 
 import io.qameta.allure.Description;
 
@@ -27,6 +34,26 @@ public class RuntimeOptionsIT extends BaseIT {
 	// -------------------------------------------------------------------
 	// -R (runtime-option) with different syntaxes
 	// -------------------------------------------------------------------
+
+	@Test
+	@Description("HotSpot can read a remote compiler directives file passed via -R")
+	public void remoteCompilerDirectives() throws IOException {
+		assumeTrue(testJavaMajorVersion >= 9);
+		WireMockServer server = new WireMockServer(WireMockConfiguration.options().dynamicPort());
+		server.start();
+		try {
+			server.stubFor(WireMock.get("/flags.json")
+				.willReturn(WireMock.ok(Files.readString(baseDir().resolve("flags.json")))));
+			assertThat(
+					shell("jbang run --fresh \"-R=-XX:+UnlockDiagnosticVMOptions\" \"-R=-XX:CompilerDirectivesFile=%{"
+							+ server.baseUrl() + "/flags.json}\" helloworld.java"))
+				.succeeded()
+				.outContains("1 compiler directives added")
+				.outContains("Hello World");
+		} finally {
+			server.stop();
+		}
+	}
 
 	@Test
 	@Description("-R with space separator should pass runtime option to JVM")

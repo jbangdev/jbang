@@ -59,6 +59,22 @@ public abstract class BaseCmdGenerator<T extends CmdGenerator> implements CmdGen
 		return generateCommandLineString(fullArgs);
 	}
 
+	protected List<String> resolvedRuntimeOptions() {
+		List<String> options = new ArrayList<>(ctx.getProject().getRuntimeOptions());
+		options.addAll(runtimeOptions);
+		options.replaceAll(option -> {
+			// A bare %URL can start the agent options after the jar path.
+			if (option.startsWith("-javaagent:")) {
+				int start = option.indexOf('=') + 1;
+				if (start > 0 && option.startsWith("%", start)) {
+					return option.substring(0, start) + Util.substituteRemote(option.substring(start));
+				}
+			}
+			return Util.substituteRemote(option);
+		});
+		return options;
+	}
+
 	protected abstract List<String> generateCommandLineList() throws IOException;
 
 	protected String generateCommandLineString(List<String> fullArgs) throws IOException {

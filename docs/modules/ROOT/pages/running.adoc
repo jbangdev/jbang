@@ -270,6 +270,26 @@ $ jbang run analyse.java --file=%{https://github.com/jbangdev/jbang/blob/main/RE
 
 In this case wrap the URL with braces to explicitly mark the beginning and end.
 
+=== Remote files in JVM options
+
+Use `%{URL}` in `-R`, `//RUNTIME_OPTIONS` or a catalog alias's `runtime-options` to pass a local file path to the JVM.
+For example, to load HotSpot compiler directives:
+
+[source,bash]
+----
+jbang run "-R=-XX:+UnlockDiagnosticVMOptions" "-R=-XX:CompilerDirectivesFile=%{https://example.org/rules.json}" app.java
+----
+
+Or put the same options in the source:
+
+[source,java]
+----
+//RUNTIME_OPTIONS -XX:+UnlockDiagnosticVMOptions -XX:CompilerDirectivesFile=%{https://example.org/rules.json}
+----
+
+JBang downloads and caches the file when preparing to launch the JVM, not when compiling the script.
+Use `%%{URL}` to pass a literal `%{URL}` without downloading anything.
+
 === Remote-File for --javaagent
 
 The remote-file syntax is also available for the `--javaagent` option for the `run`

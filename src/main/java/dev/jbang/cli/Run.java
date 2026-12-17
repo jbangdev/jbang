@@ -12,7 +12,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import org.aesh.command.CommandDefinition;
 import org.aesh.command.option.Arguments;
@@ -73,7 +72,7 @@ public class Run extends BaseBuildCommand {
 	@Override
 	public Integer doCall() throws IOException {
 		rewriteScriptArguments();
-		userParams = handleRemoteFiles(userParams);
+		userParams = Util.handleRemoteFiles(userParams);
 		String script = scriptMixin.scriptOrFile;
 
 		ProjectBuilder pb = createProjectBuilderForRun();
@@ -109,9 +108,6 @@ public class Run extends BaseBuildCommand {
 		CmdGeneratorBuilder genb = Project.codeBuilder(ctx).build();
 
 		buildAgents(ctx);
-
-		// swizzle remote files after agents been added.
-		runMixin.javaRuntimeOptions = Util.handleRemoteFiles(runMixin.javaRuntimeOptions);
 
 		String cmdline = updateGeneratorForRun(genb).build().generate();
 
@@ -173,16 +169,6 @@ public class Run extends BaseBuildCommand {
 			.classDataSharing(runMixin.getCds());
 
 		return gb;
-	}
-
-	private static List<String> handleRemoteFiles(List<String> args) {
-		return args.stream().map(Util::substituteRemote).collect(Collectors.toList());
-	}
-
-	private static Map<String, String> handleRemoteFiles(Map<String, String> slots) {
-		Map<String, String> result = new HashMap<>();
-		slots.forEach((key, value) -> result.put(key, Util.substituteRemote(value)));
-		return result;
 	}
 
 	@Override
