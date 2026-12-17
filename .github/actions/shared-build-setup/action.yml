@@ -75,7 +75,7 @@ runs:
     # Defaults we rely on: cache-read-only (only the default branch writes, PRs restore)
     # and cache-cleanup: on-success (stale files are removed before saving).
     - name: setup-gradle
-      uses: gradle/actions/setup-gradle@v6.4.1
+      uses: gradle/actions/setup-gradle@v6.5.0
       with:
           # restore even if the runner already has a Gradle User Home
           cache-overwrite-existing: true

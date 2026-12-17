@@ -124,47 +124,19 @@ public class Catalog {
 		if (catalogRef.isClasspath()) {
 			return "classpath:" + ((baseRef != null) ? "/" + baseRef : "");
 		}
-		Path result;
-		Path catFile = catalogRef.getFile();
-		if (baseRef != null) {
-			if (!Util.isRemoteRef(baseRef)) {
-				Path base = Paths.get(baseRef);
-				if (!base.isAbsolute()) {
-					result = catFile.getParent().resolve(base);
-				} else {
-					result = Paths.get(baseRef);
-				}
-			} else {
-				if (baseRef.endsWith("/")) {
-					return baseRef.substring(0, baseRef.length() - 1);
-				} else {
-					return baseRef;
-				}
-			}
-		} else {
-			result = catFile.getParent();
+		if (baseRef != null && Util.isRemoteRef(baseRef)) {
+			return baseRef.endsWith("/") ? baseRef.substring(0, baseRef.length() - 1) : baseRef;
 		}
-		return result.normalize().toString();
+		// Use the same physical catalog directory for reads and writes.
+		Path directory = realDirectory(catalogRef.getFile().getParent());
+		return baseRef == null ? directory.toString() : directory.resolve(baseRef).normalize().toString();
 	}
 
-	private static String relativizeIn(Path base, Path target) {
-		if (base.getRoot().equals(target.getRoot())) {
-			return base.relativize(target).normalize().toString();
-		} else {
-			return target.normalize().toString();
-		}
-	}
-
-	private static boolean pointsToScript(Path base, String ref, Path script) {
-		Path candidate = base.resolve(ref);
-		return Util.isSameFile(candidate, script) && Util.isSameFile(candidate.normalize(), script);
-	}
-
-	private static Path toRealPathSafe(Path path) {
+	private static Path realDirectory(Path directory) {
 		try {
-			return path.toRealPath();
+			return directory.toRealPath();
 		} catch (IOException e) {
-			return path.toAbsolutePath().normalize();
+			return directory.toAbsolutePath().normalize();
 		}
 	}
 
@@ -182,18 +154,11 @@ public class Catalog {
 			if (!Util.isAbsoluteRef(scriptRef)
 					&& !Util.isRemoteRef(baseRef)
 					&& (!isValidName(scriptRef) || Files.isRegularFile(script))) {
-				// First relativize using the paths as given, which preserves any
-				// symbolic links in them (they might be used intentionally)
 				Path base = Paths.get(baseRef);
-				scriptRef = relativizeIn(base, script.toAbsolutePath());
-				// Check both filesystem traversal and FileResourceResolver's normalized path.
-				if (!pointsToScript(base, scriptRef, script)) {
-					// Preserve any symlink the user named in the script path.
-					scriptRef = relativizeIn(toRealPathSafe(base), script.toAbsolutePath());
-					if (!pointsToScript(base, scriptRef, script)) {
-						scriptRef = script.toAbsolutePath().toString();
-					}
-				}
+				// Keep intentional links in the script path, e.g. current/tool.java.
+				Path target = realDirectory(cwd).resolve(scriptRef).normalize();
+				scriptRef = base.getRoot().equals(target.getRoot()) ? base.relativize(target).toString()
+						: target.toString();
 			}
 			if (!Util.isRemoteRef(baseRef)
 					&& !isValidName(scriptRef)
