@@ -630,6 +630,10 @@ These are read by the scripts themselves before Java or JBang's Java code is inv
 | _(GitHub releases)_
 | Override the URL used to download JBang itself. Useful for corporate mirrors or air-gapped environments.
 
+| `JBANG_JDK_DOWNLOAD_BASEURL`
+| `https://api.foojay.io`
+| Experimental override for the bootstrap JDK download. Use a trusted HTTPS mirror that supports the https://foojay.io[Foojay Disco API]. For local testing, HTTP is allowed only on `localhost`, `127.0.0.1` or `[::1]`.
+
 | `JBANG_DOWNLOAD_VERSION`
 | _(latest)_
 | Specific JBang version to download. Numeric values (e.g., `0.120.0`) are resolved to the matching `vX.Y.Z` GitHub release; any non-numeric value (e.g., `early-access`) is used as a release tag name as-is. When unset, the latest release is used.
