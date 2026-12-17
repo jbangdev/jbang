@@ -43,7 +43,7 @@ public class PropertiesValueResolver {
 		int state = INITIAL;
 		int start = -1;
 		int nameStart = -1;
-		String resolvedValue = null;
+		int expressionStart = -1;
 		for (int i = 0; i < len; i = value.offsetByCodePoints(i, 1)) {
 			final int ch = value.codePointAt(i);
 			switch (state) {
@@ -68,6 +68,7 @@ public class PropertiesValueResolver {
 					continue;
 				}
 				case '{': {
+					expressionStart = i - 1;
 					start = i + 1;
 					nameStart = start;
 					state = GOT_OPEN_BRACE;
@@ -104,7 +105,6 @@ public class PropertiesValueResolver {
 
 					if (val != null) {
 						builder.append(val);
-						resolvedValue = val;
 						state = ch == '}' ? INITIAL : RESOLVED;
 						continue;
 					} else if (ch == ',') {
@@ -147,16 +147,10 @@ public class PropertiesValueResolver {
 			builder.append('$');
 			break;
 		}
-		case DEFAULT: {
-			builder.append(value.substring(start - 2));
-			break;
-		}
-		case GOT_OPEN_BRACE: {
-			// We had a reference that was not resolved, throw ISE
-			if (resolvedValue == null)
-				throw new IllegalStateException("Incomplete expression: " + builder.toString());
-			break;
-		}
+		case GOT_OPEN_BRACE:
+		case DEFAULT:
+		case RESOLVED:
+			throw new IllegalStateException("Incomplete expression at index " + expressionStart);
 		}
 		return builder.toString();
 	}
