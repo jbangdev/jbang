@@ -7,6 +7,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -27,18 +29,39 @@ public class AliasIT extends AbstractHelpBaseIT {
 		assertThat(shell("jbang alias remove -f " + scratch() + " echo")).succeeded();
 	}
 
+	private static void linkDirectory(Path link, Path project) {
+		try {
+			Files.createSymbolicLink(link, project);
+		} catch (UnsupportedOperationException | IOException e) {
+			assumeTrue(false, "symlinks not supported here: " + e);
+		}
+	}
+
+	@Test
+	void shouldDiscoverNewUserCatalogUnderTheSamePath() throws IOException {
+		Path project = Files.createDirectories(scratch().resolve("real/deep"));
+		Path link = scratch().resolve("linked-project");
+		linkDirectory(link, project);
+		Files.copy(baseDir().resolve("echo.java"), project.getParent().resolve("echo.java"));
+		Map<String, String> env = new HashMap<>(baseEnv);
+		env.put("JBANG_DIR", link.resolve(".jbang").toString());
+		assertThat(run(project, env, prefixShellArgs(Collections.singletonList(
+				"jbang alias add --name outside ../echo.java"))))
+			.succeeded();
+		assertThat(run(project, env, prefixShellArgs(Collections.singletonList(
+				"jbang run --fresh outside rediscovered"))))
+			.succeeded()
+			.outContains("rediscovered");
+	}
+
 	@Test
 	void shouldRunAliasAfterMovingProject() throws IOException {
 		Path project = Files.createDirectory(scratch().resolve("project"));
-		Path catalog = Files.createDirectory(project.resolve(".jbang"));
-		try {
-			Files.createSymbolicLink(scratch().resolve("link"), catalog);
-		} catch (IOException | UnsupportedOperationException e) {
-			assumeTrue(false, "symlinks not supported here: " + e);
-		}
+		Files.createDirectory(project.resolve(".jbang"));
+		linkDirectory(scratch().resolve("link"), project);
 		Files.copy(baseDir().resolve("echo.java"), project.resolve("echo.java"));
 		assertThat(run(project, baseEnv, prefixShellArgs(Collections.singletonList(
-				"jbang alias add -f ../link --name moved-echo ./echo.java"))))
+				"jbang alias add -f ../link/.jbang --name moved-echo ./echo.java"))))
 			.succeeded();
 
 		Path moved = Files.move(project, scratch().resolve("moved"));

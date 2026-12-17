@@ -124,20 +124,40 @@ public class Catalog {
 		if (catalogRef.isClasspath()) {
 			return "classpath:" + ((baseRef != null) ? "/" + baseRef : "");
 		}
-		if (baseRef != null && Util.isRemoteRef(baseRef)) {
-			return baseRef.endsWith("/") ? baseRef.substring(0, baseRef.length() - 1) : baseRef;
+		Path result;
+		Path catFile = catalogRef.getFile();
+		if (baseRef != null) {
+			if (!Util.isRemoteRef(baseRef)) {
+				Path base = Paths.get(baseRef);
+				if (!base.isAbsolute()) {
+					result = catFile.getParent().resolve(base);
+				} else {
+					result = Paths.get(baseRef);
+				}
+			} else {
+				if (baseRef.endsWith("/")) {
+					return baseRef.substring(0, baseRef.length() - 1);
+				} else {
+					return baseRef;
+				}
+			}
+		} else {
+			result = catFile.getParent();
 		}
-		// Use the same physical catalog directory for reads and writes.
-		Path directory = realDirectory(catalogRef.getFile().getParent());
-		return baseRef == null ? directory.toString() : directory.resolve(baseRef).normalize().toString();
+		return result.normalize().toString();
 	}
 
-	private static Path realDirectory(Path directory) {
-		try {
-			return directory.toRealPath();
-		} catch (IOException e) {
-			return directory.toAbsolutePath().normalize();
+	// Express the working directory in the catalog's namespace. Match only
+	// ancestors of cwd, so links explicitly named in the script stay intact.
+	private static Path inCatalogTree(Path base, Path cwd, Path script) {
+		for (Path dir = base; dir != null && !script.startsWith(dir); dir = dir.getParent()) {
+			for (Path parent = cwd; parent != null && !base.startsWith(parent); parent = parent.getParent()) {
+				if (script.startsWith(parent) && Util.isSameFile(dir, parent)) {
+					return dir.resolve(parent.relativize(script));
+				}
+			}
 		}
+		return script;
 	}
 
 	String relativize(String scriptRef) {
@@ -155,10 +175,12 @@ public class Catalog {
 					&& !Util.isRemoteRef(baseRef)
 					&& (!isValidName(scriptRef) || Files.isRegularFile(script))) {
 				Path base = Paths.get(baseRef);
-				// Keep intentional links in the script path, e.g. current/tool.java.
-				Path target = realDirectory(cwd).resolve(scriptRef).normalize();
-				scriptRef = base.getRoot().equals(target.getRoot()) ? base.relativize(target).toString()
-						: target.toString();
+				Path target = inCatalogTree(base, cwd, script);
+				if (base.getRoot().equals(target.getRoot())) {
+					scriptRef = base.relativize(target).toString();
+				} else {
+					scriptRef = target.toString();
+				}
 			}
 			if (!Util.isRemoteRef(baseRef)
 					&& !isValidName(scriptRef)
@@ -201,10 +223,11 @@ public class Catalog {
 			if (catalog != null && !catalog.catalogRef.isClasspath()) {
 				catFile = catalog.catalogRef.getFile();
 			} else {
-				// This is here as a backup for when the user catalog doesn't
-				// exist yet, because `findNearestCatalog()` only returns
-				// existing files
-				catFile = Settings.getUserCatalogFile();
+				// A new user catalog may also be a local .jbang catalog. Use the
+				// spelling that discovery will find once the file exists.
+				Path config = Settings.getConfigDir();
+				catFile = Util.findNearestWith(Util.getCwd(),
+						dir -> Util.isSameFile(dir, config) ? dir.resolve(JBANG_CATALOG_JSON) : null);
 			}
 		}
 		return catFile;
