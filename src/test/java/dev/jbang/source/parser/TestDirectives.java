@@ -93,4 +93,13 @@ public class TestDirectives {
 		assertThat(files.get(0).getKey(), equalTo("data.json"));
 		assertThat(files.get(0).getValue(), equalTo("https://example.com/data.json?v=1&x=2"));
 	}
+
+	@Test
+	void testFilesUrlWithQueryKeepsAliasAsFileTarget() {
+		String url = "http://127.0.0.1:38568/actual.json?v=1&x=2";
+		List<String> refs = Directives.explodeFileRef(null, java.nio.file.Paths.get("."),
+				new KeyValue("data.json", url));
+
+		assertThat(refs, containsInAnyOrder("data.json=" + url));
+	}
 }
