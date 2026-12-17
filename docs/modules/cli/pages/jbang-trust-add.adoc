@@ -25,6 +25,8 @@ jbang trust add https://github.com/myorg/scripts/
 
 == OPTIONS
 
+=== Global options
+
 *-h*, *--help*::
 Display this help and exit
 

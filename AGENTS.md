@@ -1,6 +1,6 @@
 # JBang Agent Handbook
 
-- Toolchain: Gradle build, Java 11 runtime (targets 8 bytecode).
+- Toolchain: Gradle build on a Java 25 toolchain; main code is compiled with `--release 8`, tests with `--release 11`.
 - Build everything: `./gradlew build`; prefer Gradle tasks over direct javac.
 - Unit tests: `./gradlew test`; single test with `./gradlew test --tests "pkg.Class"`.
 - Always add unit tests, and if relevant integration tests for new features and bugfixes.
@@ -12,7 +12,7 @@
 - Keep packages under `dev.jbang`; match existing folder hierarchy.
 - Imports ordered java → javax → org → com → dev.jbang → blank line.
 - Drop unused imports; never use wildcard or static-on-demand imports.
-- Formatting uses `misc/eclipse_formatting_nowrap.xml`; indent 4 spaces, no wrapping.
+- Formatting uses `misc/eclipse_formatting_nowrap.xml`; indent with tabs (width 4), line length 120.
 - Naming: UpperCamelCase types, lowerCamelCase members, UPPER_SNAKE constants.
 - Types: prefer explicit generics; annotate nullability with `@jspecify` where applicable.
 - Avoid raw collections and unchecked casts; keep method signatures explicit.
@@ -22,9 +22,13 @@
 - Startup scripts live in `src/main/scripts/`: `jbang` (bash), `jbang.cmd` (CMD), `jbang.ps1` (PowerShell). The CMD script delegates downloads and JDK installs to `jbang.ps1`. Changes affecting downloads or bootstrap must be applied consistently across all three. Behavior (e.g., retry backoff) must be consistent across tools — watch for tool-specific quirks like `curl --retry-delay 0` meaning exponential backoff while `wget --waitretry=0` meaning no delay.
 - Environment variables follow `JBANG_*` naming. New env vars must have defaults in each script that actually uses them (e.g., `jbang.cmd` delegates downloads to `jbang.ps1`, so download-related vars only need defaults in `jbang` and `jbang.ps1`). Document new vars in `installation.adoc` ("Startup Script Environment Variables") and ensure consistent behavior across platforms.
 - Documentation is AsciiDoc under `docs/modules/ROOT/pages/` (e.g., `installation.adoc`, `troubleshooting.adoc`).
-- New features, CLI options, and environment variables **must** include documentation updates. When reviewing a PR, always check that user-facing changes have corresponding doc updates in `docs/modules/ROOT/pages/`. Key pages: `configuration.adoc` (options, auth, proxies), `installation.adoc` (env vars, setup), `running.adoc` (runtime behavior), `troubleshooting.adoc`.
+- New features, CLI options, and environment variables **must** include documentation updates. When reviewing a PR, always check that user-facing changes have corresponding doc updates in `docs/modules/ROOT/pages/`. Key pages: `configuration.adoc` (options, auth, proxies), `installation.adoc` (env vars, setup), `running.adoc` (runtime behavior), `multiple-languages.adoc` (Kotlin, Groovy, JShell, Markdown), `troubleshooting.adoc`.
+- The CLI reference under `docs/modules/cli/` is generated: after changing a command, option or description run `./gradlew installDist clidoc` and commit only the pages your change affects (the generator can also rewrite unrelated pages; revert those).
 - Test infrastructure: `BaseTest` includes WireMock for HTTP mocking (records/replays requests). `BaseIT` provides `shell()` helpers for running CLI commands. Use `assumeTrue` for conditionally skipping tests (e.g., `assumeTrue(isCommandAvailable("bash"))` or `assumeTrue(isCommandAvailable("pwsh"))`).
 - Script tests should run the real scripts from `src/main/scripts/` — not synthetic copies or extracted functions. Use env var overrides (e.g., `JBANG_DOWNLOAD_URL`) to point real scripts at WireMock.
+- Unit tests must not download toolchains: use mock JDKs (`TestJdk.createMockJdk`) and override the step that would fetch Kotlin, Groovy or a JDK. Runs with real compilers belong in integration tests. `*.class` files are gitignored, so generate class files in the test instead of checking them in.
+- The run command JBang prints is executed by the startup scripts, in a different way per shell (bash `eval`, CMD `%OUTPUT%`, PowerShell `Invoke-Expression`). When changing what a command generator emits, or `CommandBuffer` quoting, run it for real under CMD and PowerShell as well as bash; a batch file target (`.bat`/`.cmd`) splits arguments on `;`, `=` and `,`.
+- When checking build behavior by hand, use `--fresh`: JBang reuses cached jars, so a rerun can pass because of an earlier run.
 - Authentication/credential chain: most-specific source wins. Order: URL userinfo → `.netrc` exact host → `GITHUB_TOKEN`/`GITLAB_TOKEN` → `.netrc` default → `JBANG_AUTH_BASIC_*`. For Maven repos, `settings.xml` `<server>` entries override all of the above when the server `<id>` matches. Shared logic lives in `NetUtil.getCredentialsForHost()`; don't duplicate the chain — call the shared method.
 - Security: never auto-escalate credentials to parent domains (e.g., don't send `github.com` credentials to `evil.github.com`). Credential lookup is exact-host only.
 - `.netrc` extensions: JBang-specific keys (e.g., `jbang-auth`) are namespaced to avoid collision with standard netrc fields. Other tools silently ignore them.

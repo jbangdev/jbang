@@ -23,7 +23,9 @@ comments at the end of the generated script.
 == OPTIONS
 
 *-s*, *--shell*=<shell>::
-The shell to generate the completion script for. Supported shells: bash, zsh, fish, and pwsh (experimental). Default: auto-detected from current shell.
+The shell to generate the completion script for. Supported shells: bash, zsh, fish, and pwsh (experimental). Default: auto-detected from current shell.. Valid values: bash, zsh, fish, pwsh
+
+=== Global options
 
 *-h*, *--help*::
 Display this help and exit
@@ -59,10 +61,6 @@ Disable .netrc authentication lookup.
 
 *<shell>*::
 Shell name (bash, zsh, fish, pwsh (experimental)). Overrides auto-detection.
-
-== EXTERNAL
-
-*mac-aarch64*
 
 ---
 

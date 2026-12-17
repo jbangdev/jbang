@@ -76,6 +76,32 @@ class TestScriptJdkBootstrap extends AbstractScriptTest {
 	}
 
 	@Test
+	void testPermanentRenameFailureCanBeCaughtByCaller() throws Exception {
+		requirePowerShell();
+		Path bin = tempSubDir("bin-rename-failure");
+		Files.createDirectories(bin);
+		Files.copy(PS1_SCRIPT, bin.resolve("jbang.ps1"));
+		Files.createFile(bin.resolve("jbang.jar"));
+		ByteArrayOutputStream archive = new ByteArrayOutputStream();
+		try (ZipOutputStream zip = new ZipOutputStream(archive)) {
+			zip.putNextEntry(new ZipEntry("jdk/bin/javac.ps1"));
+			zip.write("Write-Output 'javac 17'".getBytes(StandardCharsets.UTF_8));
+		}
+		wm.stubFor(get(urlPathEqualTo("/disco/v3.0/directuris"))
+			.willReturn(aResponse().withBody(archive.toByteArray())));
+
+		Map<String, String> env = basePsEnv("rename-failure");
+		env.put("JBANG_JDK_DOWNLOAD_BASEURL", wm.baseUrl());
+		env.put("JBANG_TEST_SCRIPT", bin.resolve("jbang.ps1").toString());
+		String command = "$env:PATH=$PSHOME; $global:attempts=0; "
+				+ "function Rename-Item { $global:attempts++; throw 'locked' }; "
+				+ "try { . $env:JBANG_TEST_SCRIPT version } catch { Write-Output \"caught $global:attempts $_\" }";
+		RunResult result = runProcess(Arrays.asList(psCommand, "-NoProfile", "-ExecutionPolicy", "Bypass",
+				"-Command", command), env);
+		assertTrue(result.stdout.contains("caught 10 Error installing JDK: locked"), result.stdout + result.stderr);
+	}
+
+	@Test
 	void testBootstrapJdkRenameSurvivesLingeringHandle() throws Exception {
 		assumeTrue(Util.isWindows(), "Windows-only: directory rename blocking requires Windows file locking");
 		requirePowerShell();

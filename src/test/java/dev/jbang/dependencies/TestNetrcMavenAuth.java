@@ -267,6 +267,49 @@ public class TestNetrcMavenAuth extends BaseTest {
 				authed.size(), greaterThan(0));
 	}
 
+	/**
+	 * Server passwords encrypted per
+	 * https://maven.apache.org/guides/mini/guide-encryption.html are decrypted with
+	 * the master password from settings-security.xml (#1620). Encrypted with
+	 * plexus-cipher: master "master-secret", password "secret-pass".
+	 */
+	@Test
+	void testEncryptedSettingsXmlPasswordIsDecrypted(WireMockRuntimeInfo wmri) throws IOException {
+		setNetrc("");
+		Path settingsSecurity = tempDir.resolve("settings-security.xml");
+		Files.writeString(settingsSecurity,
+				"<settingsSecurity>\n"
+						+ "  <master>{R2AVoJ2hWlIHKnE1wckj13h/PpPMwwcYdyDh/WENoUk=}</master>\n"
+						+ "</settingsSecurity>\n");
+		Path settings = writeSettingsXml(
+				"<settings>\n"
+						+ "  <servers>\n"
+						+ "    <server>\n"
+						+ "      <id>settings-repo</id>\n"
+						+ "      <username>settings-user</username>\n"
+						+ "      <password>{Sq4BovG4X28H3wV84rV/A2neik8XrGPH4GrCwC++b1E=}</password>\n"
+						+ "    </server>\n"
+						+ "  </servers>\n"
+						+ "</settings>\n");
+		stubAuthenticatedMavenRepo("settings-user", "secret-pass");
+
+		ArtifactResolver.Builder builder = ArtifactResolver.Builder
+			.create()
+			.repositories(Collections.singletonList(
+					new MavenRepo("settings-repo", wmri.getHttpBaseUrl() + "/maven/")))
+			.withUserSettings(true)
+			.settingsXml(settings)
+			.settingsSecurityXml(settingsSecurity)
+			.logging(false);
+		try (ArtifactResolver resolver = builder.build()) {
+			assertThrows(ExitException.class, () -> resolver.resolve(
+					Collections.singletonList("com.example.test:nonexistent-artifact:1.0.0")));
+		}
+
+		assertThat("At least one request should carry the decrypted password",
+				requestsWithAuth(basicAuth("settings-user", "secret-pass")).size(), greaterThan(0));
+	}
+
 	@Test
 	void testSettingsXmlOverridesNetrcForSameRepo(WireMockRuntimeInfo wmri) throws IOException {
 		// Both provide credentials — settings.xml should win

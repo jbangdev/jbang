@@ -25,6 +25,8 @@ Target the current project/repository (./.claude, ./.agents) instead of your use
 *--agent*=<agent>::
 Limit to agent(s): claude, agents (repeatable or comma-separated).
 
+=== Global options
+
 *-h*, *--help*::
 Display this help and exit
 
