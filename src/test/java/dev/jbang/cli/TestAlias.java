@@ -162,8 +162,8 @@ public class TestAlias extends BaseTest {
 			"real/deep/.jbang, real/deep, ./hello.java, ../hello.java",
 			"project/.jbang, real/deep/sub, ../hello.java, ../hello.java",
 			"project/.jbang, real/deep/sub, ./hello.java, ../sub/hello.java",
-			"project, real/deep, ../hello.java, ../real/hello.java",
-			"project, work, ../hello.java, ../hello.java"
+			"project, real/deep, ../hello.java, ABSOLUTE",
+			"project, work, ../hello.java, ABSOLUTE"
 	})
 	void testSaveRelativeAlias(String directory, String cwd, String ref, String expected) throws IOException {
 		Path root = Util.getCwd().toRealPath();
@@ -177,10 +177,12 @@ public class TestAlias extends BaseTest {
 		Path script = Files.createFile(Util.getCwd().resolve(ref).normalize());
 		JBang.execute("alias", "add", "-f", dir.toString(), "--name=linked", ref);
 		clearSettingsCaches();
-		Alias alias = Catalog.get(dir).aliases.get("linked");
-		assertThat(Paths.get(alias.scriptRef()), is(Paths.get(expected)));
-		Path resolved = new FileResourceResolver().resolve(alias.resolve()).getFile();
-		assertThat(Files.isSameFile(resolved, script), is(true));
+		for (Path location : new Path[] { dir, dir.toRealPath() }) {
+			Alias alias = Catalog.get(location).aliases.get("linked");
+			assertThat(Paths.get(alias.scriptRef()), is(expected.equals("ABSOLUTE") ? script : Paths.get(expected)));
+			Path resolved = new FileResourceResolver().resolve(alias.resolve()).getFile();
+			assertThat(Files.isSameFile(resolved, script), is(true));
+		}
 	}
 
 	@ParameterizedTest
@@ -218,7 +220,7 @@ public class TestAlias extends BaseTest {
 		CatalogUtil.addCatalogRef(Settings.getUserCatalogFile(), "demo", link.toString(), "Linked catalog", null);
 		clearSettingsCaches();
 		Alias local = Catalog.get(link).aliases.get("linked");
-		assertThat(Paths.get(local.scriptRef()), is(Paths.get("../project/hello.java")));
+		assertThat(Paths.get(local.scriptRef()), is(script));
 		assertThat(Files.isSameFile(new FileResourceResolver().resolve(local.resolve()).getFile(), script), is(true));
 		Alias alias = Alias.get("linked@demo");
 		assertThat(alias.scriptRef(), is(local.scriptRef()));

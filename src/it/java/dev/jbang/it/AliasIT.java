@@ -13,6 +13,8 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class AliasIT extends AbstractHelpBaseIT {
 
@@ -39,8 +41,9 @@ public class AliasIT extends AbstractHelpBaseIT {
 		}
 	}
 
-	@Test
-	void shouldDiscoverNewUserCatalogUnderTheSamePath(@TempDir Path root) throws IOException {
+	@ParameterizedTest
+	@ValueSource(strings = { "", "--global" })
+	void shouldRunAliasThroughLocalAndUserCatalog(String option, @TempDir Path root) throws IOException {
 		Path project = Files.createDirectories(root.resolve("real/deep"));
 		Path link = root.resolve("linked-project");
 		linkDirectory(link, project);
@@ -49,13 +52,22 @@ public class AliasIT extends AbstractHelpBaseIT {
 		env.put("JBANG_LOCAL_ROOT", root.toRealPath().toString());
 		env.put("JBANG_DIR", link.resolve(".jbang").toString());
 		assertThat(run(project, env, prefixShellArgs(Collections.singletonList(
-				"jbang alias add --name outside ../echo.java"))))
+				"jbang alias add " + option + " --name outside ../echo.java"))))
 			.succeeded();
 		assertTrue(Files.isRegularFile(project.resolve(".jbang/jbang-catalog.json")));
+		// Once the catalog exists, local discovery can select its physical path.
+		String other = option.isEmpty() ? "--global" : "";
 		assertThat(run(project, env, prefixShellArgs(Collections.singletonList(
-				"jbang run --fresh outside rediscovered"))))
-			.succeeded()
-			.outContains("rediscovered");
+				"jbang alias add " + other + " --name second ../echo.java"))))
+			.succeeded();
+		for (Path cwd : new Path[] { project, root }) {
+			for (String alias : new String[] { "outside", "second" }) {
+				assertThat(run(cwd, env, prefixShellArgs(Collections.singletonList(
+						"jbang run --fresh " + alias + " rediscovered"))))
+					.succeeded()
+					.outContains("rediscovered");
+			}
+		}
 	}
 
 	@Test

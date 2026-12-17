@@ -147,17 +147,38 @@ public class Catalog {
 		return result.normalize().toString();
 	}
 
-	// Express the working directory in the catalog's namespace. Match only
-	// ancestors of cwd, so links explicitly named in the script stay intact.
-	private static Path inCatalogTree(Path base, Path cwd, Path script) {
-		for (Path dir = base; dir != null && !script.startsWith(dir); dir = dir.getParent()) {
-			for (Path parent = cwd; parent != null && !base.startsWith(parent); parent = parent.getParent()) {
-				if (script.startsWith(parent) && Util.isSameFile(dir, parent)) {
-					return dir.resolve(parent.relativize(script));
-				}
+	private Path relativeScriptPath(Path base, Path script) {
+		if (!base.getRoot().equals(script.getRoot())) {
+			return script;
+		}
+		Path relative = base.relativize(script);
+		Path directory = catalogRef.getFile().getParent();
+		Path other;
+		try {
+			other = directory.toRealPath();
+		} catch (IOException e) {
+			return relative;
+		}
+		if (directory.equals(other)) {
+			// Local discovery may already have found the user catalog by its real path.
+			other = Settings.getConfigDir(false).toAbsolutePath().normalize();
+			if (directory.equals(other) || !Util.isSameFile(directory, other)) {
+				return relative;
 			}
 		}
-		return script;
+		Path otherBase = baseRef == null ? other : other.resolve(baseRef).normalize();
+		if (!otherBase.getRoot().equals(script.getRoot())) {
+			return script;
+		}
+
+		// Check each candidate from the other base, as the file resolver would.
+		Path alternate = otherBase.relativize(script);
+		boolean works = Util.isSameFile(otherBase.resolve(relative).normalize(), script);
+		if ((!works || alternate.getNameCount() < relative.getNameCount())
+				&& Util.isSameFile(base.resolve(alternate).normalize(), script)) {
+			return alternate;
+		}
+		return works ? relative : script;
 	}
 
 	String relativize(String scriptRef) {
@@ -174,13 +195,7 @@ public class Catalog {
 			if (!Util.isAbsoluteRef(scriptRef)
 					&& !Util.isRemoteRef(baseRef)
 					&& (!isValidName(scriptRef) || Files.isRegularFile(script))) {
-				Path base = Paths.get(baseRef);
-				Path target = inCatalogTree(base, cwd, script);
-				if (base.getRoot().equals(target.getRoot())) {
-					scriptRef = base.relativize(target).toString();
-				} else {
-					scriptRef = target.toString();
-				}
+				scriptRef = relativeScriptPath(Paths.get(baseRef), script.toAbsolutePath()).toString();
 			}
 			if (!Util.isRemoteRef(baseRef)
 					&& !isValidName(scriptRef)
@@ -223,11 +238,10 @@ public class Catalog {
 			if (catalog != null && !catalog.catalogRef.isClasspath()) {
 				catFile = catalog.catalogRef.getFile();
 			} else {
-				// A new user catalog may also be a local .jbang catalog. Use the
-				// spelling that discovery will find once the file exists.
-				Path config = Settings.getConfigDir();
-				catFile = Util.findNearestWith(Util.getCwd(),
-						dir -> Util.isSameFile(dir, config) ? dir.resolve(JBANG_CATALOG_JSON) : null);
+				// This is here as a backup for when the user catalog doesn't
+				// exist yet, because `findNearestCatalog()` only returns
+				// existing files
+				catFile = Settings.getUserCatalogFile();
 			}
 		}
 		return catFile;
