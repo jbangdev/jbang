@@ -8,9 +8,9 @@ if "%JBANG_DIR%"=="" (set JBDIR=%userprofile%\.jbang) else (set JBDIR=%JBANG_DIR
 if "%JBANG_CACHE_DIR%"=="" (set TDIR=%JBDIR%\cache) else (set TDIR=%JBANG_CACHE_DIR%)
 if "%JBANG_USE_NATIVE%"=="" (set JBANG_USE_NATIVE=false)
 
-rem detect architecture for platform-specific binary lookup
+rem the native binary is always x64: GraalVM can't build for Windows ARM64,
+rem and ARM64 Windows runs the x64 binary under emulation
 set "jbang_arch=x64"
-if "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "jbang_arch=aarch64"
 
 rem apply a staged native binary update; move keeps .new if the exe is still
 rem locked (e.g. another jbang running) so it is retried on the next run
