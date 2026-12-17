@@ -206,7 +206,7 @@ public class TestAlias extends BaseTest {
 	}
 
 	@Test
-	void testDiscoveredUserCatalogUsesConfiguredPathButExplicitFileKeepsItsBase() throws IOException {
+	void testDiscoveryKeepsLocalBaseWhenUserCatalogLinksToIt() throws IOException {
 		Path root = Util.getCwd();
 		Path project = Files.createDirectory(root.resolve("project"));
 		Path local = Files.createDirectory(project.resolve(".jbang"));
@@ -219,14 +219,11 @@ public class TestAlias extends BaseTest {
 		Files.writeString(local.resolve(Catalog.JBANG_CATALOG_JSON),
 				"{\"aliases\":{\"linked\":{\"script-ref\":\"../hello.java\"}}}");
 
-		assertThat(Catalog.getCatalogFile(null), is(Settings.getUserCatalogFile()));
+		assertThat(Catalog.getCatalogFile(null), is(local.resolve(Catalog.JBANG_CATALOG_JSON)));
 		FileResourceResolver resolver = new FileResourceResolver();
-		assertThat(resolver.resolve(Alias.get("linked").resolve()).getFile(), is(userScript));
-
-		CatalogFileOptionsMixin options = new CatalogFileOptionsMixin();
-		options.catalogFile = local;
-		Catalog explicit = Catalog.get(options.getCatalogOrDefault());
-		assertThat(resolver.resolve(explicit.aliases.get("linked").resolve()).getFile(), is(localScript));
+		assertThat(resolver.resolve(Alias.get("linked").resolve()).getFile(), is(localScript));
+		Catalog user = Catalog.get(Settings.getUserCatalogFile());
+		assertThat(resolver.resolve(user.aliases.get("linked").resolve()).getFile(), is(userScript));
 	}
 
 	@Test

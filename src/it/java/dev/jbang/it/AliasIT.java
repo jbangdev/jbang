@@ -1,7 +1,7 @@
 package dev.jbang.it;
 
 import static dev.jbang.it.CommandResultAssert.assertThat;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -50,25 +50,22 @@ public class AliasIT extends AbstractHelpBaseIT {
 		Path project = Files.createDirectories(root.resolve("real/deep"));
 		Path link = root.resolve("linked-project");
 		linkDirectory(link, project);
-		Files.copy(baseDir().resolve("echo.java"), project.getParent().resolve("echo.java"));
+		Files.copy(baseDir().resolve("echo.java"), project.resolve("echo.java"));
 		Map<String, String> env = new HashMap<>(baseEnv);
 		env.put("JBANG_LOCAL_ROOT", root.toRealPath().toString());
 		env.put("JBANG_DIR", link.resolve(".jbang").toString());
 		assertThat(run(project, env, prefixShellArgs(Collections.singletonList(
-				"jbang alias add " + option + " --name outside ../echo.java"))))
+				"jbang alias add " + option + " --name first ./echo.java"))))
 			.succeeded();
 		assertTrue(Files.isRegularFile(project.resolve(".jbang/jbang-catalog.json")));
-		// Both creation orders must use the configured path after discovery.
 		String other = option.isEmpty() ? "--global" : "";
 		assertThat(run(project, env, prefixShellArgs(Collections.singletonList(
-				"jbang alias add " + other + " --name second ../echo.java"))))
+				"jbang alias add " + other + " --name second ./echo.java"))))
 			.succeeded();
 		Catalog catalog = Catalog.get(link.resolve(".jbang"));
-		for (String alias : new String[] { "outside", "second" }) {
-			assertFalse(Path.of(catalog.aliases.get(alias).scriptRef()).isAbsolute(), "Keep references relative");
-		}
-		for (Path cwd : new Path[] { project, root }) {
-			for (String alias : new String[] { "outside", "second" }) {
+		for (String alias : new String[] { "first", "second" }) {
+			assertEquals(Path.of("..", "echo.java"), Path.of(catalog.aliases.get(alias).scriptRef()));
+			for (Path cwd : new Path[] { project, root }) {
 				assertThat(run(cwd, env, prefixShellArgs(Collections.singletonList(
 						"jbang run --fresh " + alias + " rediscovered"))))
 					.succeeded()

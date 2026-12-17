@@ -300,21 +300,14 @@ public class Catalog {
 		return result;
 	}
 
-	private static Function<Path, Path> catalogFinder() {
-		// Discovery and --global must use the same base for the same catalog.
-		Path user = Settings.getConfigDir(false).resolve(JBANG_CATALOG_JSON);
-		return Util.acceptFile(JBANG_CATALOG_JSON)
-			.andThen(Util.notNull(file -> Util.isSameFile(file, user) ? user : file));
-	}
-
 	private static Catalog findNearestCatalog(Path dir) {
-		Path catalogFile = Util.findNearestWith(dir, catalogFinder());
+		Path catalogFile = Util.findNearestWith(dir, Util.acceptFile(JBANG_CATALOG_JSON));
 		return catalogFile != null ? get(catalogFile) : null;
 	}
 
 	static Catalog findNearestCatalogWith(Path dir, boolean includeImported, boolean includeImplicits,
 			Function<Catalog, Catalog> acceptCatalog) {
-		Function<Path, Path> acceptFile = catalogFinder();
+		Function<Path, Path> acceptFile = Util.acceptFile(JBANG_CATALOG_JSON);
 		Catalog catalog = Util.findNearestWith(dir, acceptFile.andThen(Util.notNull(p -> {
 			Catalog cat = getIfReadable(p);
 			return cat != null ? acceptCatalog.apply(cat) : null;
