@@ -57,6 +57,8 @@ clear stdin cache only
 *--all*::
 clear all caches
 
+=== Global options
+
 *-h*, *--help*::
 Display this help and exit
 

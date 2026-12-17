@@ -22,6 +22,8 @@ Limit to agent(s): claude, agents (repeatable or comma-separated).
 *--repo*=<repo>::
 Source of the skills: a GitHub owner/repo[@ref] or a full tarball URL (default jbangdev/agent-skills).
 
+=== Global options
+
 *-h*, *--help*::
 Display this help and exit
 

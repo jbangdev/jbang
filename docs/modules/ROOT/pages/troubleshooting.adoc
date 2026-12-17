@@ -59,6 +59,22 @@ which jbang
 - **Install to user directory**: Use SDKMAN or user-space package managers
 - **Check file permissions**: `chmod +x /path/to/jbang`
 
+=== PowerShell Does Not Run JBang (Windows)
+
+**Problem**: On Windows, PowerShell stops with one of these errors:
+
+* `PowerShell requires an execution policy in [Unrestricted, RemoteSigned, ByPass] to continue.` (from the install command)
+* `jbang.ps1 cannot be loaded because running scripts is disabled on this system.` (from the `jbang` command)
+
+**Solution**: The PowerShell execution policy does not allow scripts. Run this one time, and then run the command again:
+
+[source,powershell]
+----
+Set-ExecutionPolicy RemoteSigned -Scope CurrentUser
+----
+
+See xref:installation.adoc#powershell-execution-policy[PowerShell execution policy].
+
 === Java Not Found
 
 **Problem**: JBang can't find Java
@@ -324,7 +340,7 @@ This applies to JDK and JBang bootstrap downloads on all platforms (curl, wget, 
 **Solutions**:
 1. **Path length limits**: Use shorter paths, enable long path support
 2. **Antivirus interference**: Add JBang directories to exclusions
-3. **PowerShell execution policy**: `Set-ExecutionPolicy RemoteSigned`
+3. **PowerShell execution policy**: `Set-ExecutionPolicy RemoteSigned -Scope CurrentUser` (see xref:installation.adoc#powershell-execution-policy[PowerShell execution policy])
 4. **Line endings**: Ensure scripts use LF, not CRLF
 
 === macOS Issues

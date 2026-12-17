@@ -5,7 +5,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.NonNull;
@@ -107,12 +110,44 @@ public interface ResourceRef extends ResourceResolver, Comparable<ResourceRef> {
 	}
 
 	/**
+	 * A <code>ResourceRef</code> resolves other resources relative to itself, so it
+	 * is the referrer.
+	 */
+	@Override
+	@Nullable
+	default ResourceRef getReferrer() {
+		return this;
+	}
+
+	/**
 	 * Checks whether the resource represented by this reference exists as a regular
 	 * file.
 	 * 
 	 * @return true if the file exists and is a regular file, false otherwise
 	 */
 	boolean exists();
+
+	/**
+	 * Tells if a resolver recognized the resource. This is not the same as
+	 * {@link #exists()}: a resolved reference can point to a file that is not there
+	 * (yet). An unresolved reference (see {@link #forUnresolvable(String, String)})
+	 * has no file, and <code>getFile()</code> fails with the reason.
+	 *
+	 * @return false if no resolver recognized the resource, true otherwise
+	 */
+	default boolean isResolved() {
+		return true;
+	}
+
+	/**
+	 * Gives the reason why no resolver recognized the resource.
+	 *
+	 * @return the reason, or empty if the reference is resolved
+	 */
+	@NonNull
+	default Optional<String> getUnresolvedReason() {
+		return Optional.empty();
+	}
 
 	/**
 	 * Retrieves an InputStream for the resource represented by this reference. If a
@@ -229,6 +264,43 @@ public interface ResourceRef extends ResourceResolver, Comparable<ResourceRef> {
 	}
 
 	/**
+	 * Creates a {@code ResourceRef} for a resource string that the given resolver
+	 * did not recognize. The reason tells the user where JBang looked (see
+	 * {@link ResourceResolver#candidateFiles(String)}). The description of the
+	 * resolver goes to the verbose output.
+	 *
+	 * @param resource the resource string
+	 * @param resolver the resolver that did not recognize the resource string
+	 * @return a {@code ResourceRef} instance
+	 */
+	static ResourceRef forUnresolvable(@NonNull String resource, @NonNull ResourceResolver resolver) {
+		Util.verboseMsg("Could not resolve '" + resource + "' with " + resolver.description());
+		List<Path> files = resolver.candidateFiles(resource);
+		String reason = files.isEmpty() ? "not found"
+				: "not found at " + files.stream().map(Path::toString).collect(Collectors.joining(" or "));
+		return forUnresolvable(resource, reason, resolver);
+	}
+
+	/**
+	 * Creates a {@code ResourceRef} for a resource string that cannot be used, for
+	 * the given reason. The reason also names the resource that has the reference
+	 * (see {@link ResourceResolver#getReferrer()}), if the resolver knows it.
+	 *
+	 * @param resource the resource string
+	 * @param reason   the reason why the resource cannot be used
+	 * @param resolver the resolver for the resources of the referrer
+	 * @return a {@code ResourceRef} instance
+	 */
+	static ResourceRef forUnresolvable(@NonNull String resource, @NonNull String reason,
+			@NonNull ResourceResolver resolver) {
+		ResourceRef referrer = resolver.getReferrer();
+		if (referrer != null && referrer.getOriginalResource() != null) {
+			reason += " (referenced from " + referrer.getOriginalResource() + ")";
+		}
+		return new UnresolvableResourceRef(resource, reason);
+	}
+
+	/**
 	 * Creates a new {@code ResourceRef} instance for the given resource string. It
 	 * does this by using a default resource resolver to resolve the resource string
 	 * to a file.
@@ -262,6 +334,16 @@ public interface ResourceRef extends ResourceResolver, Comparable<ResourceRef> {
 		}
 
 		@Override
+		public boolean isResolved() {
+			return false;
+		}
+
+		@Override
+		public @NonNull Optional<String> getUnresolvedReason() {
+			return Optional.ofNullable(reason);
+		}
+
+		@Override
 		public boolean exists() {
 			return false;
 		}
@@ -270,7 +352,7 @@ public interface ResourceRef extends ResourceResolver, Comparable<ResourceRef> {
 		@Override
 		public Path getFile() {
 			throw new ResourceNotFoundException(getOriginalResource(),
-					"Failed to get contents from resource '" + resource + "': " + reason);
+					"Could not read '" + resource + "': " + reason);
 		}
 
 		@Override
@@ -308,6 +390,16 @@ public interface ResourceRef extends ResourceResolver, Comparable<ResourceRef> {
 			return wrappedRef.exists();
 		}
 
+		@Override
+		public boolean isResolved() {
+			return wrappedRef.isResolved();
+		}
+
+		@Override
+		public @NonNull Optional<String> getUnresolvedReason() {
+			return wrappedRef.getUnresolvedReason();
+		}
+
 		@NonNull
 		@Override
 		public Path getFile() {
@@ -322,6 +414,11 @@ public interface ResourceRef extends ResourceResolver, Comparable<ResourceRef> {
 		@Override
 		public ResourceRef resolve(String resource, boolean trusted) {
 			return wrappedRef.resolve(resource, trusted);
+		}
+
+		@Override
+		public @NonNull List<Path> candidateFiles(String resource) {
+			return wrappedRef.candidateFiles(resource);
 		}
 
 		@Override

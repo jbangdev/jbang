@@ -5,9 +5,8 @@ name: publish-pr-build
 # access to secrets also for PRs from forks.
 #
 # - requested: ci-build started for a new commit. Mark the comment as outdated.
-# - completed: publish the build when the jar was built, also when a test job
-#   failed. The comment shows the CI result, so a build from a red run is
-#   visibly not fully tested. If the jar was not built, the comment says so.
+# - completed: publish the JVM distribution and available native bundles even
+#   if tests failed. The comment shows the CI result or a missing distribution.
 #
 # pull_request_target is not used: GitHub blocks it on public repositories by
 # default (see cleanup-pr-builds.yml).
@@ -17,6 +16,7 @@ on:
     types: [requested, completed]
 
 permissions:
+  contents: read         # to check out the public release destination
   actions: read          # to read jobs and download artifacts of the triggering run
   pull-requests: write   # to comment on the PR
 
@@ -77,10 +77,10 @@ jobs:
               return;
             }
 
-            // Was the jar built? The shared build uploads it as *-shared-build-jbang.
+            // The shared build contains Gradle's prebuilt JVM distributions.
             const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts,
               { owner, repo, run_id: run.id, per_page: 100 });
-            const hasArtifact = artifacts.some(a => a.name.endsWith('-shared-build-jbang') && !a.expired);
+            const hasArtifact = artifacts.some(a => a.name.endsWith('-shared-build') && !a.expired);
             core.setOutput('has_artifact', hasArtifact ? 'true' : 'false');
 
             // Which jobs failed? ci-ok only summarizes the others, so leave it out.
@@ -132,32 +132,70 @@ jobs:
             ].join('\n') + rest.replace(marker, '');
             await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
 
-      - name: Download jbang artifact from CI run
-        if: steps.info.outputs.action == 'completed' && steps.info.outputs.current == 'true' && steps.info.outputs.has_artifact == 'true'
+      - name: Download JVM build
+        if: steps.info.outputs.has_artifact == 'true'
         uses: actions/download-artifact@v8.0.2
         with:
-          pattern: '*-shared-build-jbang'
-          path: jbang-artifact
+          pattern: '*-shared-build'
+          path: shared
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           merge-multiple: true
 
-      - name: Package as jbang.tar and jbang.zip
-        if: steps.info.outputs.action == 'completed' && steps.info.outputs.current == 'true' && steps.info.outputs.has_artifact == 'true'
+      - name: Download available native bundles
+        if: steps.info.outputs.has_artifact == 'true'
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: '*-jbang-native-bundles-*'
+          path: native
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          merge-multiple: true
+
+      # Use the destination repo's origin for JReleaser. Never check out the PR
+      # or load its release configuration in this privileged workflow.
+      - name: Check out release destination
+        if: steps.info.outputs.has_artifact == 'true'
+        uses: actions/checkout@v5.1.0
+        with:
+          repository: jbangdev/jbang-pr-builds
+          path: destination
+          persist-credentials: false
+
+      - name: Stage PR archives and release notes
+        id: stage
+        if: steps.info.outputs.has_artifact == 'true'
+        env:
+          PR_NUMBER: ${{ steps.info.outputs.number }}
+          HEAD_SHA: ${{ steps.info.outputs.sha }}
+          CI_STATUS: ${{ steps.info.outputs.ci_status }}
+          RUN_URL: ${{ steps.info.outputs.run_url }}
         run: |
-          if [ ! -d jbang-artifact ] || [ -z "$(ls -A jbang-artifact)" ]; then
-            echo "::error::No artifact files found in jbang-artifact/. The download step likely failed silently."
-            exit 1
+          mkdir destination/assets
+          for file in shared/distributions/jbang*.{tar,zip} native/jbang-*.{tar,zip}; do
+            [[ -f $file && -s $file && ! -L $file ]] || continue
+            [[ ${file##*/} =~ ^jbang(-[0-9][0-9A-Za-z.-]*)?(-(linux|windows|mac)-[a-z0-9_]+)?\.(tar|zip)$ ]] || continue
+            cp "$file" destination/assets/
+          done
+          if [[ ! -s destination/assets/jbang.tar || ! -s destination/assets/jbang.zip ]]; then
+            echo "No JVM distribution for this commit."
+            exit 0
           fi
-          mkdir -p staging/jbang
-          cp -r jbang-artifact/* staging/jbang/
-          chmod +x staging/jbang/bin/jbang
-          cd staging
-          tar cf ../jbang.tar jbang
-          zip -r ../jbang.zip jbang
+          cat > destination/notes.md <<EOF
+          Build from https://github.com/$GITHUB_REPOSITORY/pull/$PR_NUMBER
+          Commit: $HEAD_SHA
+          Built: $(date -u +%FT%TZ)
+          $CI_STATUS ([CI run]($RUN_URL))
+
+          ### Install
+          \`\`\`bash
+          curl -sL https://github.com/jbangdev/jbang-pr-builds/releases/download/pr-$PR_NUMBER/jbang.tar | tar xf - && ./jbang/bin/jbang version
+          \`\`\`
+          EOF
+          echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Get token for jbang-pr-builds
-        if: steps.info.outputs.action == 'completed' && steps.info.outputs.current == 'true' && steps.info.outputs.has_artifact == 'true'
+        if: steps.stage.outputs.ready == 'true'
         id: app-token
         uses: actions/create-github-app-token@v3.4.0
         with:
@@ -165,86 +203,28 @@ jobs:
           private-key: ${{ secrets.PR_BUILDS_APP_KEY }}
           repositories: jbang-pr-builds
 
-      - name: Create or update release in jbang-pr-builds
-        if: steps.info.outputs.action == 'completed' && steps.info.outputs.current == 'true' && steps.info.outputs.has_artifact == 'true'
-        uses: actions/github-script@v7.1.0
+      - name: Publish PR build with JReleaser
+        if: steps.stage.outputs.ready == 'true'
+        uses: jreleaser/release-action@97b5e2f0e845de2fe1dbbdf451ac6a21233fafff # v2
         env:
+          JRELEASER_GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           PR_NUMBER: ${{ steps.info.outputs.number }}
-          CI_STATUS: ${{ steps.info.outputs.ci_status }}
-          RUN_URL: ${{ steps.info.outputs.run_url }}
+          RELEASE_NAME: 'PR #${{ steps.info.outputs.number }} (${{ steps.info.outputs.short_sha }})'
         with:
-          github-token: ${{ steps.app-token.outputs.token }}
-          script: |
-            const fs = require('fs');
-            const owner = context.repo.owner;
-            const repo = 'jbang-pr-builds';
-            const tag = `pr-${process.env.PR_NUMBER}`;
-            const prUrl = `https://github.com/${context.repo.owner}/${context.repo.repo}/pull/${process.env.PR_NUMBER}`;
-            const headSha = context.payload.workflow_run.head_sha;
-            const shortSha = headSha.substring(0, 7);
-
-            const releaseName = `PR #${process.env.PR_NUMBER} (${shortSha})`;
-            const releaseBody = [
-              `Build from ${prUrl}`,
-              `Commit: ${headSha}`,
-              `Built: ${new Date().toISOString()}`,
-              `${process.env.CI_STATUS} ([CI run](${process.env.RUN_URL}))`,
-              '',
-              '### Install',
-              '```bash',
-              `curl -sL https://github.com/${owner}/${repo}/releases/download/${tag}/jbang.tar | tar xf - && ./jbang/bin/jbang version`,
-              '```',
-            ].join('\n');
-
-            // Delete existing release if present
-            try {
-              const { data: existing } = await github.rest.repos.getReleaseByTag({
-                owner, repo, tag
-              });
-              // Delete all existing assets
-              for (const asset of existing.assets) {
-                await github.rest.repos.deleteReleaseAsset({
-                  owner, repo, asset_id: asset.id
-                });
-              }
-              // Update the release
-              await github.rest.repos.updateRelease({
-                owner, repo,
-                release_id: existing.id,
-                name: releaseName,
-                body: releaseBody,
-              });
-              var releaseId = existing.id;
-            } catch (e) {
-              if (e.status !== 404) throw e;
-              // Create tag and release
-              const { data: release } = await github.rest.repos.createRelease({
-                owner, repo, tag_name: tag,
-                name: releaseName,
-                body: releaseBody,
-                prerelease: true,
-              });
-              var releaseId = release.id;
-            }
-
-            // Upload assets
-            for (const file of ['jbang.tar', 'jbang.zip']) {
-              await github.rest.repos.uploadReleaseAsset({
-                owner, repo,
-                release_id: releaseId,
-                name: file,
-                data: fs.readFileSync(file),
-              });
-            }
-
-            core.info(`Published ${tag} to ${owner}/${repo}`);
+          working-directory: destination
+          version: early-access
+          arguments: >-
+            release --auto-config --project-name=jbang --project-version=0.0.0-pr.$PR_NUMBER
+            --tag-name=pr-$PR_NUMBER --release-name="$RELEASE_NAME"
+            --prerelease --overwrite --skip-tag --changelog=notes.md
+            --glob='assets/*.zip' --glob='assets/*.tar'
 
       - name: Comment on PR
         if: steps.info.outputs.action == 'completed' && steps.info.outputs.current == 'true'
         uses: actions/github-script@v7.1.0
         env:
           PR_NUMBER: ${{ steps.info.outputs.number }}
-          HAS_ARTIFACT: ${{ steps.info.outputs.has_artifact }}
+          HAS_ARTIFACT: ${{ steps.stage.outputs.ready }}
           CI_STATUS: ${{ steps.info.outputs.ci_status }}
           RUN_URL: ${{ steps.info.outputs.run_url }}
           SHORT_SHA: ${{ steps.info.outputs.short_sha }}
@@ -283,7 +263,7 @@ jobs:
                 marker,
                 `### ❌ No PR Build for ${process.env.SHORT_SHA}`,
                 '',
-                'The jar was not built for this commit, so there is no new PR build.',
+                'The JVM distribution was not built for this commit, so there is no new PR build.',
                 `The [release](https://github.com/${owner}/${buildsRepo}/releases/tag/${tag}) still has the build of an older commit, if there was one.`,
                 '',
                 ciLine,

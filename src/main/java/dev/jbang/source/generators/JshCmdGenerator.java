@@ -20,18 +20,8 @@ import dev.jbang.util.JavaUtil;
 import dev.jbang.util.Util;
 
 public class JshCmdGenerator extends BaseCmdGenerator<JshCmdGenerator> {
-	private List<String> runtimeOptions = Collections.emptyList();
 	private boolean interactive;
 	private String mainClass;
-
-	public JshCmdGenerator runtimeOptions(List<String> runtimeOptions) {
-		if (runtimeOptions != null) {
-			this.runtimeOptions = runtimeOptions;
-		} else {
-			this.runtimeOptions = Collections.emptyList();
-		}
-		return this;
-	}
 
 	public JshCmdGenerator interactive(boolean interactive) {
 		this.interactive = interactive;

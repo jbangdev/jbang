@@ -65,9 +65,9 @@ abstract class AbstractScriptTest {
 	// Command availability checks
 	// -------------------------------------------------------------------------
 
-	protected static boolean isCommandAvailable(String command) {
+	protected static boolean isCommandAvailable(String... command) {
 		try {
-			Process p = new ProcessBuilder(command, "--version")
+			Process p = new ProcessBuilder(command)
 				.redirectErrorStream(true)
 				.start();
 			p.getInputStream().transferTo(new ByteArrayOutputStream());
@@ -77,6 +77,10 @@ abstract class AbstractScriptTest {
 		}
 	}
 
+	protected static boolean isCommandAvailable(String command) {
+		return isCommandAvailable(command, "--version");
+	}
+
 	protected void requireBash() {
 		assumeTrue(isCommandAvailable("bash"), "bash is not available");
 	}
@@ -84,7 +88,7 @@ abstract class AbstractScriptTest {
 	protected void requirePowerShell() {
 		if (isCommandAvailable("pwsh")) {
 			psCommand = "pwsh";
-		} else if (isCommandAvailable("powershell")) {
+		} else if (isCommandAvailable("powershell", "-NoProfile", "-Command", "exit 0")) {
 			psCommand = "powershell";
 		} else {
 			assumeTrue(false, "PowerShell is not available (neither pwsh nor powershell found)");
