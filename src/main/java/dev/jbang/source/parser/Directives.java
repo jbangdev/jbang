@@ -1,5 +1,6 @@
 package dev.jbang.source.parser;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -418,7 +419,11 @@ public abstract class Directives {
 		} else {
 			String fileAlias = fileReference.getKey();
 			String filePattern = fileReference.getValue();
-			String alias = !Util.isPattern(filePattern) || fileAlias.isEmpty() || fileAlias.endsWith("/") ? fileAlias
+			// A glob or a folder gives many files, so the alias is a folder. Without the
+			// "/", all files of a folder ("templates=../templates") got the same target,
+			// and only one of them was in the jar (#1664).
+			boolean manyFiles = Util.isPattern(filePattern) || isFolder(baseDir, filePattern);
+			String alias = !manyFiles || fileAlias.isEmpty() || fileAlias.endsWith("/") ? fileAlias
 					: fileAlias + "/";
 			List<String> refs = Util.explode(source, baseDir, filePattern);
 			return refs.stream()
@@ -434,6 +439,10 @@ public abstract class Directives {
 				})
 				.collect(Collectors.toList());
 		}
+	}
+
+	private static boolean isFolder(Path baseDir, String path) {
+		return Util.isValidPath(path) && !Util.isURL(path) && Files.isDirectory(baseDir.resolve(path));
 	}
 
 	public static class Directive {

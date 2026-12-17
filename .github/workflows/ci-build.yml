@@ -29,4 +29,7 @@ jobs:
     with:
       debug_enabled: ${{ inputs.debug_enabled || false }}
       debug_detached: ${{ inputs.debug_detached || true }}
-      
+      # Fork PRs receive the base repository's custom properties but not its Actions variables.
+      macos: >-
+        ${{ (github.event_name != 'pull_request' || github.event.repository.custom_properties.ci_macos_on_pr == 'true') &&
+            (github.event_name != 'merge_group' || github.event.repository.custom_properties.ci_macos_on_merge_queue != 'false') }}

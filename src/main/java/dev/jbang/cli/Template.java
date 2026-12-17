@@ -440,10 +440,14 @@ public class Template extends BaseCommand {
 		@Override
 		public Integer doCall() throws IOException {
 			final Path cat = catalogOptions.getCatalog(true);
+			final Path removedFrom;
 			if (cat != null) {
-				CatalogUtil.removeTemplate(cat, name);
+				removedFrom = CatalogUtil.removeTemplate(cat, name);
 			} else {
-				CatalogUtil.removeNearestTemplate(name);
+				removedFrom = CatalogUtil.removeNearestTemplate(name);
+			}
+			if (removedFrom != null) {
+				info(String.format("Template '%s' removed from '%s'", name, removedFrom));
 			}
 			return ExitException.EXIT_OK;
 		}

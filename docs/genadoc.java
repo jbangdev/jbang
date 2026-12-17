@@ -1,5 +1,5 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
-//DEPS org.aesh:aesh:3.19
+//DEPS org.aesh:aesh:3.19.3
 ///COMPILE_OPTIONS -proc:none
 //JAVA 17+
 

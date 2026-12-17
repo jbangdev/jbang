@@ -10,23 +10,12 @@ import static org.hamcrest.Matchers.is;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import dev.jbang.BaseTest;
 import dev.jbang.dependencies.MavenRepo;
 
 public class TestDirectives extends BaseTest {
-
-	@AfterEach
-	void clearAppEnvVars() {
-		List<String> appKeys = System.getenv()
-			.keySet()
-			.stream()
-			.filter(k -> k.startsWith("JBANG_APP_"))
-			.collect(Collectors.toList());
-		appKeys.forEach(k -> environmentVariables.set(k, null));
-	}
 
 	@Test
 	void testExtractDependencies() {

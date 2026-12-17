@@ -504,10 +504,12 @@ public class Catalog {
 				return ref.toString();
 			}
 		} else if (!isValidCatalogReference(catalogRefString)) {
-			if (catalogRefString.endsWith("/" + JBANG_CATALOG_REPO)) {
-				return catalogRefString.substring(0, catalogRefString.length() - 14);
-			} else {
-				return catalogRefString.replace("/" + JBANG_CATALOG_REPO + "~", "~");
+			String[] parts = catalogRefString.split("~", 2);
+			String[] names = parts[0].split("/", 3);
+			if (names.length == 2 && !names[0].isEmpty()
+					&& !".".equals(names[0]) && !"..".equals(names[0])
+					&& JBANG_CATALOG_REPO.equals(names[1])) {
+				return parts.length == 2 ? names[0] + "~" + parts[1] : names[0];
 			}
 		}
 		return catalogRefString;

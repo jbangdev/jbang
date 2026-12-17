@@ -25,6 +25,8 @@ jbang deps add org.slf4j:slf4j-api:2.0.13 org.slf4j:slf4j-simple:2.0.13 build.jb
 
 == OPTIONS
 
+=== Global options
+
 *-h*, *--help*::
 Display this help and exit
 

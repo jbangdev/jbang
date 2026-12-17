@@ -34,6 +34,20 @@ jbang edit --sandbox --live --open=idea hello.java
 
 == OPTIONS
 
+*--live*::
+Open directory in IDE's that support JBang or generate temporary project with option to regenerate project on dependency changes.
+
+*--open*=<open>::
+Opens editor/IDE on the temporary project.
+
+*--no-open*::
+Explicitly prevent JBang from opening an editor/IDE
+
+*-b*, *--sandbox*::
+Edit in sandbox mode. Useful when the editor/IDE used has no JBang support
+
+=== Source options
+
 *-s*, *--sources*=<sources>::
 Add additional sources.
 
@@ -46,13 +60,17 @@ Force input to be interpreted as the given type. One of: java, jshell, kotlin, g
 *--jsh*::
 Force input to be interpreted with jsh/jshell. Deprecated: use '--source-type jshell'
 
+=== Build options
+
 *--catalog*=<catalog>::
 Path to catalog file to be used instead of the default
 
+=== Runtime options
+
 *-D*=<key>=<value>::
 set a system property
-+
-Default: `true`
+
+=== Dependency options
 
 *--deps*=<deps>::
 Add additional dependencies (Use commas to separate them).
@@ -70,19 +88,7 @@ Ignore remote repositories found in transitive dependencies
 +
 Aliases: `--itr`
 
-*--live*::
-Open directory in IDE's that support JBang or generate temporary project with option to regenerate project on dependency changes.
-
-*--open*=<open>::
-Opens editor/IDE on the temporary project.
-+
-Default: ``
-
-*--no-open*::
-Explicitly prevent JBang from opening an editor/IDE
-
-*-b*, *--sandbox*::
-Edit in sandbox mode. Useful when the editor/IDE used has no JBang support
+=== Global options
 
 *-h*, *--help*::
 Display this help and exit

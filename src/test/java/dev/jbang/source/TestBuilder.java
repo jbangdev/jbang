@@ -37,9 +37,11 @@ import dev.jbang.cli.TestJdk;
 import dev.jbang.source.buildsteps.IntegrationBuildStep;
 import dev.jbang.source.buildsteps.JarBuildStep;
 import dev.jbang.source.buildsteps.NativeBuildStep;
+import dev.jbang.source.generators.NativeCmdGenerator;
 import dev.jbang.source.sources.JavaSource;
 import dev.jbang.source.sources.KotlinSource;
 import dev.jbang.spi.IntegrationResult;
+import dev.jbang.util.CommandBuffer;
 import dev.jbang.util.Util;
 
 public class TestBuilder extends BaseTest {
@@ -493,6 +495,31 @@ public class TestBuilder extends BaseTest {
 		runBuild(ctx, (ctxx, optionList) -> {
 		}, null, null, null);
 		assertThat(Files.exists(jsa), is(false));
+	}
+
+	@Test
+	void testNativeEnablePreview() throws IOException {
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		ProjectBuilder pb = Project.builder().nativeImage(true).enablePreview(true);
+		Project prj = pb.build(foo.toString());
+		BuildContext ctx = BuildContext.forProject(prj);
+		runBuild(ctx, (ctxx, optionList) -> {
+		}, null, null, (ctxx, optionList) -> {
+			assertThat(optionList, hasItem("--enable-preview"));
+			try {
+				ctxx.getNativeImageFile().toFile().createNewFile();
+			} catch (IOException e) {
+				throw new RuntimeException(e);
+			}
+		});
+
+		// the native image itself is the command, the flag only applies to the build
+		String cmd = new NativeCmdGenerator(ctx, null).shell(Util.Shell.bash)
+			.arguments(Collections.singletonList("hello"))
+			.generate();
+		assertThat(cmd, not(containsString("--enable-preview")));
+		assertThat(cmd,
+				startsWith(CommandBuffer.escapeShellArgument(ctx.getNativeImageFile().toString(), Util.Shell.bash)));
 	}
 
 	@Test
