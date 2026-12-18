@@ -9,9 +9,11 @@ import static org.hamcrest.io.FileMatchers.anExistingFile;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -22,11 +24,14 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import org.junit.Assert;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import dev.jbang.BaseTest;
 import dev.jbang.ExitException;
@@ -38,6 +43,13 @@ import dev.jbang.source.ProjectBuilder;
 import dev.jbang.util.Util;
 
 public class TestApp extends BaseTest {
+	private final String originalUseNative = System.getenv(Settings.ENV_USE_NATIVE);
+
+	@AfterEach
+	void restoreUseNative() {
+		environmentVariables.set(Settings.ENV_USE_NATIVE, originalUseNative);
+	}
+
 	private static final List<String> shContents = Arrays.asList("#!/bin/sh",
 			"exec jbang run '$CWD/itests/with space/helloworld.java' \"$@\"");
 	private static final List<String> cmdContents = Arrays.asList("@echo off",
@@ -189,22 +201,27 @@ public class TestApp extends BaseTest {
 		assertThat(App.AppSetup.hasJBangSetup(rcFile), is(true));
 	}
 
-	private void stubJBangDownload() throws IOException {
-		environmentVariables.clear(Settings.ENV_USE_NATIVE);
+	private void stubJBangDownload(boolean useNative) throws IOException {
+		environmentVariables.set(Settings.ENV_USE_NATIVE, Boolean.toString(useNative));
 		ByteArrayOutputStream archive = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(archive)) {
-			for (String file : Arrays.asList("jbang", "jbang.cmd", "jbang.ps1", "jbang.jar")) {
+			List<String> files = new ArrayList<>(Arrays.asList("jbang", "jbang.cmd", "jbang.ps1", "jbang.jar"));
+			if (useNative) {
+				files.add(App.AppInstall.getNativeBinaryName());
+			}
+			for (String file : files) {
 				zip.putNextEntry(new ZipEntry("jbang/bin/" + file));
 				zip.write(("new " + file).getBytes(StandardCharsets.UTF_8));
 			}
 		}
-		globalwms.stubFor(get(urlEqualTo("/releases/latest/download/jbang.zip"))
+		globalwms.stubFor(get(urlEqualTo(URI.create(App.AppInstall.getJBangUrl(useNative)).getPath()))
 			.willReturn(aResponse().withBody(archive.toByteArray())));
 	}
 
-	@Test
-	void testDownloadedJarUpdateRemovesOnlyObsoleteNativeFiles() throws IOException {
-		stubJBangDownload();
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void testDownloadedUpdateRemovesOnlyObsoleteNativeFiles(boolean useNative) throws IOException {
+		stubJBangDownload(useNative);
 		Path bin = Files.createDirectories(Settings.getConfigBinDir());
 		Path nativeFile = Files.createFile(bin.resolve(App.AppInstall.getNativeBinaryName()));
 		Path staged = Files.createFile(bin.resolve(App.AppInstall.getNativeBinaryName() + ".new"));
@@ -213,39 +230,77 @@ public class TestApp extends BaseTest {
 
 		App.AppInstall.installJBang(true);
 
-		assertThat(Files.exists(nativeFile), is(false));
-		assertThat(Files.exists(staged), is(false));
+		if (useNative) {
+			Path replacement = Util.isWindows() ? staged : nativeFile;
+			assertThat(Files.readString(replacement), is("new " + nativeFile.getFileName()));
+		} else {
+			assertThat(Files.exists(nativeFile), is(false));
+			assertThat(Files.exists(staged), is(false));
+		}
 		assertThat(Files.exists(fallback), is(false));
 		assertThat(Files.exists(unrelated), is(true));
 		assertThat(Files.readString(bin.resolve("jbang.jar")), is("new jbang.jar"));
 	}
 
-	@Test
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
 	@EnabledOnOs(OS.WINDOWS)
-	void testUpdateStagesWindowsCmdLauncher() throws Exception {
-		stubJBangDownload();
+	void testDownloadedUpdateStagesCmdLauncher(boolean onPath) throws Exception {
+		stubJBangDownload(false);
 		Path target = Files.createDirectories(Settings.getConfigBinDir());
 		Files.writeString(target.resolve("jbang.cmd"), "running cmd");
 		Files.writeString(target.resolve("jbang.jar"), "running jar");
 		environmentVariables.set(Util.JBANG_RUNTIME_SHELL, "cmd");
+		String path = System.getenv("PATH");
+		try {
+			if (onPath) {
+				environmentVariables.set("PATH", target + ";" + path);
+			}
+			CaptureResult<Integer> result = checkedRun("app", "install", "--force", "jbang");
 
-		CaptureResult<Integer> result = checkedRun("app", "install", "--force", "jbang");
+			assertThat(Files.readString(target.resolve("jbang.cmd")), is("running cmd"));
+			assertThat(Files.readString(target.resolve("jbang.cmd.new")), is("new jbang.cmd"));
+			assertThat(result.result, is(ExitException.EXIT_EXECUTE));
+			String update = App.AppInstall.cmdLauncherUpdateCommand();
+			assertThat(update, notNullValue());
+			if (onPath) {
+				assertThat(result.out.trim(), is(update));
+			} else {
+				assertThat(result.out.trim(), endsWith(" & " + update));
+			}
+		} finally {
+			environmentVariables.set("PATH", path);
+		}
+	}
+
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testUpdateStagesWindowsCmdLauncher(@TempDir Path tempDir) throws IOException, InterruptedException {
+		Path source = Files.createDirectory(tempDir.resolve("source"));
+		Path target = Settings.getConfigBinDir();
+		Files.createDirectories(target);
+		Files.writeString(source.resolve("jbang"), "new sh");
+		Files.writeString(source.resolve("jbang.cmd"), "new cmd");
+		Files.writeString(source.resolve("jbang.ps1"), "new ps1");
+		Files.writeString(source.resolve("jbang.jar"), "new jar");
+		Files.writeString(target.resolve("jbang.cmd"), "running cmd");
+		Files.writeString(target.resolve("jbang.jar"), "running jar");
+		environmentVariables.set(Util.JBANG_RUNTIME_SHELL, "cmd");
+
+		App.AppInstall.copyJBangFiles(source, target, false);
 
 		assertThat(Files.readString(target.resolve("jbang.cmd")), is("running cmd"));
-		assertThat(Files.readString(target.resolve("jbang.cmd.new")), is("new jbang.cmd"));
-		assertThat(Files.readString(target.resolve("jbang")), is("new jbang"));
-		assertThat(Files.readString(target.resolve("jbang.ps1")), is("new jbang.ps1"));
+		assertThat(Files.readString(target.resolve("jbang.cmd.new")), is("new cmd"));
+		assertThat(Files.readString(target.resolve("jbang")), is("new sh"));
+		assertThat(Files.readString(target.resolve("jbang.ps1")), is("new ps1"));
 		assertThat(Files.readString(target.resolve("jbang.jar")), is("running jar"));
-		assertThat(Files.readString(target.resolve("jbang.jar.new")), is("new jbang.jar"));
+		assertThat(Files.readString(target.resolve("jbang.jar.new")), is("new jar"));
 
-		assertThat(result.result, is(ExitException.EXIT_EXECUTE));
 		String updateCommand = App.AppInstall.cmdLauncherUpdateCommand();
 		assertThat(updateCommand, notNullValue());
-		assertThat(result.out.trim(), endsWith(" & " + updateCommand));
 		Process process = new ProcessBuilder("cmd", "/d", "/c", updateCommand).start();
-		assertThat(process.waitFor(10, TimeUnit.SECONDS), is(true));
-		assertThat(process.exitValue(), is(0));
-		assertThat(Files.readString(target.resolve("jbang.cmd")), is("new jbang.cmd"));
+		assertThat(process.waitFor(), is(0));
+		assertThat(Files.readString(target.resolve("jbang.cmd")), is("new cmd"));
 		assertThat(target.resolve("jbang.cmd.new").toFile(), not(anExistingFile()));
 	}
 

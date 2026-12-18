@@ -72,6 +72,14 @@ public class App extends BaseCommand {
 				"${COMMAND-FULL-NAME} setup");
 	}
 
+	private static int emitShellCommand(String command) {
+		if (command.isEmpty()) {
+			return ExitException.EXIT_OK;
+		}
+		System.out.println(command);
+		return ExitException.EXIT_EXECUTE;
+	}
+
 	public static void deleteCommandFiles(String name) {
 		try (Stream<Path> files = Files.list(Settings.getConfigBinDir())) {
 			files.filter(f -> f.getFileName().toString().equals(name)
@@ -104,9 +112,10 @@ public class App extends BaseCommand {
 
 		@Override
 		public Integer doCall() throws IOException {
-			boolean installed = false;
+			boolean installed;
+			boolean installingJBang = "jbang".equals(scriptMixin.scriptOrFile);
 			try {
-				if ("jbang".equals(scriptMixin.scriptOrFile)) {
+				if (installingJBang) {
 					if (name != null && !"jbang".equals(name)) {
 						throw new ExitException(ExitException.EXIT_INVALID_INPUT,
 								"It's not possible to install jbang with a different name");
@@ -122,17 +131,20 @@ public class App extends BaseCommand {
 					}
 					installed = install();
 				}
-				if (installed) {
-					String update = "jbang".equals(scriptMixin.scriptOrFile) ? cmdLauncherUpdateCommand() : null;
-					boolean setup = AppSetup.needsSetup();
-					if (setup || update != null) {
-						return AppSetup.setup(setup && AppSetup.guessWithJava(), false, false, update);
-					}
-				}
 			} catch (IOException e) {
 				throw new ExitException(ExitException.EXIT_INTERNAL_ERROR, "Could not install command", e);
 			}
-			return ExitException.EXIT_OK;
+			if (!installed) {
+				return ExitException.EXIT_OK;
+			}
+
+			String cmd = AppSetup.needsSetup() ? AppSetup.setupCommand(AppSetup.guessWithJava(), false, false) : "";
+			String update = installingJBang ? cmdLauncherUpdateCommand() : null;
+			if (update != null) {
+				// CMD executes one line. The swap exits the batch, so it must run last.
+				cmd = cmd.isEmpty() ? update : cmd + " & " + update;
+			}
+			return emitShellCommand(cmd);
 		}
 
 		private List<String> collectRunOptions() {
@@ -259,8 +271,9 @@ public class App extends BaseCommand {
 						copyJBangFiles(fromDir, binDir, useNative);
 						if (!useNative) {
 							removeOldNative(binDir.resolve(getNativeBinaryName()));
-							removeOldNative(binDir.resolve(Util.isWindows() ? "jbang.bin.exe" : "jbang.bin"));
 						}
+						// Neither distribution ships the generic fallback.
+						removeOldNative(binDir.resolve(Util.isWindows() ? "jbang.bin.exe" : "jbang.bin"));
 						return 0;
 					});
 				} else {
@@ -576,16 +589,16 @@ public class App extends BaseCommand {
 		}
 
 		public static int setup(boolean withJava, boolean force, boolean chatty) {
-			return setup(withJava, force, chatty, null);
+			return emitShellCommand(setupCommand(withJava, force, chatty));
 		}
 
-		private static int setup(boolean withJava, boolean force, boolean chatty, String cmdLauncherUpdate) {
+		private static String setupCommand(boolean withJava, boolean force, boolean chatty) {
 			Path jdkHome = null;
 			if (withJava) {
 				Jdk defJdk = defaultJdkManager().getDefaultJdk();
 				if (defJdk == null) {
 					Util.infoMsg("No default JDK set, use 'jbang jdk default <version>' to set one.");
-					return ExitException.EXIT_UNEXPECTED_STATE;
+					throw new ExitException(ExitException.EXIT_UNEXPECTED_STATE);
 				}
 				jdkHome = Settings.getDefaultJdkDir();
 			}
@@ -620,7 +633,7 @@ public class App extends BaseCommand {
 						cmd = "{ " + env + " }";
 					} else {
 						cmd = "powershell -NoProfile -ExecutionPolicy Bypass -NonInteractive -Command \"" + env
-								+ "\" & ";
+								+ "\"";
 					}
 					changed = true;
 				}
@@ -663,16 +676,7 @@ public class App extends BaseCommand {
 					}
 				}
 			}
-			// CMD executes one line. The swap exits the batch, so it must run last.
-			if (cmdLauncherUpdate != null) {
-				cmd += cmdLauncherUpdate;
-			}
-			if (!cmd.isEmpty()) {
-				System.out.println(cmd);
-				return ExitException.EXIT_EXECUTE;
-			} else {
-				return ExitException.EXIT_OK;
-			}
+			return cmd;
 		}
 
 		private static boolean changeFishRc(Path binDir, Path jdkHome, Path fishRcFile) {
