@@ -123,8 +123,10 @@ public class App extends BaseCommand {
 					installed = install();
 				}
 				if (installed) {
-					if (AppSetup.needsSetup()) {
-						return AppSetup.setup(AppSetup.guessWithJava(), false, false);
+					String update = "jbang".equals(scriptMixin.scriptOrFile) ? cmdLauncherUpdateCommand() : null;
+					boolean setup = AppSetup.needsSetup();
+					if (setup || update != null) {
+						return AppSetup.setup(setup && AppSetup.guessWithJava(), false, false, update);
 					}
 				}
 			} catch (IOException e) {
@@ -252,9 +254,13 @@ public class App extends BaseCommand {
 						Path urlsDir = Settings.getCacheDir(Cache.CacheClass.urls);
 						Util.deletePath(urlsDir.resolve("jbang"), true);
 						UnpackUtil.unpack(zipFile, urlsDir);
-						App.deleteCommandFiles("jbang");
+						// Keep the running files in place so copyJBangFiles can stage Windows updates.
 						Path fromDir = urlsDir.resolve("jbang").resolve("bin");
 						copyJBangFiles(fromDir, binDir, useNative);
+						if (!useNative) {
+							removeOldNative(binDir.resolve(getNativeBinaryName()));
+							removeOldNative(binDir.resolve(Util.isWindows() ? "jbang.bin.exe" : "jbang.bin"));
+						}
 						return 0;
 					});
 				} else {
@@ -333,19 +339,20 @@ public class App extends BaseCommand {
 				Util.warnMsg("Native binary " + getNativeBinaryName() + " not found in " + from
 						+ ", installing the jar only");
 				useNative = false;
-				// the launchers prefer an existing native binary over the jar, so an older one
-				// left behind (or staged as .new on Windows) would keep running instead of the
-				// version we install now
-				Path oldNative = to.resolve(getNativeBinaryName());
-				try {
-					Files.deleteIfExists(oldNative.resolveSibling(oldNative.getFileName() + ".new"));
-					Files.deleteIfExists(oldNative);
-				} catch (IOException e) {
-					Util.warnMsg("Could not remove the older native binary " + oldNative
-							+ ", it will keep being used while JBANG_USE_NATIVE=true. Remove it or update again once no other jbang is running.");
-				}
+				removeOldNative(to.resolve(getNativeBinaryName()));
 			}
 			copyJBangFiles(from, to, useNative);
+		}
+
+		// A stale native binary would take precedence over the new jar.
+		private static void removeOldNative(Path oldNative) {
+			try {
+				Files.deleteIfExists(oldNative.resolveSibling(oldNative.getFileName() + ".new"));
+				Files.deleteIfExists(oldNative);
+			} catch (IOException e) {
+				Util.warnMsg("Could not remove the older native binary " + oldNative
+						+ ", it will keep being used while JBANG_USE_NATIVE=true. Remove it or update again once no other jbang is running.");
+			}
 		}
 
 		static void copyJBangFiles(Path from, Path to, boolean useNative) throws IOException {
@@ -568,6 +575,10 @@ public class App extends BaseCommand {
 		}
 
 		public static int setup(boolean withJava, boolean force, boolean chatty) {
+			return setup(withJava, force, chatty, null);
+		}
+
+		private static int setup(boolean withJava, boolean force, boolean chatty, String cmdLauncherUpdate) {
 			Path jdkHome = null;
 			if (withJava) {
 				Jdk defJdk = defaultJdkManager().getDefaultJdk();
@@ -650,6 +661,10 @@ public class App extends BaseCommand {
 						System.err.println("Please open a new CMD window for changes to take effect");
 					}
 				}
+			}
+			// CMD executes one line. The swap exits the batch, so it must run last.
+			if (cmdLauncherUpdate != null) {
+				cmd += cmdLauncherUpdate;
 			}
 			if (!cmd.isEmpty()) {
 				System.out.println(cmd);

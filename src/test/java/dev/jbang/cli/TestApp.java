@@ -1,10 +1,15 @@
 package dev.jbang.cli;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.hamcrest.io.FileMatchers.anExistingFile;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -13,6 +18,8 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import org.junit.Assert;
 import org.junit.jupiter.api.Test;
@@ -160,34 +167,63 @@ public class TestApp extends BaseTest {
 		assertThat(App.AppSetup.hasJBangSetup(rcFile), is(true));
 	}
 
+	private void stubJBangDownload() throws IOException {
+		environmentVariables.clear(Settings.ENV_USE_NATIVE);
+		ByteArrayOutputStream archive = new ByteArrayOutputStream();
+		try (ZipOutputStream zip = new ZipOutputStream(archive)) {
+			for (String file : Arrays.asList("jbang", "jbang.cmd", "jbang.ps1", "jbang.jar")) {
+				zip.putNextEntry(new ZipEntry("jbang/bin/" + file));
+				zip.write(("new " + file).getBytes(StandardCharsets.UTF_8));
+			}
+		}
+		globalwms.stubFor(get(urlEqualTo("/releases/latest/download/jbang.zip"))
+			.willReturn(aResponse().withBody(archive.toByteArray())));
+	}
+
+	@Test
+	void testDownloadedJarUpdateRemovesOnlyObsoleteNativeFiles() throws IOException {
+		stubJBangDownload();
+		Path bin = Files.createDirectories(Settings.getConfigBinDir());
+		Path nativeFile = Files.createFile(bin.resolve(App.AppInstall.getNativeBinaryName()));
+		Path staged = Files.createFile(bin.resolve(App.AppInstall.getNativeBinaryName() + ".new"));
+		Path fallback = Files.createFile(bin.resolve(Util.isWindows() ? "jbang.bin.exe" : "jbang.bin"));
+		Path unrelated = Files.createFile(bin.resolve("jbang.notes"));
+
+		App.AppInstall.installJBang(true);
+
+		assertThat(Files.exists(nativeFile), is(false));
+		assertThat(Files.exists(staged), is(false));
+		assertThat(Files.exists(fallback), is(false));
+		assertThat(Files.exists(unrelated), is(true));
+		assertThat(Files.readString(bin.resolve("jbang.jar")), is("new jbang.jar"));
+	}
+
 	@Test
 	@EnabledOnOs(OS.WINDOWS)
-	void testUpdateStagesWindowsCmdLauncher(@TempDir Path tempDir) throws IOException, InterruptedException {
-		Path source = Files.createDirectory(tempDir.resolve("source"));
-		Path target = Settings.getConfigBinDir();
-		Files.createDirectories(target);
-		Files.writeString(source.resolve("jbang"), "new sh");
-		Files.writeString(source.resolve("jbang.cmd"), "new cmd");
-		Files.writeString(source.resolve("jbang.ps1"), "new ps1");
-		Files.writeString(source.resolve("jbang.jar"), "new jar");
+	void testUpdateStagesWindowsCmdLauncher() throws Exception {
+		stubJBangDownload();
+		Path target = Files.createDirectories(Settings.getConfigBinDir());
 		Files.writeString(target.resolve("jbang.cmd"), "running cmd");
 		Files.writeString(target.resolve("jbang.jar"), "running jar");
 		environmentVariables.set(Util.JBANG_RUNTIME_SHELL, "cmd");
 
-		App.AppInstall.copyJBangFiles(source, target, false);
+		CaptureResult<Integer> result = checkedRun("app", "install", "--force", "jbang");
 
 		assertThat(Files.readString(target.resolve("jbang.cmd")), is("running cmd"));
-		assertThat(Files.readString(target.resolve("jbang.cmd.new")), is("new cmd"));
-		assertThat(Files.readString(target.resolve("jbang")), is("new sh"));
-		assertThat(Files.readString(target.resolve("jbang.ps1")), is("new ps1"));
+		assertThat(Files.readString(target.resolve("jbang.cmd.new")), is("new jbang.cmd"));
+		assertThat(Files.readString(target.resolve("jbang")), is("new jbang"));
+		assertThat(Files.readString(target.resolve("jbang.ps1")), is("new jbang.ps1"));
 		assertThat(Files.readString(target.resolve("jbang.jar")), is("running jar"));
-		assertThat(Files.readString(target.resolve("jbang.jar.new")), is("new jar"));
+		assertThat(Files.readString(target.resolve("jbang.jar.new")), is("new jbang.jar"));
 
+		assertThat(result.result, is(ExitException.EXIT_EXECUTE));
 		String updateCommand = App.AppInstall.cmdLauncherUpdateCommand();
 		assertThat(updateCommand, notNullValue());
+		assertThat(result.out.trim(), endsWith(" & " + updateCommand));
 		Process process = new ProcessBuilder("cmd", "/d", "/c", updateCommand).start();
-		assertThat(process.waitFor(), is(0));
-		assertThat(Files.readString(target.resolve("jbang.cmd")), is("new cmd"));
+		assertThat(process.waitFor(10, TimeUnit.SECONDS), is(true));
+		assertThat(process.exitValue(), is(0));
+		assertThat(Files.readString(target.resolve("jbang.cmd")), is("new jbang.cmd"));
 		assertThat(target.resolve("jbang.cmd.new").toFile(), not(anExistingFile()));
 	}
 
