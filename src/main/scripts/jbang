@@ -54,22 +54,32 @@ release_url() {
   fi
 }
 
-# download <url> <file> [retries]
+# download <url> <file> [native]
 download() {
   local attempt=0
-  local maxAttempts=$((${3:-$downloadRetry} + 1))
+  local maxAttempts=$((downloadRetry + 1))
+  local headers line
+  httpStatus=
   while true; do
     attempt=$((attempt + 1))
     if [ -x "$(command -v curl)" ]; then
-      curl -sLf -o "$2" "$1"
+      httpStatus=$(curl -sLf -w '%{http_code}' -o "$2" "$1")
       retval=$?
     elif [ -x "$(command -v wget)" ]; then
-      wget -q -O "$2" "$1"
+      headers=$(wget -S -O "$2" "$1" 2>&1)
       retval=$?
+      # Use the final response after redirects.
+      httpStatus=
+      while read -r line; do
+        if [[ $line =~ ^(HTTP/[^[:space:]]+|:status:)[[:space:]]+([0-9]+) ]]; then
+          httpStatus=${BASH_REMATCH[2]}
+        fi
+      done <<< "$headers"
     else
       echo "Error: curl or wget not found, please make sure one of them is installed" 1>&2
       exit 1
     fi
+    if [[ $3 == native && $httpStatus == 404 ]]; then break; fi
     if [ $retval -eq 0 ] || [ $attempt -ge $maxAttempts ]; then
       break
     fi
@@ -340,14 +350,15 @@ if [[ -z "$binaryPath" && -z "$jarPath" ]]; then
     if [ -n "$JBANG_DOWNLOAD_URL" ]; then
       jburl="$JBANG_DOWNLOAD_URL"
     elif [[ "$JBANG_USE_NATIVE" == "true" ]]; then
-      # Not every platform has a native bundle, so try it once and fall back to
-      # the jar-only bundle instead of failing (or retrying a 404)
       jburl=$(release_url "jbang-${os}-${native_arch}.tar")
       echo "Downloading JBang ${JBANG_DOWNLOAD_VERSION:-latest} from $jburl..." 1>&2
-      download "$jburl" "$TDIR/urls/jbang.tar" 0
-      if [ $retval -ne 0 ]; then
+      download "$jburl" "$TDIR/urls/jbang.tar" native
+      if [[ $httpStatus == 404 ]]; then
         echo "WARNING: No native JBang bundle available for ${os}-${native_arch}, falling back to the jar" 1>&2
         jburl=$(release_url "jbang.tar")
+      elif [ $retval -ne 0 ]; then
+        echo "Error downloading JBang from $jburl" 1>&2
+        exit $retval
       fi
     else
       jburl=$(release_url "jbang.tar")

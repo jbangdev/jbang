@@ -105,7 +105,7 @@ function Get-ReleaseUrl {
 }
 
 function Invoke-Download {
-    param([string]$url, [string]$outFile, [int]$retries = $downloadRetry)
+    param([string]$url, [string]$outFile, [switch]$NativeBundle)
     $attempt=0
     while ($true) {
         $attempt++
@@ -113,7 +113,10 @@ function Invoke-Download {
             Invoke-WebRequest -UseBasicParsing "$url" -OutFile "$outFile"
             return $true
         } catch {
-            if ($attempt -gt $retries) {
+            if ($NativeBundle -and $_.Exception.Response.StatusCode -eq 404) {
+                return $null
+            }
+            if ($attempt -gt $downloadRetry) {
                 return $false
             }
             if ($downloadRetryDelay -gt 0) {
@@ -122,7 +125,7 @@ function Invoke-Download {
                 # Exponential backoff: 1, 2, 4, 8, ...
                 $sleepSeconds = [Math]::Pow(2, $attempt - 1)
             }
-            [Console]::Error.WriteLine("Download $attempt/$($retries + 1) failed. Retry in $sleepSeconds second(s)...")
+            [Console]::Error.WriteLine("Download $attempt/$($downloadRetry + 1) failed. Retry in $sleepSeconds second(s)...")
             if ($attempt -eq 1) {
                 [Console]::Error.WriteLine("(Set JBANG_DOWNLOAD_RETRY=0 to disable retries)")
             }
@@ -218,29 +221,27 @@ if (-not $binaryPath -and -not $jarPath) {
   if (-not (Test-Path "$JBDIR\bin\jbang.jar") -or -not (Test-Path "$JBDIR\bin\jbang.ps1")) {
     New-Item -ItemType Directory -Force -Path "$TDIR\urls" >$null 2>&1
     $dlVersion = if ($env:JBANG_DOWNLOAD_VERSION) { $env:JBANG_DOWNLOAD_VERSION } else { 'latest' }
-    $ok = $false
+    $ok = $null
     if (Test-Path env:JBANG_DOWNLOAD_URL) {
         $jburl=$env:JBANG_DOWNLOAD_URL
     } elseif ($env:JBANG_USE_NATIVE -eq "true") {
-        # Not every platform has a native bundle, so try it once and fall back to
-        # the jar-only bundle instead of failing (or retrying a 404)
         $jburl = Get-ReleaseUrl "jbang-windows-${jbang_arch}.zip"
         [Console]::Error.WriteLine("Downloading JBang $dlVersion from $jburl...")
-        $ok = Invoke-Download "$jburl" "$TDIR\urls\jbang.zip" 0
-        if (-not ($ok)) {
+        $ok = Invoke-Download "$jburl" "$TDIR\urls\jbang.zip" -NativeBundle
+        if ($null -eq $ok) {
             [Console]::Error.WriteLine("WARNING: No native JBang bundle available for windows-${jbang_arch}, falling back to the jar")
             $jburl = Get-ReleaseUrl "jbang.zip"
         }
     } else {
         $jburl = Get-ReleaseUrl "jbang.zip"
     }
-    if (-not ($ok)) {
+    if ($null -eq $ok) {
         [Console]::Error.WriteLine("Downloading JBang $dlVersion from $jburl...")
         $ok = Invoke-Download "$jburl" "$TDIR\urls\jbang.zip"
-        if (-not ($ok)) {
-            [Console]::Error.WriteLine("Error downloading JBang from $jburl to $TDIR\urls\jbang.zip")
-            exit 1
-        }
+    }
+    if (-not $ok) {
+        [Console]::Error.WriteLine("Error downloading JBang from $jburl to $TDIR\urls\jbang.zip")
+        exit 1
     }
     [Console]::Error.WriteLine("Installing JBang...")
     Remove-Item -LiteralPath "$TDIR\urls\jbang" -Force -Recurse -ErrorAction Ignore >$null 2>&1
