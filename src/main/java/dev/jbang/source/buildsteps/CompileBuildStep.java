@@ -10,6 +10,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import dev.jbang.ExitException;
+import dev.jbang.dependencies.ArtifactInfo;
+import dev.jbang.dependencies.DependencyData;
 import dev.jbang.dependencies.MavenCoordinate;
 import dev.jbang.resources.ResourceRef;
 import dev.jbang.source.BuildContext;
@@ -148,13 +150,24 @@ public abstract class CompileBuildStep implements Builder<Project> {
 			Project project = ctx.getProject();
 			String baseName = Util.getBaseName(project.getResourceRef().getFile().getFileName().toString());
 			MavenCoordinate gav = getPomGav(project);
+
+			List<MavenCoordinate> boms = DependencyData.extractBoms(project, project.getSubProjects());
+
+			List<MavenCoordinate> deps = ctx.resolveClassPath()
+				.getArtifacts()
+				.stream()
+				.map(ArtifactInfo::getCoordinate)
+				.filter(c -> c != null)
+				.collect(Collectors.toList());
+
 			String pomfile = pomTemplate
 				.data("baseName", baseName)
 				.data("group", gav.getGroupId())
 				.data("artifact", gav.getArtifactId())
 				.data("version", gav.getVersion())
 				.data("description", project.getDescription().orElse(""))
-				.data("dependencies", ctx.resolveClassPath().getArtifacts())
+				.data("dependencies", deps)
+				.data("boms", boms)
 				.render();
 
 			pomPath = getPomPath(ctx);
