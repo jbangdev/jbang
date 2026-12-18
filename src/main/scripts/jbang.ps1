@@ -172,8 +172,10 @@ function Invoke-JBang {
     
       if ($err -eq 255) {
         Invoke-Expression "& $output"
-      } elseif ($output -ne "") {
-        Write-Output $output
+      } else {
+        if ($output -ne "") { Write-Output $output }
+        # Only exit the dedicated bootstrap process, never the caller's interactive shell.
+        if ($env:_JBANG_CMD_BOOTSTRAP -and $err -ne 0) { exit $err }
       }
     } finally {
       $env:JAVA_HOME, $env:JBANG_RUNTIME_SHELL, $env:JBANG_STDIN_NOTTY, $env:JBANG_LAUNCH_CMD, $env:JBANG_PS_LEGACY_ARGUMENT_PASSING=$oldJavaHome, $oldShell, $oldNotty, $oldCmd, $oldLegacy
@@ -213,7 +215,7 @@ if (-not $binaryPath) {
   } elseif (Test-Path "$PSScriptRoot\.jbang\jbang.jar") {
     $jarPath="$PSScriptRoot\.jbang\jbang.jar"
   }
-  if ($env:JBANG_USE_NATIVE -eq "true" -and $jarPath -and -not $env:_JBANG_NATIVE_WARNED) {
+  if ($env:JBANG_USE_NATIVE -eq "true" -and $jarPath -and -not $env:_JBANG_CMD_BOOTSTRAP) {
     [Console]::Error.WriteLine("WARNING: JBang native binary (jbang.bin-windows-${jbang_arch}.exe or jbang.bin.exe) not found in $PSScriptRoot")
   }
 }
@@ -266,6 +268,7 @@ if (-not $binaryPath -and -not $jarPath) {
     Copy-Item -Path "$TDIR\urls\jbang\bin\*" -Destination "$JBDIR\bin" -Force >$null 2>&1
   }
   . "$JBDIR\bin\jbang.ps1" @args
+  if ($env:_JBANG_CMD_BOOTSTRAP) { exit $LASTEXITCODE }
   break
 }
 if (Test-Path "$jarPath.new") {

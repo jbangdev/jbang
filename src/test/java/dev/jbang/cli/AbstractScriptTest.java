@@ -181,10 +181,14 @@ abstract class AbstractScriptTest {
 	 * that just exits 0), an empty jbang/bin/jbang.jar, and jbang/bin/jbang.cmd.
 	 */
 	protected byte[] createJbangZip() throws Exception {
+		return createJbangZip("exit 0\n".getBytes(StandardCharsets.UTF_8));
+	}
+
+	protected byte[] createJbangZip(byte[] ps1) throws Exception {
 		ByteArrayOutputStream baos = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(baos)) {
 			zip.putNextEntry(new ZipEntry("jbang/bin/jbang.ps1"));
-			zip.write("exit 0\n".getBytes(StandardCharsets.UTF_8));
+			zip.write(ps1);
 			zip.closeEntry();
 
 			zip.putNextEntry(new ZipEntry("jbang/bin/jbang.jar"));
