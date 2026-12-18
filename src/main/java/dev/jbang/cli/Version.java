@@ -21,12 +21,16 @@ public class Version extends BaseCommand {
 	@Option(name = "update", hasValue = false, description = "Update jbang to the latest version")
 	boolean update;
 
+	@Option(name = "force", hasValue = false, description = "With --update: re-install even if already up-to-date")
+	boolean force;
+
 	@Override
 	public Integer doCall() {
 		if (update) {
-			if (VersionChecker.updateOrInform(checkForUpdate)) {
+			if (VersionChecker.updateOrInform(force)) {
 				try {
 					App.AppInstall.installJBang(true);
+					Util.infoMsg("jbang updated.");
 				} catch (IOException e) {
 					throw new ExitException(ExitException.EXIT_INTERNAL_ERROR, "Could not install command", e);
 				}
