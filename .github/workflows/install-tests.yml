@@ -41,6 +41,8 @@ jobs:
     runs-on: macos-latest
     steps:
     - uses: actions/checkout@v5.1.0
+      with:
+        persist-credentials: false
     - name: Remove Java
       run: |
         sudo rm -rf /Library/Java/*

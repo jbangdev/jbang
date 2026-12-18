@@ -25,6 +25,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5.1.0
         with:
+          persist-credentials: false
           repository: ${{ github.repository }}
           ref: ${{ github.event.workflow_run.head_sha }}
 
