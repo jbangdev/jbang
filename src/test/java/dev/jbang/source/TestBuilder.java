@@ -667,6 +667,11 @@ public class TestBuilder extends BaseTest {
 					protected Builder<Project> getNativeBuildStep() {
 						return new NativeBuildStep(ctx) {
 							@Override
+							protected String resolveNativeImageCommand(Project project) {
+								return "native-image";
+							}
+
+							@Override
 							protected void runNativeBuilder(List<String> optionList) throws IOException {
 								if (nativeStep != null) {
 									nativeStep.accept(ctx, optionList);

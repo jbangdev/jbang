@@ -31,9 +31,16 @@ Additional software development tools are required for native image compilation 
 
 * https://www.graalvm.org/latest/reference-manual/native-image/#prerequisites
 
-== Installing GraalVM and Native Image
+== GraalVM Auto-Install
 
-You need GraalVM with `native-image` installed:
+When you use `--native` and your current JDK does not include `native-image`, JBang automatically finds or installs a matching GraalVM JDK for you (using the GraalVM CE distribution from https://foojay.io[foojay]).
+The installed GraalVM JDK version matches your project's Java version requirement.
+
+You can skip auto-install by pointing `GRAALVM_HOME` at an existing GraalVM installation (see below).
+
+== Installing GraalVM Manually
+
+If you prefer to manage the GraalVM JDK yourself:
 
 === Installing GraalVM
 
