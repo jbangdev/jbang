@@ -2,15 +2,55 @@ package dev.jbang.it;
 
 import static dev.jbang.it.CommandResultAssert.assertThat;
 import static java.lang.System.lineSeparator;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
 
 import io.qameta.allure.Description;
 
 public class AppIT extends AbstractHelpBaseIT {
+
+	@Test
+	@EnabledOnOs({ OS.LINUX, OS.MAC })
+	void offlineReinstallImmediatelyRunsUpdatedJar(@TempDir Path home) throws IOException {
+		Path bin = Files.createDirectory(home.resolve("bin"));
+		Path launcher = Files.writeString(bin.resolve("jbang"), "old launcher");
+		Files.writeString(bin.resolve("jbang.jar"), "old jar");
+		Path fallback = Files.writeString(bin.resolve("jbang.bin"), "#!/bin/sh\necho stale-native\n");
+		assertTrue(fallback.toFile().setExecutable(true));
+		Path notes = Files.writeString(bin.resolve("jbang.notes"), "keep me");
+
+		Map<String, String> env = new HashMap<>(baseEnv);
+		env.put("JBANG_DIR", home.toString());
+		env.put("JBANG_CACHE_DIR", home.resolve("cache").toString());
+		env.put("JBANG_USE_NATIVE", "false");
+		env.put("PATH", bin + File.pathSeparator + env.get("PATH"));
+		String source = Path.of("build/install/jbang/bin/jbang").toAbsolutePath().toString();
+		CommandResult version = run(home, env, List.of(source, "--offline", "version"));
+		assertThat(version).succeeded();
+		assertThat(run(home, env, List.of(source, "--offline", "app", "install", "--force", "jbang"))).succeeded();
+
+		assertTrue(Files.isExecutable(launcher));
+		assertFalse(Files.exists(fallback));
+		assertEquals("keep me", Files.readString(notes));
+		env.put("JBANG_USE_NATIVE", "true");
+		assertThat(run(home, env, List.of(launcher.toString(), "--offline", "version"))).succeeded()
+			.outIsExactly(version.out());
+	}
 
 	// Scenario: check quotes are kept when wrapped with quotes
 	// * command('jbang app install --force --name jbang-itest-app-quote echo.java')
