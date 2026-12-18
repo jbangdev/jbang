@@ -4,7 +4,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.hamcrest.io.FileMatchers.anExistingFile;
@@ -35,8 +34,6 @@ import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-
-import com.github.tomakehurst.wiremock.WireMockServer;
 
 import dev.jbang.BaseTest;
 import dev.jbang.ExitException;
@@ -128,21 +125,34 @@ public class TestApp extends BaseTest {
 
 	@Test
 	void testDownloadJBangFallsBackWhenNoNativeBundle() throws IOException {
-		WireMockServer wms = new WireMockServer(options().dynamicPort());
-		wms.start();
-		try {
-			// only the jar-only bundle exists, the native one is a 404
-			wms.stubFor(get(urlEqualTo("/latest/download/jbang.zip")).willReturn(aResponse().withBody("jar-only")));
-			environmentVariables.set(Settings.ENV_DOWNLOAD_BASEURL, wms.baseUrl());
+		stubJBangDownload(false);
+		environmentVariables.set(Settings.ENV_USE_NATIVE, "true");
+		String nativePath = URI.create(App.AppInstall.getJBangUrl(true)).getPath();
+		globalwms.stubFor(get(urlEqualTo(nativePath)).willReturn(aResponse().withStatus(404)));
+		Path bin = Files.createDirectories(Settings.getConfigBinDir());
+		Path nativeFile = Files.writeString(bin.resolve(App.AppInstall.getNativeBinaryName()), "old");
 
-			Path bundle = App.AppInstall.downloadJBang(true);
+		App.AppInstall.installJBang(true);
 
-			assertThat(new String(Files.readAllBytes(bundle)), equalTo("jar-only"));
-			String nativeBundle = App.AppInstall.getJBangUrl(true).substring(wms.baseUrl().length());
-			wms.verify(getRequestedFor(urlEqualTo(nativeBundle)));
-		} finally {
-			wms.stop();
-		}
+		globalwms.verify(1, getRequestedFor(urlEqualTo(nativePath)));
+		assertThat(Files.readString(bin.resolve("jbang.jar")), is("new jbang.jar"));
+		assertThat(Files.exists(nativeFile), is(false));
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 403, 503 })
+	void testDownloadJBangKeepsNativeInstallOnError(int status) throws IOException {
+		stubJBangDownload(false);
+		environmentVariables.set(Settings.ENV_USE_NATIVE, "true");
+		String nativePath = URI.create(App.AppInstall.getJBangUrl(true)).getPath();
+		globalwms.stubFor(get(urlEqualTo(nativePath)).willReturn(aResponse().withStatus(status)));
+		Path bin = Files.createDirectories(Settings.getConfigBinDir());
+		Path nativeFile = Files.writeString(bin.resolve(App.AppInstall.getNativeBinaryName()), "old");
+
+		assertThrows(RuntimeException.class, () -> App.AppInstall.installJBang(true));
+
+		globalwms.verify(0, getRequestedFor(urlEqualTo("/latest/download/jbang.zip")));
+		assertThat(Files.readString(nativeFile), is("old"));
 	}
 
 	@Test

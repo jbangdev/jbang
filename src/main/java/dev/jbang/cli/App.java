@@ -260,14 +260,25 @@ public class App extends BaseCommand {
 					Util.withCacheEvict(() -> {
 						// Download JBang and unzip to ~/.jbang/bin/
 						Util.infoMsg("Downloading and installing jbang...");
-						Path zipFile = downloadJBang(useNative);
+						boolean nativeBundle = useNative;
+						Path zipFile;
+						try {
+							zipFile = NetUtil.downloadAndCacheFile(getJBangUrl(nativeBundle));
+						} catch (NetUtil.HttpNotFoundException e) {
+							if (!nativeBundle) {
+								throw e;
+							}
+							Util.warnMsg("No native JBang bundle available for " + getNativePlatform()
+									+ ", falling back to the jar");
+							nativeBundle = false;
+							zipFile = NetUtil.downloadAndCacheFile(getJBangUrl(false));
+						}
 						Path urlsDir = Settings.getCacheDir(Cache.CacheClass.urls);
 						Util.deletePath(urlsDir.resolve("jbang"), true);
 						UnpackUtil.unpack(zipFile, urlsDir);
 						// Keep the running files in place so copyJBangFiles can stage Windows updates.
 						Path fromDir = urlsDir.resolve("jbang").resolve("bin");
-						// the jar-only bundle we might have fallen back to has no native binary
-						copyLocalJBangFiles(fromDir, binDir, useNative);
+						copyJBangFiles(fromDir, binDir, nativeBundle);
 						return 0;
 					});
 				} else {
@@ -297,21 +308,6 @@ public class App extends BaseCommand {
 		static String getJBangUrl(boolean useNative) {
 			return Settings.getDownloadBaseUrl() + "/latest/download/"
 					+ (useNative ? "jbang-" + getNativePlatform() + ".zip" : "jbang.zip");
-		}
-
-		// Not every platform has a native bundle, in which case we fall back to the
-		// jar-only one, like the startup scripts do
-		static Path downloadJBang(boolean useNative) throws IOException {
-			if (useNative) {
-				try {
-					return NetUtil.downloadAndCacheFile(getJBangUrl(true));
-				} catch (IOException e) {
-					Util.warnMsg("No native JBang bundle available for " + getNativePlatform()
-							+ ", falling back to the jar");
-					Util.verboseMsg("Native bundle download failed", e);
-				}
-			}
-			return NetUtil.downloadAndCacheFile(getJBangUrl(false));
 		}
 
 		static String getNativeBinaryName() {
@@ -355,9 +351,8 @@ public class App extends BaseCommand {
 			return out != null && out.trim().equals("1");
 		}
 
-		// A local jbang distribution (or the jar-only bundle we fell back to) might not
-		// include the native binary, in which case we install the jar like before
-		// instead of failing
+		// A local jbang distribution might not include the native binary, in which
+		// case we install the jar like before instead of failing
 		static void copyLocalJBangFiles(Path from, Path to, boolean useNative) throws IOException {
 			if (useNative && !Files.isRegularFile(from.resolve(getNativeBinaryName()))) {
 				Util.warnMsg("Native binary " + getNativeBinaryName() + " not found in " + from
