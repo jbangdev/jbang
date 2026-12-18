@@ -30,8 +30,9 @@ public class DependencyResolver {
 			.findFirst()
 			.orElse(null);
 		if (repo != null && !repo.getUrl().equals(repository.getUrl())) {
-			throw new IllegalArgumentException("Repository with duplicate id and different url: "
-					+ repository + " vs " + repo);
+			throw ExitException.invalidInput("Two repositories share the same ID '" + repository.getId()
+					+ "'.\nUse explicit IDs to distinguish them, e.g.: 'myid=" + repo.getUrl() + "' and 'otherid="
+					+ repository.getUrl() + "'.");
 		}
 		if (repo == null) {
 			repositories.add(repository);
