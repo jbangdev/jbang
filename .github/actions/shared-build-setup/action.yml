@@ -75,14 +75,8 @@ runs:
     # Defaults we rely on: cache-read-only (only the default branch writes, PRs restore)
     # and cache-cleanup: on-success (stale files are removed before saving).
     - name: setup-gradle
-      uses: gradle/actions/setup-gradle@v6.4.1
+      uses: gradle/actions/setup-gradle@v6.5.0
       with:
           # restore even if the runner already has a Gradle User Home
           cache-overwrite-existing: true
           add-job-summary: ${{ inputs.add-job-summary }}
-    - name: Setup tmate session
-      uses: mxschmitt/action-tmate@v3.23
-      if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.debug_enabled }}
-      with:
-        limit-access-to-actor: true
-        detached: ${{ github.event.inputs.debug_detached }}

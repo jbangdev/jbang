@@ -618,6 +618,10 @@ These are read by the scripts themselves before Java or JBang's Java code is inv
   `aoj` (others)
 | JDK distribution to download. Passed as the `distro` parameter to the https://foojay.io[Foojay Disco API].
 
+| `JBANG_DOWNLOAD_BASEURL`
+| `https://www.jbang.dev/releases`
+| Base URL of the JBang releases, used to download JBang (`<base>/latest/download/<file>` or `<base>/download/<tag>/<file>`) and, by JBang itself, to check for and install updates. Useful for mirrors or for testing against a local server. `JBANG_DOWNLOAD_URL` takes precedence for the initial download.
+
 | `JBANG_DOWNLOAD_RETRY`
 | `5`
 | Number of retry attempts for downloading JDK or JBang archives. Set to `0` to disable retries.
@@ -630,6 +634,10 @@ These are read by the scripts themselves before Java or JBang's Java code is inv
 | _(GitHub releases)_
 | Override the URL used to download JBang itself. Useful for corporate mirrors or air-gapped environments.
 
+| `JBANG_JDK_DOWNLOAD_BASEURL`
+| `https://api.foojay.io`
+| Experimental override for the bootstrap JDK download. Use a trusted HTTPS mirror that supports the https://foojay.io[Foojay Disco API]. For local testing, HTTP is allowed only on `localhost`, `127.0.0.1` or `[::1]`.
+
 | `JBANG_DOWNLOAD_VERSION`
 | _(latest)_
 | Specific JBang version to download. Numeric values (e.g., `0.120.0`) are resolved to the matching `vX.Y.Z` GitHub release; any non-numeric value (e.g., `early-access`) is used as a release tag name as-is. When unset, the latest release is used.
@@ -640,7 +648,7 @@ These are read by the scripts themselves before Java or JBang's Java code is inv
 
 | `JBANG_USE_NATIVE`
 | `false`
-| When set to `true`, use the native binary (`jbang.bin` / `jbang.bin.exe`) instead of the JAR. The `jbang version --update` command downloads and installs the native package matching the current platform when this variable is `true` or JBang is already running as a native executable.
+| When set to `true`, use the native binary (`jbang.bin-<os>-<arch>` or `jbang.bin-windows-x64.exe`) instead of the JAR. The `jbang version --update` command downloads and installs the native package matching the current platform when this variable is `true` or JBang is already running as a native executable. The platform follows the operating system, not the Java runtime: Windows on ARM64 uses the x64 native binary (there is no Windows ARM64 build) and runs it under emulation, and macOS on Apple Silicon uses the arm64 binary even with an Intel JDK. If the native bundle is missing (HTTP 404), bootstrap and updates warn and download the JAR bundle instead. Other download errors do not trigger this fallback.
 
 | `JBANG_NO_VERSION_CHECK`
 | _(unset)_

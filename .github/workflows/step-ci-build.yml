@@ -44,14 +44,10 @@
 #   macOS runners are the scarcest, and jobs wait for them when many PRs are open. The
 #   "macos" input turns the macOS entries of the build-test-native-image, unit-test-jvm and
 #   integration-test-jvm matrices on or off. ci-build.yml sets it from two repository
-#   variables (Settings > Secrets and variables > Actions > Variables):
-#     CI_MACOS_ON_PULL_REQUEST   "false" = no macOS jobs for the pushes of a PR
-#     CI_MACOS_ON_MERGE_QUEUE    "false" = no macOS jobs in the merge queue
-#   Any other value, or no variable, means on. GitHub has no description field for a
-#   variable, so the names say what they do, and both exist with the value "true".
-#   A change applies to the next run, without a commit:
-#     gh variable set CI_MACOS_ON_PULL_REQUEST --body false
-#     gh variable set CI_MACOS_ON_PULL_REQUEST --body true
+#   custom properties (Settings > Custom properties):
+#     ci_macos_on_pr           "true" enables macOS for PRs, including forks; otherwise off
+#     ci_macos_on_merge_queue  "false" disables macOS in the merge queue; otherwise on
+#   Changes apply to new events, not re-runs of the original event.
 #   A manual run (workflow_dispatch) always runs macOS.
 #   main-build.yml always runs macOS: it publishes the early-access native bundles.
 #   tag-and-release.yml has its own matrix and always builds macOS.
@@ -60,16 +56,6 @@ name: step-ci-build
 on:
   workflow_dispatch:
     inputs: &inputs
-      debug_enabled:
-        description: 'Run the build with tmate debugging enabled (https://github.com/marketplace/actions/debugging-with-tmate)'
-        required: false
-        type: boolean
-        default: false
-      debug_detached:
-        description: 'Run tmate debugging in detached mode'
-        required: false
-        type: boolean
-        default: true
       skip_tests:
         description: 'Skip all test jobs (tests, integration tests, smoke tests)'
         required: false
@@ -107,6 +93,16 @@ jobs:
   build-shared:
     runs-on: ubuntu-latest
     steps:
+      - name: Show macOS CI configuration
+        env:
+          PR_SETTING: ${{ github.event.repository.custom_properties.ci_macos_on_pr }}
+          QUEUE_SETTING: ${{ github.event.repository.custom_properties.ci_macos_on_merge_queue }}
+          MACOS: ${{ inputs.macos }}
+        run: |
+          echo "Event: $GITHUB_EVENT_NAME"
+          echo "ci_macos_on_pr: '$PR_SETTING'"
+          echo "ci_macos_on_merge_queue: '$QUEUE_SETTING'"
+          echo "Effective macOS: $MACOS"
       - uses: actions/checkout@v5.1.0
         with:
           fetch-depth: 0
@@ -142,7 +138,7 @@ jobs:
       - id: shared-build
         uses: $/.github/actions/shared-build-setup
       - name: setup-graalvm
-        uses: graalvm/setup-graalvm@v1.5.3
+        uses: graalvm/setup-graalvm@v1.6.11
         with:
             java-version: '25'      
             distribution: 'graalvm-community' # like to use mandrel but using community for now

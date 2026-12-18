@@ -32,6 +32,7 @@ import dev.jbang.BaseTest;
 import dev.jbang.ExitException;
 import dev.jbang.ai.AIProvider;
 import dev.jbang.ai.AIProviderFactory;
+import dev.jbang.catalog.Catalog;
 import dev.jbang.resources.ResourceNotFoundException;
 import dev.jbang.resources.ResourceRef;
 import dev.jbang.source.RefTarget;
@@ -633,6 +634,19 @@ public class TestInit extends BaseTest {
 		// extension, and the reference soure also has the .tf extension
 		path = Init.resolveBaseName("template-for-{basename}.tf", "template-for-script.tf", scriptName);
 		assertThat(path.toString(), containsString("template-for-result.tf"));
+	}
+
+	@Test
+	void testTemplateUsesCatalogBaseRef() throws Exception {
+		Path cwd = Util.getCwd();
+		Path templates = Files.createDirectory(cwd.resolve("templates"));
+		Files.writeString(cwd.resolve("source.java"), "class Wrong {}");
+		Files.writeString(templates.resolve("source.java"), "class Right {}");
+		Files.writeString(cwd.resolve(Catalog.JBANG_CATALOG_JSON), "{\"base-ref\":\"templates\","
+				+ "\"templates\":{\"custom\":{\"file-refs\":{\"{filename}\":\"source.java\"}}}}");
+		Path output = cwd.resolve("result.java");
+		checkedRun("init", "--template=custom", output.toString());
+		assertThat(Files.readString(output), is("class Right {}"));
 	}
 
 	/**

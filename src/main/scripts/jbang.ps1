@@ -74,14 +74,38 @@ if (-not (Test-Path env:JBANG_USE_NATIVE)) { $env:JBANG_USE_NATIVE="false" }
 # Base URL for downloading JBang releases.
 # Override for testing or corporate mirrors.
 # Example: $env:JBANG_DOWNLOAD_BASEURL='http://localhost:18080'
-if (-not (Test-Path env:JBANG_DOWNLOAD_BASEURL)) { $jbangDownloadBaseUrl='https://github.com/jbangdev/jbang/releases' } else { $jbangDownloadBaseUrl=$env:JBANG_DOWNLOAD_BASEURL }
+if (-not (Test-Path env:JBANG_DOWNLOAD_BASEURL)) { $jbangDownloadBaseUrl='https://www.jbang.dev/releases' } else { $jbangDownloadBaseUrl=$env:JBANG_DOWNLOAD_BASEURL }
+
+# Base URL for downloading the bootstrap JDK (foojay Disco API).
+# Override for testing or corporate mirrors.
+# Example: $env:JBANG_JDK_DOWNLOAD_BASEURL='http://localhost:18080'
+if (-not $env:JBANG_JDK_DOWNLOAD_BASEURL) { $jdkDownloadBaseUrl='https://api.foojay.io' } else { $jdkDownloadBaseUrl=$env:JBANG_JDK_DOWNLOAD_BASEURL }
+if ($jdkDownloadBaseUrl -cnotlike 'https://*' -and $jdkDownloadBaseUrl -cnotmatch '^http://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?(/|$)') {
+    throw 'JBANG_JDK_DOWNLOAD_BASEURL requires HTTPS except on loopback'
+}
 
 # Number of retry attempts for downloads
 if (-not (Test-Path env:JBANG_DOWNLOAD_RETRY)) { $downloadRetry=5 } else { $downloadRetry=[int]$env:JBANG_DOWNLOAD_RETRY }
 if (-not (Test-Path env:JBANG_DOWNLOAD_RETRY_DELAY)) { $downloadRetryDelay=0 } else { $downloadRetryDelay=[int]$env:JBANG_DOWNLOAD_RETRY_DELAY }
 
+# URL of a JBang release asset, honoring JBANG_DOWNLOAD_BASEURL and JBANG_DOWNLOAD_VERSION
+function Get-ReleaseUrl {
+    param([string]$bundleName)
+    if (-not (Test-Path env:JBANG_DOWNLOAD_VERSION)) {
+        return "$jbangDownloadBaseUrl/latest/download/$bundleName"
+    }
+    # Numeric versions get a 'v' prefix (e.g. 0.120.0 -> v0.120.0); named
+    # release tags (e.g. 'early-access', '1.0.0-rc1') are used as-is.
+    if ($env:JBANG_DOWNLOAD_VERSION -match '^[0-9]+(\.[0-9]+)*$') {
+        $jbtag = "v$env:JBANG_DOWNLOAD_VERSION"
+    } else {
+        $jbtag = $env:JBANG_DOWNLOAD_VERSION
+    }
+    return "$jbangDownloadBaseUrl/download/$jbtag/$bundleName"
+}
+
 function Invoke-Download {
-    param([string]$url, [string]$outFile)
+    param([string]$url, [string]$outFile, [switch]$NativeBundle)
     $attempt=0
     while ($true) {
         $attempt++
@@ -89,6 +113,9 @@ function Invoke-Download {
             Invoke-WebRequest -UseBasicParsing "$url" -OutFile "$outFile"
             return $true
         } catch {
+            if ($NativeBundle -and $_.Exception.Response.StatusCode -eq 404) {
+                return $null
+            }
             if ($attempt -gt $downloadRetry) {
                 return $false
             }
@@ -153,8 +180,9 @@ function Invoke-JBang {
     }
 }
 
-# detect architecture for platform-specific binary lookup
-$jbang_arch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [System.Runtime.InteropServices.Architecture]::Arm64) { "aarch64" } else { "x64" }
+# the native binary is always x64: GraalVM can't build for Windows ARM64,
+# and ARM64 Windows runs the x64 binary under emulation
+$jbang_arch = "x64"
 
 $nativeUpdatePath = "$PSScriptRoot\jbang.bin-windows-${jbang_arch}.exe.new"
 if (Test-Path $nativeUpdatePath) {
@@ -191,32 +219,29 @@ if (-not $binaryPath) {
 }
 if (-not $binaryPath -and -not $jarPath) {
   if (-not (Test-Path "$JBDIR\bin\jbang.jar") -or -not (Test-Path "$JBDIR\bin\jbang.ps1")) {
-    if ($env:JBANG_USE_NATIVE -eq "true") {
-      $bundleName = "jbang-windows-${jbang_arch}.zip"
-    } else {
-      $bundleName = "jbang.zip"
-    }
     New-Item -ItemType Directory -Force -Path "$TDIR\urls" >$null 2>&1
+    $dlVersion = if ($env:JBANG_DOWNLOAD_VERSION) { $env:JBANG_DOWNLOAD_VERSION } else { 'latest' }
+    $ok = $null
     if (Test-Path env:JBANG_DOWNLOAD_URL) {
         $jburl=$env:JBANG_DOWNLOAD_URL
-    } elseif (-not (Test-Path env:JBANG_DOWNLOAD_VERSION)) {
-        $jburl="$jbangDownloadBaseUrl/latest/download/$bundleName"
-    } else {
-        # Numeric versions get a 'v' prefix (e.g. 0.120.0 -> v0.120.0); named
-        # release tags (e.g. 'early-access', '1.0.0-rc1') are used as-is.
-        if ($env:JBANG_DOWNLOAD_VERSION -match '^[0-9]+(\.[0-9]+)*$') {
-            $jbtag = "v$env:JBANG_DOWNLOAD_VERSION"
-        } else {
-            $jbtag = $env:JBANG_DOWNLOAD_VERSION
+    } elseif ($env:JBANG_USE_NATIVE -eq "true") {
+        $jburl = Get-ReleaseUrl "jbang-windows-${jbang_arch}.zip"
+        [Console]::Error.WriteLine("Downloading JBang $dlVersion from $jburl...")
+        $ok = Invoke-Download "$jburl" "$TDIR\urls\jbang.zip" -NativeBundle
+        if ($null -eq $ok) {
+            [Console]::Error.WriteLine("WARNING: No native JBang bundle available for windows-${jbang_arch}, falling back to the jar")
+            $jburl = Get-ReleaseUrl "jbang.zip"
         }
-        $jburl="$jbangDownloadBaseUrl/download/$jbtag/$bundleName";
+    } else {
+        $jburl = Get-ReleaseUrl "jbang.zip"
     }
-    $dlVersion = if ($env:JBANG_DOWNLOAD_VERSION) { $env:JBANG_DOWNLOAD_VERSION } else { 'latest' }
-    [Console]::Error.WriteLine("Downloading JBang $dlVersion from $jburl...")
-    $ok = Invoke-Download "$jburl" "$TDIR\urls\jbang.zip"
-    if (-not ($ok)) {
-      [Console]::Error.WriteLine("Error downloading JBang from $jburl to $TDIR\urls\jbang.zip")
-      exit 1
+    if ($null -eq $ok) {
+        [Console]::Error.WriteLine("Downloading JBang $dlVersion from $jburl...")
+        $ok = Invoke-Download "$jburl" "$TDIR\urls\jbang.zip"
+    }
+    if (-not $ok) {
+        [Console]::Error.WriteLine("Error downloading JBang from $jburl to $TDIR\urls\jbang.zip")
+        exit 1
     }
     [Console]::Error.WriteLine("Installing JBang...")
     Remove-Item -LiteralPath "$TDIR\urls\jbang" -Force -Recurse -ErrorAction Ignore >$null 2>&1
@@ -282,7 +307,7 @@ if (-not $binaryPath) {
         # If not, download and install it
         New-Item -ItemType Directory -Force -Path "$TDIR\jdks" >$null 2>&1
         [Console]::Error.WriteLine("Downloading JDK $javaVersion. Be patient, this can take several minutes...")
-        $jdkurl="https://api.foojay.io/disco/v3.0/directuris?distro=$distro&javafx_bundled=false&libc_type=$libc_type&archive_type=zip&operating_system=$os&package_type=jdk&version=$javaVersion&architecture=$arch&latest=available"
+        $jdkurl="$jdkDownloadBaseUrl/disco/v3.0/directuris?distro=$distro&javafx_bundled=false&libc_type=$libc_type&archive_type=zip&operating_system=$os&package_type=jdk&version=$javaVersion&architecture=$arch&latest=available"
         $ok = Invoke-Download "$jdkurl" "$TDIR\bootstrap-jdk.zip"
         if (-not ($ok)) { [Console]::Error.WriteLine("Error downloading JDK from $jdkurl"); exit 1 }
         [Console]::Error.WriteLine("Installing JDK $javaVersion...")
@@ -299,10 +324,22 @@ if (-not $binaryPath) {
           Move-Item -Path "$p\*" -Destination "$TDIR\jdks\$javaVersion.tmp" -Force
         }
         # Check if the JDK was installed properly
-        $ok=$false; try { & $TDIR\jdks\$javaVersion.tmp\bin\javac -version >$null 2>&1; $ok=$true } catch {}
+        $javac = Join-Path $TDIR "jdks\$javaVersion.tmp\bin\javac"
+        $ok=$false; try { & $javac -version >$null 2>&1; $ok=$true } catch {}
         if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); exit 1 }
-        # Activate the downloaded JDK giving it its proper name
-        Rename-Item -Path "$TDIR\jdks\$javaVersion.tmp" -NewName "$javaVersion" >$null 2>&1
+        # Windows can briefly keep the just-run javac locked after it exits.
+        for ($attempt=1; ; $attempt++) {
+          try {
+            Rename-Item -LiteralPath "$TDIR\jdks\$javaVersion.tmp" -NewName "$javaVersion" -ErrorAction Stop
+            break
+          } catch {
+            if ($attempt -ge 10) {
+              $env:JAVA_HOME=$oldJavaHome
+              throw "Error installing JDK: $_"
+            }
+            Start-Sleep -Milliseconds 500
+          }
+        }
         # Set the current JDK
         & "$JAVA_EXEC" -jar "$jarPath" jdk default $javaVersion
       }
