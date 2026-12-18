@@ -170,8 +170,9 @@ public class TestApp extends BaseTest {
 		assertThat(Files.exists(to.resolve(App.AppInstall.getNativeBinaryName())), is(false));
 	}
 
-	@Test
-	void testCopyLocalJBangFilesRemovesOlderNativeBinaryOnJarFallback(@TempDir Path tempDir) throws IOException {
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void testLocalJarInstallRemovesObsoleteNativeFiles(boolean useNative, @TempDir Path tempDir) throws IOException {
 		Path from = Files.createDirectory(tempDir.resolve("from"));
 		Path to = Files.createDirectory(tempDir.resolve("to"));
 		for (String file : Arrays.asList("jbang", "jbang.cmd", "jbang.ps1", "jbang.jar")) {
@@ -181,12 +182,28 @@ public class TestApp extends BaseTest {
 		Path staged = to.resolve(App.AppInstall.getNativeBinaryName() + ".new");
 		Files.write(oldNative, Collections.singletonList("old native"));
 		Files.write(staged, Collections.singletonList("old staged native"));
+		Path fallback = Files.createFile(to.resolve(Util.isWindows() ? "jbang.bin.exe" : "jbang.bin"));
 
-		App.AppInstall.copyLocalJBangFiles(from, to, true);
+		App.AppInstall.copyLocalJBangFiles(from, to, useNative);
 
 		assertThat(to.resolve("jbang.jar").toFile(), anExistingFile());
 		assertThat(Files.exists(oldNative), is(false));
 		assertThat(Files.exists(staged), is(false));
+		assertThat(Files.exists(fallback), is(false));
+	}
+
+	@Test
+	void testLocalReinstallPreservesSourceBinaries(@TempDir Path bin) throws IOException {
+		String platform = App.AppInstall.getNativeBinaryName();
+		String fallback = Util.isWindows() ? "jbang.bin.exe" : "jbang.bin";
+		for (String file : Arrays.asList("jbang", "jbang.cmd", "jbang.ps1", "jbang.jar", platform, fallback)) {
+			Files.writeString(bin.resolve(file), file);
+		}
+
+		App.AppInstall.copyLocalJBangFiles(bin, bin.resolve("."), false);
+
+		assertThat(Files.readString(bin.resolve(platform)), is(platform));
+		assertThat(Files.readString(bin.resolve(fallback)), is(fallback));
 	}
 
 	@Test

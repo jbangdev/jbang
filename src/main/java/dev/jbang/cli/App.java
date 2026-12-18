@@ -269,11 +269,6 @@ public class App extends BaseCommand {
 						// Keep the running files in place so copyJBangFiles can stage Windows updates.
 						Path fromDir = urlsDir.resolve("jbang").resolve("bin");
 						copyJBangFiles(fromDir, binDir, useNative);
-						if (!useNative) {
-							removeOldNative(binDir.resolve(getNativeBinaryName()));
-						}
-						// Neither distribution ships the generic fallback.
-						removeOldNative(binDir.resolve(Util.isWindows() ? "jbang.bin.exe" : "jbang.bin"));
 						return 0;
 					});
 				} else {
@@ -352,7 +347,6 @@ public class App extends BaseCommand {
 				Util.warnMsg("Native binary " + getNativeBinaryName() + " not found in " + from
 						+ ", installing the jar only");
 				useNative = false;
-				removeOldNative(to.resolve(getNativeBinaryName()));
 			}
 			copyJBangFiles(from, to, useNative);
 		}
@@ -404,6 +398,13 @@ public class App extends BaseCommand {
 			});
 			if (Util.isWindows() && Util.getShell() != Util.Shell.cmd) {
 				replaceStagedCmdLauncher(to);
+			}
+			// An offline reinstall can use the installation itself as its source.
+			if (!Files.isSameFile(from, to)) {
+				if (!useNative) {
+					removeOldNative(to.resolve(getNativeBinaryName()));
+				}
+				removeOldNative(to.resolve(Util.isWindows() ? "jbang.bin.exe" : "jbang.bin"));
 			}
 		}
 
