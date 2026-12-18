@@ -29,7 +29,7 @@ class TestCmdScriptInstallPath extends AbstractScriptTest {
 	private static final Path CMD_SCRIPT = Paths.get("src/main/scripts/jbang.cmd").toAbsolutePath();
 
 	@ParameterizedTest
-	@ValueSource(strings = { "plain", "John Doe", "O'Brien" })
+	@ValueSource(strings = { "plain", "John Doe", "O'Brien", "O'Brien (Work)" })
 	void downloadsJBangWhenJarIsMissing(String folder) throws Exception {
 		wm.stubFor(WireMock.get(WireMock.urlEqualTo("/jbang.zip"))
 			.willReturn(WireMock.aResponse().withStatus(200).withBody(createJbangZip())));
@@ -48,12 +48,11 @@ class TestCmdScriptInstallPath extends AbstractScriptTest {
 	}
 
 	/**
-	 * The JDK download URL can't be redirected to WireMock, so a stand-in for
-	 * jbang.ps1 records how the real jbang.cmd calls it. Its exit code makes
-	 * jbang.cmd stop there.
+	 * The stand-in checks the exact arguments and exit code at the CMD to
+	 * PowerShell boundary. TestScriptJdkBootstrap covers the JDK download.
 	 */
 	@ParameterizedTest
-	@ValueSource(strings = { "plain", "John Doe", "O'Brien" })
+	@ValueSource(strings = { "plain", "John Doe", "O'Brien", "O'Brien (Work)" })
 	void installsJdkWhenNoneIsFound(String folder) throws Exception {
 		Path bin = installCmdScript(folder);
 		Files.createFile(bin.resolve("jbang.jar"));
