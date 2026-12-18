@@ -16,6 +16,10 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
@@ -610,6 +614,64 @@ public class TestBuilder extends BaseTest {
 			return new IntegrationResult(null, null, null);
 		}, null, null);
 		assertThat(integrationStepCalled.get(), is(false));
+	}
+
+	/**
+	 * Two builds of the same script build into the same folder, so they must not
+	 * run at the same time: the second waits for the first (#2445).
+	 */
+	@Test
+	void testConcurrentBuildsOfTheSameScriptDontOverlap() throws Exception {
+		Path foo = examplesTestFolder.resolve("helloworld.java").toAbsolutePath();
+		AtomicInteger building = new AtomicInteger();
+		AtomicInteger maxBuilding = new AtomicInteger();
+		List<Callable<CmdGeneratorBuilder>> builds = Arrays.asList(
+				stubbedBuild(foo, building, maxBuilding),
+				stubbedBuild(foo, building, maxBuilding));
+
+		ExecutorService pool = Executors.newFixedThreadPool(builds.size());
+		try {
+			for (Future<CmdGeneratorBuilder> f : pool.invokeAll(builds)) {
+				f.get();
+			}
+		} finally {
+			pool.shutdownNow();
+		}
+		assertThat(maxBuilding.get(), is(1));
+	}
+
+	private Callable<CmdGeneratorBuilder> stubbedBuild(Path src, AtomicInteger building, AtomicInteger maxBuilding) {
+		Project prj = Project.builder().build(src.toString());
+		BuildContext ctx = BuildContext.forProject(prj);
+		AppBuilder builder = new JavaSource.JavaAppBuilder(ctx) {
+			@Override
+			protected Builder<Project> getCompileBuildStep() {
+				return () -> {
+					maxBuilding.accumulateAndGet(building.incrementAndGet(), Math::max);
+					try {
+						// long enough for the other build to start
+						Thread.sleep(500);
+					} catch (InterruptedException e) {
+						Thread.currentThread().interrupt();
+					}
+					return prj;
+				};
+			}
+
+			@Override
+			protected Builder<IntegrationResult> getIntegrationBuildStep() {
+				return () -> new IntegrationResult(null, null, null);
+			}
+
+			@Override
+			protected Builder<Project> getJarBuildStep() {
+				return () -> {
+					building.decrementAndGet();
+					return prj;
+				};
+			}
+		}.setFresh(true);
+		return builder::build;
 	}
 
 	private void runBuild(BuildContext ctx, BiConsumer<BuildContext, List<String>> compileStep,
