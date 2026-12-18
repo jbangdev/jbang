@@ -406,7 +406,7 @@ public abstract class Directives {
 			List<String> refs = Util.explode(source, baseDir, fileReference.getKey());
 			return refs.stream()
 				.map(s -> {
-					if (Util.isValidPath(s)) {
+					if (!Util.isURL(s) && Util.isValidPath(s)) {
 						Path base = Util.basePathWithoutPattern(fileReference.getKey());
 						Path sub = base.relativize(Paths.get(s)).getParent();
 						if (sub != null) {
@@ -428,7 +428,7 @@ public abstract class Directives {
 			List<String> refs = Util.explode(source, baseDir, filePattern);
 			return refs.stream()
 				.map(s -> {
-					if (Util.isValidPath(s)) {
+					if (!Util.isURL(s) && Util.isValidPath(s)) {
 						Path base = Util.basePathWithoutPattern(filePattern);
 						Path sub = base.relativize(Paths.get(s)).getParent();
 						if (sub != null) {
