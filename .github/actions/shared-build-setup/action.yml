@@ -80,9 +80,3 @@ runs:
           # restore even if the runner already has a Gradle User Home
           cache-overwrite-existing: true
           add-job-summary: ${{ inputs.add-job-summary }}
-    - name: Setup tmate session
-      uses: mxschmitt/action-tmate@v3.23
-      if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.debug_enabled }}
-      with:
-        limit-access-to-actor: true
-        detached: ${{ github.event.inputs.debug_detached }}

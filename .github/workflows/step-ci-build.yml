@@ -56,16 +56,6 @@ name: step-ci-build
 on:
   workflow_dispatch:
     inputs: &inputs
-      debug_enabled:
-        description: 'Run the build with tmate debugging enabled (https://github.com/marketplace/actions/debugging-with-tmate)'
-        required: false
-        type: boolean
-        default: false
-      debug_detached:
-        description: 'Run tmate debugging in detached mode'
-        required: false
-        type: boolean
-        default: true
       skip_tests:
         description: 'Skip all test jobs (tests, integration tests, smoke tests)'
         required: false
