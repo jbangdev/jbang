@@ -81,6 +81,12 @@ public class Catalog {
 	private String description;
 	public transient ResourceRef catalogRef;
 
+	private Catalog() {
+		// Used by Gson when deserializing; a no-args constructor means Gson
+		// doesn't need sun.misc.Unsafe (absent on jlink'ed runtimes without
+		// the jdk.unsupported module)
+	}
+
 	public Catalog(String baseRef, String description, ResourceRef catalogRef, Map<String, CatalogRef> catalogs,
 			Map<String, Alias> aliases, Map<String, Template> templates) {
 		this.baseRef = baseRef;
