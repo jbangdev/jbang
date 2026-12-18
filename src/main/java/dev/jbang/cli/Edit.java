@@ -206,7 +206,7 @@ public class Edit extends BaseCommand {
 			if (!live) {
 				out.println(projectPathString);
 			} else {
-				Path orginalFile = prj.getResourceRef().getFile();
+				Path orginalFile = resolveEditableTarget(prj.getResourceRef());
 				if (!Files.exists(orginalFile)) {
 					throw new ExitException(ExitException.EXIT_UNEXPECTED_STATE,
 							"Cannot live edit " + prj.getResourceRef().getOriginalResource());
@@ -465,9 +465,37 @@ public class Edit extends BaseCommand {
 		Util.infoMsg(msg);
 	}
 
+	/**
+	 * When a local script without a recognized source extension was copied to the
+	 * script cache by {@code RenamingScriptResourceResolver}, prefer linking the
+	 * original file on disk so edits made in the IDE reach the user's file. Scripts
+	 * starting with {@code #!} stay pointed at the shebang-stripped cache copy.
+	 */
+	static Path resolveEditableTarget(ResourceRef ref) {
+		Path resolved = ref.getFile().toAbsolutePath();
+		String originalResource = ref.getOriginalResource();
+		if (originalResource == null || ref.isURL() || ref.isClasspath() || ref.isStdin()) {
+			return resolved;
+		}
+		Path scriptsCacheDir = Settings.getCacheDir(Cache.CacheClass.scripts).toAbsolutePath().normalize();
+		if (!resolved.normalize().startsWith(scriptsCacheDir)) {
+			return resolved;
+		}
+		try {
+			Path candidate = Util.getCwd().resolve(originalResource).normalize().toAbsolutePath();
+			if (Files.isRegularFile(candidate) && !Files.isSameFile(candidate, resolved)
+					&& !Util.readString(candidate).startsWith("#!")) {
+				return candidate;
+			}
+		} catch (InvalidPathException | IOException e) {
+			verboseMsg("Could not resolve original file for " + originalResource + ": " + e.getMessage());
+		}
+		return resolved;
+	}
+
 	/** Create Project to use for editing **/
 	Path createProjectForLinkedEdit(Project prj, List<String> arguments, boolean reload) throws IOException {
-		Path originalFile = prj.getResourceRef().getFile();
+		Path originalFile = resolveEditableTarget(prj.getResourceRef());
 
 		List<String> dependencies = prj.getMainSourceSet().getDependencies();
 		String cp = BuildContext.forProject(prj).resolveClassPath().getClassPath();
@@ -517,7 +545,7 @@ public class Edit extends BaseCommand {
 			} else {
 				linkFile = srcDir.resolve(sourceRef.getFile().getFileName());
 			}
-			Path destFile = sourceRef.getFile().toAbsolutePath();
+			Path destFile = resolveEditableTarget(sourceRef);
 			Util.createLink(linkFile, destFile);
 		}
 
