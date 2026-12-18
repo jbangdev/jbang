@@ -53,6 +53,7 @@ public class VersionChecker {
 			if (Util.runningManagedJBang()) {
 				String latestVersion = retrieveLatestVersionAsync().get();
 				if (!checkForUpdate || isNewer(latestVersion)) {
+					informed = true;
 					return true;
 				} else if (checkForUpdate) {
 					inform(latestVersion, false);
