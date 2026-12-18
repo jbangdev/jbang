@@ -2,6 +2,7 @@ package dev.jbang.cli;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
@@ -113,6 +114,45 @@ public class TestApp extends BaseTest {
 		assertThat(App.AppInstall.getJBangUrl(true),
 				equalTo("https://www.jbang.dev/releases/latest/download/jbang-"
 						+ App.AppInstall.getNativeBinaryName().replace("jbang.bin-", "").replace(".exe", "") + ".zip"));
+	}
+
+	@Test
+	void testJBangUpdateUrlHonorsDownloadBaseUrl() {
+		environmentVariables.set(Settings.ENV_DOWNLOAD_BASEURL, "http://mirror.example/jbang//");
+		assertThat(App.AppInstall.getJBangUrl(false),
+				equalTo("http://mirror.example/jbang/latest/download/jbang.zip"));
+	}
+
+	@Test
+	void testDownloadJBangFallsBackWhenNoNativeBundle() throws IOException {
+		stubJBangDownload(false);
+		environmentVariables.set(Settings.ENV_USE_NATIVE, "true");
+		String nativePath = URI.create(App.AppInstall.getJBangUrl(true)).getPath();
+		globalwms.stubFor(get(urlEqualTo(nativePath)).willReturn(aResponse().withStatus(404)));
+		Path bin = Files.createDirectories(Settings.getConfigBinDir());
+		Path nativeFile = Files.writeString(bin.resolve(App.AppInstall.getNativeBinaryName()), "old");
+
+		App.AppInstall.installJBang(true);
+
+		globalwms.verify(1, getRequestedFor(urlEqualTo(nativePath)));
+		assertThat(Files.readString(bin.resolve("jbang.jar")), is("new jbang.jar"));
+		assertThat(Files.exists(nativeFile), is(false));
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 403, 503 })
+	void testDownloadJBangKeepsNativeInstallOnError(int status) throws IOException {
+		stubJBangDownload(false);
+		environmentVariables.set(Settings.ENV_USE_NATIVE, "true");
+		String nativePath = URI.create(App.AppInstall.getJBangUrl(true)).getPath();
+		globalwms.stubFor(get(urlEqualTo(nativePath)).willReturn(aResponse().withStatus(status)));
+		Path bin = Files.createDirectories(Settings.getConfigBinDir());
+		Path nativeFile = Files.writeString(bin.resolve(App.AppInstall.getNativeBinaryName()), "old");
+
+		assertThrows(RuntimeException.class, () -> App.AppInstall.installJBang(true));
+
+		globalwms.verify(0, getRequestedFor(urlEqualTo("/latest/download/jbang.zip")));
+		assertThat(Files.readString(nativeFile), is("old"));
 	}
 
 	@Test

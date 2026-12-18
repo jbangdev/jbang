@@ -12,7 +12,7 @@ javaVersion=${JBANG_DEFAULT_JAVA_VERSION:-17}
 # Base URL for downloading JBang releases.
 # Override for testing or corporate mirrors.
 # Example: JBANG_DOWNLOAD_BASEURL=http://localhost:18080
-jbangDownloadBaseUrl=${JBANG_DOWNLOAD_BASEURL:-https://github.com/jbangdev/jbang/releases}
+jbangDownloadBaseUrl=${JBANG_DOWNLOAD_BASEURL:-https://www.jbang.dev/releases}
 
 # Base URL for downloading the bootstrap JDK (foojay Disco API).
 # Override for testing or corporate mirrors.
@@ -39,21 +39,47 @@ script_dir() {
   echo "$dir"
 }
 
+# release_url <bundle> - URL of a JBang release asset, honoring
+# JBANG_DOWNLOAD_BASEURL and JBANG_DOWNLOAD_VERSION
+release_url() {
+  if [ -z "$JBANG_DOWNLOAD_VERSION" ]; then
+    echo "${jbangDownloadBaseUrl}/latest/download/$1"
+  else
+    # Numeric versions get a 'v' prefix (e.g. 0.120.0 -> v0.120.0); named
+    # release tags (e.g. 'early-access', '1.0.0-rc1') are used as-is.
+    case "$JBANG_DOWNLOAD_VERSION" in
+      *[!0-9.]*) echo "${jbangDownloadBaseUrl}/download/$JBANG_DOWNLOAD_VERSION/$1" ;;
+      *)         echo "${jbangDownloadBaseUrl}/download/v$JBANG_DOWNLOAD_VERSION/$1" ;;
+    esac
+  fi
+}
+
+# download <url> <file> [native]
 download() {
   local attempt=0
   local maxAttempts=$((downloadRetry + 1))
+  local headers line
+  httpStatus=
   while true; do
     attempt=$((attempt + 1))
     if [ -x "$(command -v curl)" ]; then
-      curl -sLf -o "$2" "$1"
+      httpStatus=$(curl -sLf -w '%{http_code}' -o "$2" "$1")
       retval=$?
     elif [ -x "$(command -v wget)" ]; then
-      wget -q -O "$2" "$1"
+      headers=$(wget -S -O "$2" "$1" 2>&1)
       retval=$?
+      # Use the final response after redirects.
+      httpStatus=
+      while read -r line; do
+        if [[ $line =~ ^(HTTP/[^[:space:]]+|:status:)[[:space:]]+([0-9]+) ]]; then
+          httpStatus=${BASH_REMATCH[2]}
+        fi
+      done <<< "$headers"
     else
       echo "Error: curl or wget not found, please make sure one of them is installed" 1>&2
       exit 1
     fi
+    if [[ $3 == native && $httpStatus == 404 ]]; then break; fi
     if [ $retval -eq 0 ] || [ $attempt -ge $maxAttempts ]; then
       break
     fi
@@ -319,28 +345,29 @@ if [[ -z "$binaryPath" ]]; then
 fi
 if [[ -z "$binaryPath" && -z "$jarPath" ]]; then
   if [[ ! -f "$JBDIR/bin/jbang.jar" || ! -f "$JBDIR/bin/jbang" ]]; then
-    if [[ "$JBANG_USE_NATIVE" == "true" ]]; then
-      bundleName="jbang-${os}-${native_arch}.tar"
-    else
-      bundleName="jbang.tar"
-    fi
     mkdir -p "$TDIR/urls"
+    retval=1
     if [ -n "$JBANG_DOWNLOAD_URL" ]; then
-      jburl="$JBANG_DOWNLOAD_URL";
-    elif [ -z "$JBANG_DOWNLOAD_VERSION" ]; then
-      jburl="${jbangDownloadBaseUrl}/latest/download/$bundleName";
+      jburl="$JBANG_DOWNLOAD_URL"
+    elif [[ "$JBANG_USE_NATIVE" == "true" ]]; then
+      jburl=$(release_url "jbang-${os}-${native_arch}.tar")
+      echo "Downloading JBang ${JBANG_DOWNLOAD_VERSION:-latest} from $jburl..." 1>&2
+      download "$jburl" "$TDIR/urls/jbang.tar" native
+      if [[ $httpStatus == 404 ]]; then
+        echo "WARNING: No native JBang bundle available for ${os}-${native_arch}, falling back to the jar" 1>&2
+        jburl=$(release_url "jbang.tar")
+      elif [ $retval -ne 0 ]; then
+        echo "Error downloading JBang from $jburl" 1>&2
+        exit $retval
+      fi
     else
-      # Numeric versions get a 'v' prefix (e.g. 0.120.0 -> v0.120.0); named
-      # release tags (e.g. 'early-access', '1.0.0-rc1') are used as-is.
-      case "$JBANG_DOWNLOAD_VERSION" in
-        *[!0-9.]*) jbtag="$JBANG_DOWNLOAD_VERSION" ;;
-        *)         jbtag="v$JBANG_DOWNLOAD_VERSION" ;;
-      esac
-      jburl="${jbangDownloadBaseUrl}/download/$jbtag/$bundleName";
+      jburl=$(release_url "jbang.tar")
     fi
-    echo "Downloading JBang ${JBANG_DOWNLOAD_VERSION:-latest} from $jburl..." 1>&2
-    download "$jburl" "$TDIR/urls/jbang.tar"
-    if [ $retval -ne 0 ]; then echo "Error downloading JBang from $jburl" 1>&2; exit $retval; fi
+    if [ $retval -ne 0 ]; then
+      echo "Downloading JBang ${JBANG_DOWNLOAD_VERSION:-latest} from $jburl..." 1>&2
+      download "$jburl" "$TDIR/urls/jbang.tar"
+      if [ $retval -ne 0 ]; then echo "Error downloading JBang from $jburl" 1>&2; exit $retval; fi
+    fi
     echo "Installing JBang..." 1>&2
     rm -rf "$TDIR/urls/jbang"
     # read from stdin, GNU tar takes a file name like C:\... for a remote archive

@@ -198,6 +198,39 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 		}
 
 		@Test
+		void retriesNativeServerErrorWithoutFallingBack() throws Exception {
+			String nativePath = "/latest/download/jbang-" + detectOs() + "-" + detectArch() + ".tar";
+			wm.stubFor(WireMock.get(WireMock.urlEqualTo(nativePath)).willReturn(WireMock.aResponse().withStatus(503)));
+			Map<String, String> env = bashEnv(true);
+			env.put("JBANG_DOWNLOAD_RETRY", "1");
+
+			RunResult result = runProcess(bashCmd("version"), env);
+
+			assertTrue(result.exitCode != 0, result.stderr);
+			wm.verify(2, WireMock.getRequestedFor(WireMock.urlEqualTo(nativePath)));
+			wm.verify(0, WireMock.getRequestedFor(WireMock.urlEqualTo("/latest/download/jbang.tar")));
+		}
+
+		@Test
+		void fallsBackToGenericBundleWhenNoNativeBundle() throws Exception {
+			String nativePath = "/latest/download/jbang-" + detectOs() + "-" + detectArch() + ".tar";
+			wm.stubFor(WireMock.get(WireMock.urlEqualTo("/latest/download/jbang.tar"))
+				.willReturn(WireMock.aResponse().withStatus(200).withBody(createJbangTar())));
+
+			Map<String, String> env = bashEnv(true);
+			// a missing native bundle must not be retried
+			env.put("JBANG_DOWNLOAD_RETRY", "1");
+			RunResult result = runProcess(bashCmd("version"), env);
+
+			wm.verify(1, WireMock.getRequestedFor(WireMock.urlEqualTo(nativePath)));
+			wm.verify(WireMock.getRequestedFor(WireMock.urlEqualTo("/latest/download/jbang.tar")));
+			assertTrue(result.stderr.contains("No native JBang bundle available"),
+					"expected fallback warning, stderr: " + result.stderr);
+			assertFalse(result.stderr.contains("Error downloading JBang"),
+					"fallback download should have succeeded, stderr: " + result.stderr);
+		}
+
+		@Test
 		void downloadUrlOverrideIgnoresNativeFlag() throws Exception {
 			byte[] tar = createJbangTar();
 			wm.stubFor(WireMock.get(WireMock.urlEqualTo("/custom/my-jbang.tar"))
@@ -439,6 +472,39 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 			} finally {
 				binDir.toFile().setWritable(true);
 			}
+		}
+
+		@Test
+		void retriesNativeServerErrorWithoutFallingBack() throws Exception {
+			String nativePath = "/latest/download/jbang-windows-" + psArch() + ".zip";
+			wm.stubFor(WireMock.get(WireMock.urlEqualTo(nativePath)).willReturn(WireMock.aResponse().withStatus(503)));
+			Map<String, String> env = psEnv(true);
+			env.put("JBANG_DOWNLOAD_RETRY", "1");
+
+			RunResult result = runProcess(psCmd("version"), env);
+
+			assertTrue(result.exitCode != 0, result.stderr);
+			wm.verify(2, WireMock.getRequestedFor(WireMock.urlEqualTo(nativePath)));
+			wm.verify(0, WireMock.getRequestedFor(WireMock.urlEqualTo("/latest/download/jbang.zip")));
+		}
+
+		@Test
+		void fallsBackToGenericBundleWhenNoNativeBundle() throws Exception {
+			String nativePath = "/latest/download/jbang-windows-" + psArch() + ".zip";
+			wm.stubFor(WireMock.get(WireMock.urlEqualTo("/latest/download/jbang.zip"))
+				.willReturn(WireMock.aResponse().withStatus(200).withBody(createJbangZip())));
+
+			Map<String, String> env = psEnv(true);
+			// a missing native bundle must not be retried
+			env.put("JBANG_DOWNLOAD_RETRY", "1");
+			RunResult result = runProcess(psCmd("version"), env);
+
+			wm.verify(1, WireMock.getRequestedFor(WireMock.urlEqualTo(nativePath)));
+			wm.verify(WireMock.getRequestedFor(WireMock.urlEqualTo("/latest/download/jbang.zip")));
+			assertTrue(result.stderr.contains("No native JBang bundle available"),
+					"expected fallback warning, stderr: " + result.stderr);
+			assertFalse(result.stderr.contains("Error downloading JBang"),
+					"fallback download should have succeeded, stderr: " + result.stderr);
 		}
 
 		@Test

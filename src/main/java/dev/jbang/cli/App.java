@@ -93,8 +93,6 @@ public class App extends BaseCommand {
 	@CommandDefinition(name = "install", description = "Install a script as a command.")
 	public static class AppInstall extends BaseBuildCommand {
 
-		private static final String jbangDownloadBaseUrl = "https://www.jbang.dev/releases/latest/download/";
-
 		@Mixin
 		RunMixin runMixin;
 
@@ -262,13 +260,25 @@ public class App extends BaseCommand {
 					Util.withCacheEvict(() -> {
 						// Download JBang and unzip to ~/.jbang/bin/
 						Util.infoMsg("Downloading and installing jbang...");
-						Path zipFile = NetUtil.downloadAndCacheFile(getJBangUrl(useNative));
+						boolean nativeBundle = useNative;
+						Path zipFile;
+						try {
+							zipFile = NetUtil.downloadAndCacheFile(getJBangUrl(nativeBundle));
+						} catch (NetUtil.HttpNotFoundException e) {
+							if (!nativeBundle) {
+								throw e;
+							}
+							Util.warnMsg("No native JBang bundle available for " + getNativePlatform()
+									+ ", falling back to the jar");
+							nativeBundle = false;
+							zipFile = NetUtil.downloadAndCacheFile(getJBangUrl(false));
+						}
 						Path urlsDir = Settings.getCacheDir(Cache.CacheClass.urls);
 						Util.deletePath(urlsDir.resolve("jbang"), true);
 						UnpackUtil.unpack(zipFile, urlsDir);
 						// Keep the running files in place so copyJBangFiles can stage Windows updates.
 						Path fromDir = urlsDir.resolve("jbang").resolve("bin");
-						copyJBangFiles(fromDir, binDir, useNative);
+						copyJBangFiles(fromDir, binDir, nativeBundle);
 						return 0;
 					});
 				} else {
@@ -296,7 +306,8 @@ public class App extends BaseCommand {
 		}
 
 		static String getJBangUrl(boolean useNative) {
-			return jbangDownloadBaseUrl + (useNative ? "jbang-" + getNativePlatform() + ".zip" : "jbang.zip");
+			return Settings.getDownloadBaseUrl() + "/latest/download/"
+					+ (useNative ? "jbang-" + getNativePlatform() + ".zip" : "jbang.zip");
 		}
 
 		static String getNativeBinaryName() {
