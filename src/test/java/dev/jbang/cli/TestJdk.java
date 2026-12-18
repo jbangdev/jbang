@@ -33,6 +33,8 @@ import dev.jbang.BaseTest;
 import dev.jbang.Cache;
 import dev.jbang.ExitException;
 import dev.jbang.Settings;
+import dev.jbang.catalog.Alias;
+import dev.jbang.catalog.CatalogUtil;
 import dev.jbang.util.JavaUtil;
 import dev.jbang.util.Util;
 
@@ -311,6 +313,68 @@ public class TestJdk extends BaseTest {
 		Arrays.asList(11, 14, 17).forEach(TestJdk::createMockJdk);
 
 		CaptureResult<Integer> result = checkedRun(withProviders("jdk", "java-env", "16+"));
+
+		assertThat(result.result, equalTo(SUCCESS_EXIT));
+		assertThat(result.normalizedOut(), containsString("cache" + File.separator + "jdks" + File.separator + "17"));
+	}
+
+	@Test
+	void testJavaEnvWithScriptRef() throws Exception {
+		Arrays.asList(11, 14, 17).forEach(TestJdk::createMockJdk);
+
+		Path script = jbangTempDir.resolve("myapp.java");
+		Util.writeString(script, "//JAVA 17\nclass myapp { public static void main(String... a) {} }\n");
+
+		CaptureResult<Integer> result = checkedRun(withProviders("jdk", "java-env", script.toString()));
+
+		assertThat(result.result, equalTo(SUCCESS_EXIT));
+		assertThat(result.normalizedOut(), containsString("cache" + File.separator + "jdks" + File.separator + "17"));
+	}
+
+	@Test
+	void testJavaEnvWithScriptRefNoJavaDirective() throws Exception {
+		Arrays.asList(11, 14, 17).forEach(TestJdk::createMockJdk);
+
+		Path script = jbangTempDir.resolve("myapp.java");
+		Util.writeString(script, "class myapp { public static void main(String... a) {} }\n");
+
+		CaptureResult<Integer> result = checkedRun(withProviders("jdk", "java-env", script.toString()));
+
+		assertThat(result.result, equalTo(SUCCESS_EXIT));
+		assertThat(result.normalizedOut(),
+				containsString(File.separator + "currentjdk" + File.separator + "bin" + File.pathSeparator));
+	}
+
+	@Test
+	void testJavaEnvWithJarRef() throws Exception {
+		Arrays.asList(11, 14, 17).forEach(TestJdk::createMockJdk);
+
+		Path jar = jbangTempDir.resolve("myapp.jar");
+		try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(jar))) {
+			zip.putNextEntry(new ZipEntry("META-INF/MANIFEST.MF"));
+			zip.write(("Manifest-Version: 1.0\nMain-Class: myapp\nBuild-Jdk: 17.0.5\n\n")
+				.getBytes(StandardCharsets.UTF_8));
+			zip.closeEntry();
+		}
+
+		CaptureResult<Integer> result = checkedRun(withProviders("jdk", "java-env", jar.toString()));
+
+		assertThat(result.result, equalTo(SUCCESS_EXIT));
+		assertThat(result.normalizedOut(), containsString("cache" + File.separator + "jdks" + File.separator + "17"));
+	}
+
+	@Test
+	void testJavaEnvWithAliasRef() throws Exception {
+		Arrays.asList(11, 14, 17).forEach(TestJdk::createMockJdk);
+
+		Path script = cwdDir.resolve("myapp.java");
+		Util.writeString(script, "class myapp { public static void main(String... a) {} }\n");
+		CatalogUtil.addNearestAlias("myalias",
+				new Alias(script.toString(), null, null, null, null, null, null, null, null, null, "17", null, null,
+						null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+						null));
+
+		CaptureResult<Integer> result = checkedRun(withProviders("jdk", "java-env", "myalias"));
 
 		assertThat(result.result, equalTo(SUCCESS_EXIT));
 		assertThat(result.normalizedOut(), containsString("cache" + File.separator + "jdks" + File.separator + "17"));
