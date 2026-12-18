@@ -299,6 +299,75 @@ class TestAeshParsing extends BaseTest {
 		assertThat(run.dependencyInfoMixin.properties, is(aMapWithSize(2)));
 	}
 
+	// Issue #2357: -D key with a dot (e.g. -Dfoo.bar=baz) must be accepted
+	@Test
+	void testPropertyOptionDottedKey() {
+		Run run = JBang.parseCommand("run", "-Dcasciian.animations=false", "test.java");
+		assertThat(run.dependencyInfoMixin.properties, hasEntry("casciian.animations", "false"));
+		assertThat(run.scriptMixin.scriptOrFile, equalTo("test.java"));
+	}
+
+	@Test
+	void testPropertyOptionMultipleDotsInKey() {
+		Run run = JBang.parseCommand("run", "-Dgroovy.grape.enable=false", "test.java");
+		assertThat(run.dependencyInfoMixin.properties, hasEntry("groovy.grape.enable", "false"));
+		assertThat(run.scriptMixin.scriptOrFile, equalTo("test.java"));
+	}
+
+	// Issue #2357: PowerShell 5.1 splits -Dfoo.bar=baz at the first dot into
+	// two tokens "-Dfoo" and ".bar=baz". Reassembly must happen before aesh
+	// parsing.
+	@Test
+	void testPropertyOptionDottedKeySplitByPowershell() {
+		Run run = JBang.parseCommand("run", "-Dcasciian", ".animations=false", "test.java");
+		assertThat(run.dependencyInfoMixin.properties, hasEntry("casciian.animations", "false"));
+		assertThat(run.scriptMixin.scriptOrFile, equalTo("test.java"));
+	}
+
+	@Test
+	void testPropertyOptionMultipleDotsInKeySplitByPowershell() {
+		Run run = JBang.parseCommand("run", "-Dgroovy", ".grape.enable=false", "test.java");
+		assertThat(run.dependencyInfoMixin.properties, hasEntry("groovy.grape.enable", "false"));
+		assertThat(run.scriptMixin.scriptOrFile, equalTo("test.java"));
+	}
+
+	@Test
+	void testPropertyOptionDotInValueSplitByPowershell() {
+		Run run = JBang.parseCommand("run", "-Dfoo=bar", ".baz", "test.java");
+		assertThat(run.dependencyInfoMixin.properties, hasEntry("foo", "bar.baz"));
+		assertThat(run.scriptMixin.scriptOrFile, equalTo("test.java"));
+	}
+
+	@Test
+	void testPropertyOptionVersionValueSplitByPowershell() {
+		// -Dfoo=1.2.3 splits into "-Dfoo=1" and ".2.3" because next char after dot is
+		// digit
+		Run run = JBang.parseCommand("run", "-Dfoo=1", ".2.3", "test.java");
+		assertThat(run.dependencyInfoMixin.properties, hasEntry("foo", "1.2.3"));
+		assertThat(run.scriptMixin.scriptOrFile, equalTo("test.java"));
+	}
+
+	@Test
+	void testPropertyOptionMultipleSplitByPowershell() {
+		Run run = JBang.parseCommand("run", "-Dfoo", ".bar=1", "-Dgroovy", ".grape.enable=false", "test.java");
+		assertThat(run.dependencyInfoMixin.properties, hasEntry("foo.bar", "1"));
+		assertThat(run.dependencyInfoMixin.properties, hasEntry("groovy.grape.enable", "false"));
+		assertThat(run.scriptMixin.scriptOrFile, equalTo("test.java"));
+	}
+
+	// A dotfile path like ./script.java or .hidden/script.java must NOT be
+	// rejoined.
+	@Test
+	void testPropertyOptionNotRejoinedForPathWithSeparator() {
+		// -Dfoo followed by a path containing / must pass through as separate args.
+		// handleDefaultRun sees no -D before "./test.java" so it falls into
+		// remainingArgs
+		// as the script. This verifies the path-separator guard.
+		Run run = JBang.parseCommand("run", "-Dfoo=bar", "./test.java");
+		assertThat(run.dependencyInfoMixin.properties, hasEntry("foo", "bar"));
+		assertThat(run.scriptMixin.scriptOrFile, equalTo("./test.java"));
+	}
+
 	// --- @OptionList with valueSeparator ---
 
 	@Test
