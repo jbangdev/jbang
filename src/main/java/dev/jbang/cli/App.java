@@ -531,6 +531,15 @@ public class App extends BaseCommand {
 			return withJava;
 		}
 
+		// The saved $userPath may differ from the current process PATH.
+		static String powerShellPathCheck(Path binDir) {
+			// [char]34 avoids a literal double quote inside CMD's -Command "...".
+			return " ; $binDir = '" + binDir.toString().replace("'", "''") + "'"
+					+ " ; $entries = $userPath -split ';' | ForEach-Object {"
+					+ " $_.Trim([char]34).Replace('/', '\\').TrimEnd('\\') }"
+					+ " ; $addBin = $entries -notcontains $binDir";
+		}
+
 		public static int setup(boolean withJava, boolean force, boolean chatty) {
 			Path jdkHome = null;
 			if (withJava) {
@@ -561,12 +570,10 @@ public class App extends BaseCommand {
 				if (force || needsSetup()) {
 					// Only add to PATH if not already present in permanent user PATH
 					env += " ; $userPath = [Environment]::GetEnvironmentVariable('Path', [EnvironmentVariableTarget]::User)";
-					String quotedBin = binDir.toString().replace("'", "''");
-					env += " ; $entries = $userPath -split ';' | ForEach-Object {"
-							+ " $_.Trim([char]34).Replace('/', '\\').TrimEnd('\\') }";
-					env += " ; if ($entries -notcontains '" + quotedBin + "') {";
-					env += " [Environment]::SetEnvironmentVariable('Path', '" + quotedBin
-							+ ";' + $userPath, [EnvironmentVariableTarget]::User)";
+					env += powerShellPathCheck(binDir);
+					env += " ; if ($addBin) {";
+					env += " [Environment]::SetEnvironmentVariable('Path', $binDir + ';' + $userPath, "
+							+ "[EnvironmentVariableTarget]::User)";
 					env += " }";
 				}
 				if (!env.isEmpty()) {
