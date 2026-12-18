@@ -212,8 +212,7 @@ public class JarCmdGenerator extends BaseCmdGenerator<JarCmdGenerator> {
 
 		fullArgs.add(javacmd);
 
-		fullArgs.addAll(project.getRuntimeOptions());
-		fullArgs.addAll(runtimeOptions);
+		fullArgs.addAll(resolvedRuntimeOptions());
 		fullArgs.addAll(ctx.resolveClassPath().getAutoDectectedModuleArguments(jdk));
 		fullArgs.addAll(optionalArgs);
 

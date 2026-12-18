@@ -1631,6 +1631,10 @@ public class Util {
 		return input;
 	}
 
+	public static List<String> handleRemoteFiles(List<String> args) {
+		return args == null ? null : args.stream().map(Util::substituteRemote).collect(Collectors.toList());
+	}
+
 	public static String substituteRemote(String arg) {
 		if (arg == null) {
 			return null;
