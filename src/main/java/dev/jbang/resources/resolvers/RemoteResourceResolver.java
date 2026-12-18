@@ -50,7 +50,11 @@ public class RemoteResourceResolver implements ResourceResolver {
 						try {
 							return alwaysTrust || trusted ? fetchFromURL(ref) : fetchScriptFromUntrustedURL(ref);
 						} catch (IOException | URISyntaxException e) {
-							throw new ResourceNotFoundException(resource, "Could not download " + ref, e);
+							String msg = "Could not download " + ref;
+							if (e.getMessage() != null && !e.getMessage().isEmpty()) {
+								msg += ": " + e.getMessage();
+							}
+							throw new ResourceNotFoundException(resource, msg, e);
 						}
 					}, this);
 		}
