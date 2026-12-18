@@ -36,23 +36,15 @@ JDK version to use for running the script.
 
 *--ai-provider*=<ai-provider>::
 Provider to use (openai, openrouter, etc.) when using init with a prompt
-+
-Default: ``
 
 *--ai-api-key*=<ai-api-key>::
 API Key/token to use for the AI Provider
-+
-Default: ``
 
 *--ai-endpoint*=<ai-endpoint>::
 OpenAI compatible Endpoint to use for the AI Provider when using init with a prompt
-+
-Default: ``
 
 *--ai-model*=<ai-model>::
 Model string to use for init prompting
-+
-Default: ``
 
 *-t*, *--template*=<template>::
 Init script with a java class useful for scripting
@@ -68,6 +60,8 @@ set a system property
 
 *--deps*=<deps>::
 Add additional dependencies (Use commas to separate them).
+
+=== Global options
 
 *-h*, *--help*::
 Display this help and exit

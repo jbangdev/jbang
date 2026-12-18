@@ -13,8 +13,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import dev.jbang.BaseTest;
 import dev.jbang.ExitException;
@@ -22,6 +25,8 @@ import dev.jbang.Settings;
 import dev.jbang.catalog.Alias;
 import dev.jbang.catalog.AliasRef;
 import dev.jbang.catalog.Catalog;
+import dev.jbang.catalog.CatalogUtil;
+import dev.jbang.resources.resolvers.FileResourceResolver;
 import dev.jbang.util.Util;
 
 public class TestAlias extends BaseTest {
@@ -124,6 +129,152 @@ public class TestAlias extends BaseTest {
 	void testReadFromFile() throws IOException {
 		clearSettingsCaches();
 		assertThat(Alias.get("one"), notNullValue());
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"project, ./hello.java, real/deep/hello.java",
+			"project, ../hello.java, hello.java",
+			"real/deep, ../hello.java, real/hello.java",
+			"project/.jbang, ../hello.java, real/deep/hello.java",
+			"project/.jbang, ../../hello.java, hello.java",
+			"real/deep/.jbang, ../../hello.java, real/hello.java"
+	})
+	void testAliasResolvesFromSuppliedCatalogPath(String directory, String ref, String expected) throws IOException {
+		Path root = Util.getCwd().toRealPath();
+		Path real = Files.createDirectories(root.resolve("real/deep"));
+		Files.createDirectory(real.resolve(".jbang"));
+		createDirectoryLink(root.resolve("project"), real);
+		Files.createFile(root.resolve("hello.java"));
+		Files.createFile(root.resolve("real/hello.java"));
+		Files.createFile(real.resolve("hello.java"));
+		Path dir = root.resolve(directory);
+		Files.writeString(dir.resolve(Catalog.JBANG_CATALOG_JSON),
+				"{\"aliases\":{\"linked\":{\"script-ref\":\"" + ref + "\"}}}");
+		Alias alias = Catalog.get(dir).aliases.get("linked");
+		Path resolved = new FileResourceResolver().resolve(alias.resolve()).getFile();
+		assertThat(Files.isSameFile(resolved, root.resolve(expected)), is(true));
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"project/.jbang, real/deep, ./hello.java, ../hello.java",
+			"real/deep/.jbang, real/deep, ./hello.java, ../hello.java",
+			"project/.jbang, real/deep/sub, ../hello.java, ../hello.java",
+			"project/.jbang, real/deep/sub, ./hello.java, ../sub/hello.java",
+			"project, real/deep, ../hello.java, ../real/hello.java",
+			"project, work, ../hello.java, ../hello.java"
+	})
+	void testSaveRelativeAlias(String directory, String cwd, String ref, String expected) throws IOException {
+		Path root = Util.getCwd().toRealPath();
+		Path real = Files.createDirectories(root.resolve("real/deep"));
+		Files.createDirectories(real.resolve(".jbang"));
+		Files.createDirectories(real.resolve("sub"));
+		Files.createDirectory(root.resolve("work"));
+		createDirectoryLink(root.resolve("project"), real);
+		Path dir = root.resolve(directory);
+		Util.setCwd(root.resolve(cwd));
+		Path script = Files.createFile(Util.getCwd().resolve(ref).normalize());
+		JBang.execute("alias", "add", "-f", dir.toString(), "--name=linked", ref);
+		clearSettingsCaches();
+		Alias alias = Catalog.get(dir).aliases.get("linked");
+		assertThat(Paths.get(alias.scriptRef()), is(Paths.get(expected)));
+		Path resolved = new FileResourceResolver().resolve(alias.resolve()).getFile();
+		assertThat(Files.isSameFile(resolved, script), is(true));
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"project/.jbang, ../scripts",
+			"real/deep/.jbang, ../scripts",
+			"project, scripts"
+	})
+	void testLinkedCatalogWithBaseRef(String directory, String baseRef) throws IOException {
+		Path root = Util.getCwd().toRealPath();
+		Path real = Files.createDirectories(root.resolve("real/deep"));
+		Files.createDirectory(real.resolve(".jbang"));
+		createDirectoryLink(root.resolve("project"), real);
+		Path dir = root.resolve(directory);
+		Files.writeString(dir.resolve(Catalog.JBANG_CATALOG_JSON), "{\"base-ref\":\"" + baseRef + "\"}");
+		Path script = Files.createFile(Files.createDirectory(real.resolve("scripts")).resolve("hello.java"));
+		Util.setCwd(real);
+		JBang.execute("alias", "add", "-f", dir.toString(), "--name=linked", "scripts/hello.java");
+		clearSettingsCaches();
+		Alias alias = Catalog.get(dir).aliases.get("linked");
+		assertThat(alias.scriptRef(), is("hello.java"));
+		assertThat(Files.isSameFile(new FileResourceResolver().resolve(alias.resolve()).getFile(), script), is(true));
+	}
+
+	@Test
+	void testDiscoveryKeepsLocalBaseWhenUserCatalogLinksToIt() throws IOException {
+		Path root = Util.getCwd();
+		Path project = Files.createDirectory(root.resolve("project"));
+		Path local = Files.createDirectory(project.resolve(".jbang"));
+		Path configured = root.resolve("config");
+		createDirectoryLink(configured, local);
+		environmentVariables.set(Settings.JBANG_DIR, configured.toString());
+		Util.setCwd(project);
+		Path userScript = Files.createFile(root.resolve("hello.java"));
+		Path localScript = Files.createFile(project.resolve("hello.java"));
+		Files.writeString(local.resolve(Catalog.JBANG_CATALOG_JSON),
+				"{\"aliases\":{\"linked\":{\"script-ref\":\"../hello.java\"}}}");
+
+		assertThat(Catalog.getCatalogFile(null), is(local.resolve(Catalog.JBANG_CATALOG_JSON)));
+		FileResourceResolver resolver = new FileResourceResolver();
+		assertThat(resolver.resolve(Alias.get("linked").resolve()).getFile(), is(localScript));
+		Catalog user = Catalog.get(Settings.getUserCatalogFile());
+		assertThat(resolver.resolve(user.aliases.get("linked").resolve()).getFile(), is(userScript));
+	}
+
+	@Test
+	void testNamedCatalogThroughDirectoryLink() throws IOException {
+		Path root = Util.getCwd().toRealPath();
+		Path project = Files.createDirectory(root.resolve("project"));
+		Path link = root.resolve("link");
+		createDirectoryLink(link, Files.createDirectory(project.resolve(".jbang")));
+		Path script = Files.createFile(project.resolve("hello.java"));
+		Files.createFile(root.resolve("hello.java"));
+		Util.setCwd(project);
+		JBang.execute("alias", "add", "-f", link.toString(), "--name=linked", "./hello.java");
+		CatalogUtil.addCatalogRef(Settings.getUserCatalogFile(), "demo", link.toString(), "Linked catalog", null);
+		clearSettingsCaches();
+		Alias local = Catalog.get(link).aliases.get("linked");
+		assertThat(Paths.get(local.scriptRef()), is(Paths.get("../project/hello.java")));
+		assertThat(Files.isSameFile(new FileResourceResolver().resolve(local.resolve()).getFile(), script), is(true));
+		Alias alias = Alias.get("linked@demo");
+		assertThat(alias.scriptRef(), is(local.scriptRef()));
+		assertThat(Files.isSameFile(new FileResourceResolver().resolve(alias.resolve()).getFile(), script), is(true));
+	}
+
+	@Test
+	void testAliasFollowsRetargetedScriptLink() throws IOException {
+		Path real = Files.createDirectories(Util.getCwd().resolve("private/tmp")).toRealPath();
+		Path logical = Util.getCwd().resolve("tmp");
+		createDirectoryLink(logical, real);
+		Path current = real.resolve("current");
+		Path v1 = Files.createDirectory(real.resolve("v1"));
+		Files.createFile(v1.resolve("test.java"));
+		createDirectoryLink(current, v1);
+		Path catDir = Files.createDirectory(logical.resolve("cat"));
+		Util.setCwd(real);
+		JBang.execute("alias", "add", "-f", catDir.toString(), "--name=linked", "current/test.java");
+
+		Path v2 = Files.createDirectory(real.resolve("v2"));
+		Path updated = Files.createFile(v2.resolve("test.java"));
+		Files.delete(current);
+		createDirectoryLink(current, v2);
+		clearSettingsCaches();
+		Alias alias = Catalog.get(catDir).aliases.get("linked");
+		assertThat(Paths.get(alias.scriptRef()), is(Paths.get("../current/test.java")));
+		assertThat(Files.isSameFile(new FileResourceResolver().resolve(alias.resolve()).getFile(), updated), is(true));
+	}
+
+	private static void createDirectoryLink(Path link, Path target) {
+		try {
+			Files.createSymbolicLink(link, target);
+		} catch (IOException | UnsupportedOperationException e) {
+			Assumptions.assumeTrue(false, "symlinks not supported here: " + e);
+		}
 	}
 
 	@Test
@@ -605,6 +756,31 @@ public class TestAlias extends BaseTest {
 		Exception exception = assertThrows(IllegalArgumentException.class,
 				() -> AliasRef.parse(":1.0@catalog"));
 		assertThat(exception.getMessage(), containsString("Invalid alias"));
+	}
+
+	@Test
+	void testRemoveReportsCatalogLocation() throws Exception {
+		Path globalCatalog = jbangTempDir.resolve(Catalog.JBANG_CATALOG_JSON);
+		CaptureResult<Integer> nearestResult = captureOutput(() -> JBang.execute("alias", "remove", "one"));
+		assertThat(nearestResult.result, equalTo(ExitException.EXIT_OK));
+		assertThat(nearestResult.err, containsString("Alias 'one' removed from '" + globalCatalog + "'"));
+		assertThat(Alias.get("one"), nullValue());
+
+		Path cwd = Util.getCwd();
+		Path testFile = cwd.resolve("local.java");
+		Files.write(testFile, "// Local test".getBytes());
+		Path localCatalog = cwd.resolve(Catalog.JBANG_CATALOG_JSON);
+		JBang.execute("alias", "add", "-f", cwd.toString(), "--name=localone", testFile.toString());
+
+		CaptureResult<Integer> fileResult = captureOutput(
+				() -> JBang.execute("alias", "remove", "-f", localCatalog.toString(), "localone"));
+		assertThat(fileResult.result, equalTo(ExitException.EXIT_OK));
+		assertThat(fileResult.err, containsString("Alias 'localone' removed from '" + localCatalog + "'"));
+
+		CaptureResult<Integer> missingResult = captureOutput(() -> JBang.execute("alias", "remove", "nonexistent"));
+		assertThat(missingResult.result, equalTo(ExitException.EXIT_OK));
+		assertThat(missingResult.err, containsString("Alias 'nonexistent' not found"));
+		assertThat(missingResult.err, not(containsString("removed from")));
 	}
 
 }

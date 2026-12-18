@@ -11,6 +11,8 @@ import java.nio.file.Path;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import dev.jbang.BaseTest;
 import dev.jbang.Settings;
@@ -59,6 +61,19 @@ public class TestAliasNearestWithBaseRef extends BaseTest {
 		Files.write(cwd.resolve("dummy.java"), "// Dummy Java File".getBytes());
 		Path localScriptsDir = Files.createDirectory(cwdDir.resolve("test/scripts"));
 		Files.write(localScriptsDir.resolve("local.java"), "// Dummy Java File".getBytes());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "base-ref", "baseRef" })
+	void testAbsoluteBaseRef(String key) throws IOException {
+		Path scripts = Util.getCwd().resolve("scripts");
+		Path catalog = Util.getCwd().resolve(Catalog.JBANG_CATALOG_JSON);
+		Files.writeString(catalog, "{\"" + key + "\":\"" + scripts.toString().replace('\\', '/') + "\"}");
+		CatalogUtil.addNearestAlias("absolute", new Alias().withScriptRef("scripts/local.java"));
+		clearSettingsCaches();
+		Alias alias = Alias.get("absolute");
+		assertThat(alias.scriptRef(), equalTo("local.java"));
+		assertThat(alias.resolve(), equalTo(scripts.resolve("local.java").toString()));
 	}
 
 	@Test

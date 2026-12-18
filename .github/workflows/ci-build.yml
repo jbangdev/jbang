@@ -3,18 +3,9 @@ on:
   pull_request:
     branches:
       - main
+  # Lets the merge queue run CI on main + the queued PR(s).
+  merge_group:
   workflow_dispatch:
-    inputs: &inputs
-      debug_enabled:
-        description: 'Run the build with tmate debugging enabled (https://github.com/marketplace/actions/debugging-with-tmate)'
-        required: false
-        type: boolean
-        default: false
-      debug_detached:
-        description: 'Run tmate debugging in detached mode'
-        required: false
-        type: boolean
-        default: true
 
 concurrency:
   group: ci-build-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -25,6 +16,7 @@ jobs:
     uses: ./.github/workflows/step-ci-build.yml
     secrets: inherit
     with:
-      debug_enabled: ${{ inputs.debug_enabled || false }}
-      debug_detached: ${{ inputs.debug_detached || true }}
-      
+      # Fork PRs receive the base repository's custom properties but not its Actions variables.
+      macos: >-
+        ${{ (github.event_name != 'pull_request' || github.event.repository.custom_properties.ci_macos_on_pr == 'true') &&
+            (github.event_name != 'merge_group' || github.event.repository.custom_properties.ci_macos_on_merge_queue != 'false') }}

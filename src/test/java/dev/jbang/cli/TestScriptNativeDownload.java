@@ -5,19 +5,31 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.jar.Attributes;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
 
@@ -257,6 +269,55 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 			assertEquals(newExe, new String(Files.readAllBytes(exe), StandardCharsets.UTF_8));
 		}
 
+		/**
+		 * Windows only has an x64 native build, so Git Bash on ARM64 Windows must use
+		 * it, like jbang itself does (#2829).
+		 */
+		@Test
+		void windowsArm64BashUsesX64NativeBinary() throws Exception {
+			Path binDir = Files.createDirectories(tempSubDir("winarmbin"));
+			Path script = binDir.resolve("jbang");
+			Files.copy(BASH_SCRIPT, script, StandardCopyOption.REPLACE_EXISTING);
+			writeExecutable(binDir.resolve("jbang.bin-windows-x64.exe"), "#!/bin/sh\necho native-x64 1>&2\n");
+
+			Path shimDir = Files.createDirectories(tempSubDir("unameshim-winarm"));
+			writeExecutable(shimDir.resolve("uname"),
+					"#!/bin/sh\ncase \"$1\" in -m) echo aarch64;; *) echo MINGW64_NT-10.0-ARM64;; esac\n");
+
+			Map<String, String> env = bashEnv(true);
+			env.put("PATH", shimDir + File.pathSeparator + System.getenv("PATH"));
+
+			RunResult result = runProcess(Arrays.asList("bash", script.toString(), "version"), env);
+
+			assertTrue(result.stderr.contains("native-x64"),
+					"x64 native binary should be used, stderr: " + result.stderr);
+		}
+
+		/**
+		 * A Rosetta (x86_64) shell on Apple Silicon must find the arm64 binary that
+		 * jbang installs there (#2829).
+		 */
+		@Test
+		void rosettaBashUsesArm64NativeBinary() throws Exception {
+			Path binDir = Files.createDirectories(tempSubDir("rosettabin"));
+			Path script = binDir.resolve("jbang");
+			Files.copy(BASH_SCRIPT, script, StandardCopyOption.REPLACE_EXISTING);
+			writeExecutable(binDir.resolve("jbang.bin-mac-aarch64"), "#!/bin/sh\necho native-aarch64 1>&2\n");
+
+			Path shimDir = Files.createDirectories(tempSubDir("unameshim-rosetta"));
+			writeExecutable(shimDir.resolve("uname"),
+					"#!/bin/sh\ncase \"$1\" in -m) echo x86_64;; *) echo Darwin;; esac\n");
+			writeExecutable(shimDir.resolve("sysctl"), "#!/bin/sh\necho 1\n");
+
+			Map<String, String> env = bashEnv(true);
+			env.put("PATH", shimDir + File.pathSeparator + System.getenv("PATH"));
+
+			RunResult result = runProcess(Arrays.asList("bash", script.toString(), "version"), env);
+
+			assertTrue(result.stderr.contains("native-aarch64"),
+					"arm64 native binary should be used, stderr: " + result.stderr);
+		}
+
 		private void writeExecutable(Path file, String content) throws Exception {
 			Files.write(file, content.getBytes(StandardCharsets.UTF_8));
 			assertTrue(file.toFile().setExecutable(true), "could not make executable: " + file);
@@ -279,11 +340,8 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 		 * Returns the arch identifier used by the jbang.ps1 script. The PS1 script uses
 		 * RuntimeInformation to detect Arm64 vs x64.
 		 */
+		// Windows only has an x64 native build, also used on ARM64 (#2829)
 		private String psArch() {
-			String arch = System.getProperty("os.arch", "").toLowerCase();
-			if (arch.equals("aarch64") || arch.equals("arm64")) {
-				return "aarch64";
-			}
 			return "x64";
 		}
 
@@ -435,6 +493,84 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 			wm.verify(WireMock.getRequestedFor(WireMock.urlEqualTo("/custom/my-jbang.zip")));
 			assertTrue(!result.stderr.contains("Error downloading JBang"),
 					"download should have succeeded, stderr: " + result.stderr);
+		}
+	}
+
+	@Nested
+	@EnabledOnOs(OS.WINDOWS)
+	class CmdNativeWarning {
+
+		@Test
+		void bootstrapWithNativeEnabledWarnsOnlyOnceWhenFallingBackToJar() throws Exception {
+			Path cmdScript = Paths.get("src/main/scripts/jbang.cmd").toAbsolutePath();
+			Path scriptsDir = Files.createDirectories(tempSubDir("cmd-bootstrap-scripts"));
+			Files.copy(cmdScript, scriptsDir.resolve("jbang.cmd"), StandardCopyOption.REPLACE_EXISTING);
+			Files.copy(PS1_SCRIPT, scriptsDir.resolve("jbang.ps1"), StandardCopyOption.REPLACE_EXISTING);
+
+			byte[] zip = createRealLauncherZip(cmdScript, PS1_SCRIPT);
+			String expectedPath = "/latest/download/jbang-windows-" + detectArch() + ".zip";
+			wm.stubFor(WireMock.get(WireMock.urlEqualTo(expectedPath))
+				.willReturn(WireMock.aResponse().withStatus(200).withBody(zip)));
+
+			Map<String, String> env = psEnv(true);
+			env.put("JAVA_HOME", System.getProperty("java.home"));
+
+			RunResult result = runProcess(
+					Arrays.asList("cmd.exe", "/c", scriptsDir.resolve("jbang.cmd").toString(), "version"), env);
+
+			assertEquals(0, result.exitCode, "jbang.cmd failed, stderr: " + result.stderr);
+			assertEquals("probe ran", result.stdout.trim(), "unexpected stdout, stderr: " + result.stderr);
+			int warningCount = countOccurrences(result.stderr, "WARNING: JBang native binary");
+			assertEquals(1, warningCount,
+					"expected native binary fallback warning exactly once, stderr:\n" + result.stderr);
+		}
+
+		private byte[] createRealLauncherZip(Path cmdScript, Path ps1Script) throws IOException {
+			ByteArrayOutputStream baos = new ByteArrayOutputStream();
+			try (ZipOutputStream zip = new ZipOutputStream(baos)) {
+				zip.putNextEntry(new ZipEntry("jbang/bin/jbang.cmd"));
+				zip.write(Files.readAllBytes(cmdScript));
+				zip.closeEntry();
+
+				zip.putNextEntry(new ZipEntry("jbang/bin/jbang.ps1"));
+				zip.write(Files.readAllBytes(ps1Script));
+				zip.closeEntry();
+
+				zip.putNextEntry(new ZipEntry("jbang/bin/jbang.jar"));
+				zip.write(createProbeJarBytes());
+				zip.closeEntry();
+			}
+			return baos.toByteArray();
+		}
+
+		private byte[] createProbeJarBytes() throws IOException {
+			ByteArrayOutputStream baos = new ByteArrayOutputStream();
+			Manifest manifest = new Manifest();
+			manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+			manifest.getMainAttributes()
+				.put(Attributes.Name.MAIN_CLASS, TestPowerShellExecutionPolicy.Probe.class.getName());
+			String classResource = TestPowerShellExecutionPolicy.Probe.class.getName().replace('.', '/') + ".class";
+			try (InputStream input = TestPowerShellExecutionPolicy.Probe.class.getClassLoader()
+				.getResourceAsStream(classResource);
+					JarOutputStream jar = new JarOutputStream(baos, manifest)) {
+				if (input == null) {
+					throw new IOException("Could not find test probe class: " + classResource);
+				}
+				jar.putNextEntry(new JarEntry(classResource));
+				input.transferTo(jar);
+				jar.closeEntry();
+			}
+			return baos.toByteArray();
+		}
+
+		private int countOccurrences(String text, String needle) {
+			int count = 0;
+			int idx = 0;
+			while ((idx = text.indexOf(needle, idx)) != -1) {
+				count++;
+				idx += needle.length();
+			}
+			return count;
 		}
 	}
 }

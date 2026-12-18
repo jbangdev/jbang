@@ -2,6 +2,7 @@ package dev.jbang.catalog;
 
 import static dev.jbang.ExitException.EXIT_INVALID_INPUT;
 import static dev.jbang.ExitException.EXIT_UNEXPECTED_STATE;
+import static java.lang.Boolean.TRUE;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -80,6 +81,12 @@ public class Catalog {
 	private String description;
 	public transient ResourceRef catalogRef;
 
+	private Catalog() {
+		// Used by Gson when deserializing; a no-args constructor means Gson
+		// doesn't need sun.misc.Unsafe (absent on jlink'ed runtimes without
+		// the jdk.unsupported module)
+	}
+
 	public Catalog(String baseRef, String description, ResourceRef catalogRef, Map<String, CatalogRef> catalogs,
 			Map<String, Alias> aliases, Map<String, Template> templates) {
 		this.baseRef = baseRef;
@@ -146,6 +153,34 @@ public class Catalog {
 		return result.normalize().toString();
 	}
 
+	/**
+	 * Finds a directory shared by the catalog base and working directory, even when
+	 * a symlink gives it different names. Replaces that prefix of the script path
+	 * with the catalog's spelling before calling {@link Path#relativize}.
+	 * <p>
+	 * For example, with a base of {@code /tmp/app/.jbang} and a working directory
+	 * of {@code /private/tmp/app}, the two {@code app} directories can be the same.
+	 * Returning {@code /tmp/app/hello.java} lets us save {@code ../hello.java}
+	 * instead of climbing to the filesystem root and back through {@code /private}.
+	 * <p>
+	 * Match only the working directory and its ancestors, not links named in the
+	 * script argument. For example, {@code current/tool.java} must still follow
+	 * {@code current} when it is retargeted to a new version.
+	 *
+	 * @return the script path with the matching prefix replaced, or the original
+	 *         path if no replacement is needed or possible
+	 */
+	private static Path inCatalogTree(Path base, Path cwd, Path script) {
+		for (Path dir = base; dir != null && !script.startsWith(dir); dir = dir.getParent()) {
+			for (Path parent = cwd; parent != null && !base.startsWith(parent); parent = parent.getParent()) {
+				if (script.startsWith(parent) && Util.isSameFile(dir, parent)) {
+					return dir.resolve(parent.relativize(script));
+				}
+			}
+		}
+		return script;
+	}
+
 	String relativize(String scriptRef) {
 		if (!Util.isRemoteRef(scriptRef) && !isValidCatalogReference(scriptRef)) {
 			// If the scriptRef points to an existing file on the local filesystem
@@ -161,10 +196,11 @@ public class Catalog {
 					&& !Util.isRemoteRef(baseRef)
 					&& (!isValidName(scriptRef) || Files.isRegularFile(script))) {
 				Path base = Paths.get(baseRef);
-				if (base.getRoot().equals(script.getRoot())) {
-					scriptRef = base.relativize(script.toAbsolutePath()).normalize().toString();
+				Path target = inCatalogTree(base, cwd, script);
+				if (base.getRoot().equals(target.getRoot())) {
+					scriptRef = base.relativize(target).toString();
 				} else {
-					scriptRef = script.toAbsolutePath().normalize().toString();
+					scriptRef = target.toString();
 				}
 			}
 			if (!Util.isRemoteRef(baseRef)
@@ -324,7 +360,7 @@ public class Catalog {
 
 	static Catalog findImportedCatalogsWith(Catalog catalog, Function<Catalog, Catalog> accept) {
 		for (CatalogRef cr : catalog.catalogs.values()) {
-			if (cr.importItems() == Boolean.TRUE) {
+			if (TRUE.equals(cr.importItems())) {
 				try {
 					Catalog cat = Catalog.getByRef(cr.catalogRef());
 					Catalog result = accept.apply(cat);
@@ -503,10 +539,12 @@ public class Catalog {
 				return ref.toString();
 			}
 		} else if (!isValidCatalogReference(catalogRefString)) {
-			if (catalogRefString.endsWith("/" + JBANG_CATALOG_REPO)) {
-				return catalogRefString.substring(0, catalogRefString.length() - 14);
-			} else {
-				return catalogRefString.replace("/" + JBANG_CATALOG_REPO + "~", "~");
+			String[] parts = catalogRefString.split("~", 2);
+			String[] names = parts[0].split("/", 3);
+			if (names.length == 2 && !names[0].isEmpty()
+					&& !".".equals(names[0]) && !"..".equals(names[0])
+					&& JBANG_CATALOG_REPO.equals(names[1])) {
+				return parts.length == 2 ? names[0] + "~" + parts[1] : names[0];
 			}
 		}
 		return catalogRefString;

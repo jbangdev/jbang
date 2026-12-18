@@ -69,7 +69,7 @@ See the configuration guidelines in the link:readme.adoc#usage-on-windows[Usage 
 
 == Conventional Commits + squash and merge
 
-To make releasing as automated and fast as possible we (since 2020-09-13) use https://www.conventionalcommits.org. On Pull-request we have https://github.com/zeke/semantic-pull-requests running to sanitize that at least PR title or one commit uses the conventional commit format.
+To make releasing as automated and fast as possible we (since 2020-09-13) use https://www.conventionalcommits.org. Make sure your PR title follows the conventional commit format (e.g. `fix:`, `feat:`, `docs:`, `build:`), as it becomes the squashed commit message and thus the changelog entry. On pull requests we have https://github.com/Ezard/semantic-prs running to check that at least the PR title or one commit uses the conventional commit format.
 
 Intent is that on merge we squash to get as clean as changelog as possible.
 
@@ -99,7 +99,7 @@ You can see the current version by running `./gradlew printVersion` - if you hav
 
 For pull-requests don't try and trigger bump of a version; we'll apply that once it is time for a release.
 
-NOTE: The `dev.jbang.VersionProvider` class will show a compile error in IDE's but ignore that, the `BUILDCONFIG` class gets generated during the Gradle build.
+NOTE: The `dev.jbang.util.Util` class will show a compile error in IDE's but ignore that, the `BUILDCONFIG` class gets generated during the Gradle build.
 
 == How releases are made
 

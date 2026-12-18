@@ -32,6 +32,8 @@ import dev.jbang.BaseTest;
 import dev.jbang.ExitException;
 import dev.jbang.ai.AIProvider;
 import dev.jbang.ai.AIProviderFactory;
+import dev.jbang.catalog.Catalog;
+import dev.jbang.resources.ResourceNotFoundException;
 import dev.jbang.resources.ResourceRef;
 import dev.jbang.source.RefTarget;
 import dev.jbang.util.JavaUtil;
@@ -78,7 +80,34 @@ public class TestInit extends BaseTest {
 		int result = JBang.execute("init", "--verbose", "--template=cli", s);
 		assertThat(result, is(0));
 		assertThat(new File(s).exists(), is(true));
-		MatcherAssert.assertThat(Util.readString(x), Matchers.containsString("picocli"));
+		String content = Util.readString(x);
+		MatcherAssert.assertThat(content, Matchers.containsString("//DEPS org.aesh:aesh:"));
+		MatcherAssert.assertThat(content, Matchers.not(Matchers.containsString("picocli")));
+	}
+
+	@Test
+	void testCliCompactSourceFile(@TempDir Path outputDir) throws IOException {
+		Path x = outputDir.resolve("edit.java");
+		int result = JBang.execute("init", "--java", "25", "--template=cli", x.toString());
+		assertThat(result, is(0));
+		String content = Util.readString(x);
+		MatcherAssert.assertThat(content, Matchers.containsString("//JAVA 25"));
+		MatcherAssert.assertThat(content, Matchers.containsString("class edit implements Command"));
+		MatcherAssert.assertThat(content, Matchers.not(Matchers.containsString("public class")));
+		MatcherAssert.assertThat(content, Matchers.containsString("    void main(String... args)"));
+		MatcherAssert.assertThat(content, Matchers.containsString(".command(this)"));
+	}
+
+	@Test
+	void testCliClassicSourceFile(@TempDir Path outputDir) throws IOException {
+		Path x = outputDir.resolve("edit.java");
+		int result = JBang.execute("init", "--java", "17", "--template=cli", x.toString());
+		assertThat(result, is(0));
+		String content = Util.readString(x);
+		MatcherAssert.assertThat(content, Matchers.containsString("//JAVA 17"));
+		MatcherAssert.assertThat(content, Matchers.containsString("public class edit implements Command"));
+		MatcherAssert.assertThat(content, Matchers.containsString("public static void main(String... args)"));
+		MatcherAssert.assertThat(content, Matchers.containsString(".command(edit.class)"));
 	}
 
 	@Test
@@ -605,5 +634,57 @@ public class TestInit extends BaseTest {
 		// extension, and the reference soure also has the .tf extension
 		path = Init.resolveBaseName("template-for-{basename}.tf", "template-for-script.tf", scriptName);
 		assertThat(path.toString(), containsString("template-for-result.tf"));
+	}
+
+	@Test
+	void testTemplateUsesCatalogBaseRef() throws Exception {
+		Path cwd = Util.getCwd();
+		Path templates = Files.createDirectory(cwd.resolve("templates"));
+		Files.writeString(cwd.resolve("source.java"), "class Wrong {}");
+		Files.writeString(templates.resolve("source.java"), "class Right {}");
+		Files.writeString(cwd.resolve(Catalog.JBANG_CATALOG_JSON), "{\"base-ref\":\"templates\","
+				+ "\"templates\":{\"custom\":{\"file-refs\":{\"{filename}\":\"source.java\"}}}}");
+		Path output = cwd.resolve("result.java");
+		checkedRun("init", "--template=custom", output.toString());
+		assertThat(Files.readString(output), is("class Right {}"));
+	}
+
+	/**
+	 * A template file that was deleted after "template add" must give an error that
+	 * names the file, and not a NullPointerException (#2396).
+	 */
+	@Test
+	void testInitWithMissingTemplateFile() throws Exception {
+		Path cwd = Util.getCwd();
+		Path tpl = Files.write(cwd.resolve("gone.java.qute"), "class X {}".getBytes());
+		Path out = cwd.resolve("result.java");
+		JBang.execute("template", "add", "-f", cwd.toString(), "--name=gone-template",
+				"{filename}=" + tpl.toAbsolutePath());
+		Files.delete(tpl);
+
+		ExitException e = assertThrows(ExitException.class,
+				() -> checkedRun("init", "--template=gone-template", out.toString()));
+		assertThat(e.getMessage(), containsString("Could not find or load template"));
+		assertThat(e.getMessage(), containsString("not found at " + tpl));
+		assertThat(out.toFile().exists(), is(false));
+	}
+
+	/**
+	 * The same for a template file that is not a Qute template: it is copied, and
+	 * the error has the reason from the resolver.
+	 */
+	@Test
+	void testInitWithMissingPlainTemplateFile() throws Exception {
+		Path cwd = Util.getCwd();
+		Path tpl = Files.write(cwd.resolve("gone.java"), "class X {}".getBytes());
+		Path out = cwd.resolve("result.java");
+		JBang.execute("template", "add", "-f", cwd.toString(), "--name=gone-plain-template",
+				"{filename}=" + tpl.toAbsolutePath());
+		Files.delete(tpl);
+
+		ResourceNotFoundException e = assertThrows(ResourceNotFoundException.class,
+				() -> checkedRun("init", "--template=gone-plain-template", out.toString()));
+		assertThat(e.getMessage(), containsString("not found at " + tpl));
+		assertThat(out.toFile().exists(), is(false));
 	}
 }

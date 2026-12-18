@@ -122,6 +122,10 @@ files:
     - path: build/tmp/version.txt
     - path: build/distributions/jbang.zip
     - path: build/distributions/jbang.tar
+    # Startup scripts as standalone assets, so https://sh.jbang.dev and
+    # https://ps.jbang.dev can serve the released script instead of the main branch.
+    - path: src/main/scripts/jbang
+    - path: src/main/scripts/jbang.ps1
   globs:
     - pattern: build/distributions/jbang-*-*.zip
     - pattern: build/distributions/jbang-*-*.tar
@@ -206,7 +210,7 @@ distributions:
       active: RELEASE
       continueOnError: true
       remoteBuild: true
-      base: core18
+      base: core26
       confinement: classic
     artifacts:
       - path: build/distributions/jbang-{{projectVersion}}.zip

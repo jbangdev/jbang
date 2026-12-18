@@ -1,6 +1,8 @@
 package dev.jbang.resources.resolvers;
 
+import java.nio.file.Path;
 import java.util.Collections;
+import java.util.List;
 import java.util.function.Function;
 
 import org.jspecify.annotations.NonNull;
@@ -33,6 +35,12 @@ public class AliasResourceResolver implements ResourceResolver {
 		return String.format("Alias resolver from catalog %s using %s",
 				catalog != null ? catalog.getScriptBase() : "<none>",
 				resolverFactory.apply(null).description());
+	}
+
+	@NonNull
+	@Override
+	public List<Path> candidateFiles(String resource) {
+		return resolverFactory.apply(null).candidateFiles(resource);
 	}
 
 	@Override
