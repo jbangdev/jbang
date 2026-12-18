@@ -802,8 +802,9 @@ public class Export extends BaseCommand {
 			File dstDir = new File(dstFile.getParent());
 
 			dstDir.mkdirs();
-			InputStream ifs = this.getClass().getResourceAsStream(srcPath);
-			Files.copy(ifs, Paths.get(dstPath), StandardCopyOption.REPLACE_EXISTING);
+			try (InputStream ifs = this.getClass().getResourceAsStream(srcPath)) {
+				Files.copy(ifs, Paths.get(dstPath), StandardCopyOption.REPLACE_EXISTING);
+			}
 
 			if (Util.isWindows())
 				return;
