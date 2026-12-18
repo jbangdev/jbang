@@ -149,6 +149,35 @@ At the moment jbang supports only one bom pom; in future it should be expanded t
 For now you can workaround this by reusing a published pom that includes all the dependency management
 sections you need.
 
+=== POM dependencies (`@pom`)
+
+A `@pom` reference is a dependency on a POM, as `<type>pom</type>` is in Maven. JBang uses a POM in two ways:
+
+* Its `<dependencyManagement>` section gives versions to your other dependencies (the "BOM POM" use above).
+* The dependencies that the POM declares in `<dependencies>` go on the classpath.
+
+A pure BOM, such as `quarkus-bom`, declares no dependencies. For a BOM, `@pom` only manages versions.
+
+Some libraries publish only a POM that lists the real jars. An example is the GraalVM polyglot language modules:
+
+```java
+//DEPS org.graalvm.polyglot:js-community:24.1.2@pom
+```
+
+This puts the JavaScript engine and its jars on the classpath.
+
+You can also leave out `@pom` for such an artifact. When an artifact has no jar and its POM has
+`<packaging>pom</packaging>`, JBang uses the dependencies of the POM:
+
+```java
+//DEPS org.graalvm.polyglot:js-community:24.1.2
+```
+
+The POM file itself is never on the classpath.
+
+`jbang export maven` writes a `@pom` reference as an import in `<dependencyManagement>` and as a dependency with `<type>pom</type>`.
+`jbang export gradle` writes it as `implementation platform(...)` and as a normal `implementation` dependency.
+
 == Using links to Git sources
 
 Instead of gradle-style locators you can also use URLs to projects on GitHub, GitLab or BitBucket.
