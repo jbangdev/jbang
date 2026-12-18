@@ -14,7 +14,6 @@ concurrency:
 jobs:
   ci-build:
     uses: ./.github/workflows/step-ci-build.yml
-    secrets: inherit
     with:
       # Fork PRs receive the base repository's custom properties but not its Actions variables.
       macos: >-
