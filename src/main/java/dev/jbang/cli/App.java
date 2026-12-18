@@ -2,6 +2,7 @@ package dev.jbang.cli;
 
 import static dev.jbang.util.JavaUtil.defaultJdkManager;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -521,9 +522,22 @@ public class App extends BaseCommand {
 		}
 
 		public static boolean needsSetup() {
-			String envPath = System.getenv("PATH");
-			Path binDir = Settings.getConfigBinDir();
-			return !envPath.toLowerCase().contains(binDir.toString().toLowerCase());
+			return needsSetup(System.getenv("PATH"), Settings.getConfigBinDir());
+		}
+
+		static boolean needsSetup(String envPath, Path binDir) {
+			if (envPath == null || envPath.isEmpty()) {
+				return true;
+			}
+			for (String entry : envPath.split(File.pathSeparator)) {
+				if (Util.isWindows() && entry.length() >= 2 && entry.startsWith("\"") && entry.endsWith("\"")) {
+					entry = entry.substring(1, entry.length() - 1);
+				}
+				if (Util.isValidPath(entry) && binDir.equals(Paths.get(entry))) {
+					return false;
+				}
+			}
+			return true;
 		}
 
 		/**
@@ -542,6 +556,15 @@ public class App extends BaseCommand {
 							|| javaHome.toLowerCase().startsWith(Settings.getConfigDir().toString().toLowerCase()))
 					&& (javacCmd == null || javacCmd.startsWith(Settings.getConfigBinDir()));
 			return withJava;
+		}
+
+		// The saved $userPath may differ from the current process PATH.
+		static String powerShellPathCheck(Path binDir) {
+			// [char]34 avoids a literal double quote inside CMD's -Command "...".
+			return " ; $binDir = '" + binDir.toString().replace("'", "''") + "'"
+					+ " ; $entries = $userPath -split ';' | ForEach-Object {"
+					+ " $_.Trim([char]34).Replace('/', '\\').TrimEnd('\\') }"
+					+ " ; $addBin = $entries -notcontains $binDir";
 		}
 
 		public static int setup(boolean withJava, boolean force, boolean chatty) {
@@ -574,9 +597,10 @@ public class App extends BaseCommand {
 				if (force || needsSetup()) {
 					// Only add to PATH if not already present in permanent user PATH
 					env += " ; $userPath = [Environment]::GetEnvironmentVariable('Path', [EnvironmentVariableTarget]::User)";
-					env += " ; if ($userPath -notlike '*" + binDir + "*') {";
-					env += " [Environment]::SetEnvironmentVariable('Path', '" + binDir
-							+ ";' + $userPath, [EnvironmentVariableTarget]::User)";
+					env += powerShellPathCheck(binDir);
+					env += " ; if ($addBin) {";
+					env += " [Environment]::SetEnvironmentVariable('Path', $binDir + ';' + $userPath, "
+							+ "[EnvironmentVariableTarget]::User)";
 					env += " }";
 				}
 				if (!env.isEmpty()) {
