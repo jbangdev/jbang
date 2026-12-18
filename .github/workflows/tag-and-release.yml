@@ -206,6 +206,6 @@ jobs:
 
       - name: Start tmate session
         if: always() && needs.check-debug.outputs.debug_enabled == 'true'
-        uses: mxschmitt/action-tmate@v3.23
+        uses: mxschmitt/action-tmate@v3.24
         with:
             limit-access-to-actor: true
