@@ -45,10 +45,10 @@ if "!binaryPath!"=="" (
 )
 if "!binaryPath!"=="" if "!jarPath!"=="" (
   if not exist "%JBDIR%\bin\jbang.jar" (
-    set _JBANG_NATIVE_WARNED=1
+    set _JBANG_CMD_BOOTSTRAP=1
     powershell -NoProfile -ExecutionPolicy Bypass -NonInteractive -File "%~dp0jbang.ps1" version > nul
     if !ERRORLEVEL! NEQ 0 ( exit /b !ERRORLEVEL! )
-    set _JBANG_NATIVE_WARNED=
+    set _JBANG_CMD_BOOTSTRAP=
   )
   call "%JBDIR%\bin\jbang.cmd" %*
   exit /b %ERRORLEVEL%
@@ -88,10 +88,10 @@ if "!JAVA_EXEC!"=="" (
     rem Check if we installed a JDK before
     if not exist "%TDIR%\jdks\%javaVersion%" (
       rem If not, download and install it
-      set _JBANG_NATIVE_WARNED=1
+      set _JBANG_CMD_BOOTSTRAP=1
       powershell -NoProfile -ExecutionPolicy Bypass -NonInteractive -File "%~dp0jbang.ps1" jdk install %JBANG_DEFAULT_JAVA_VERSION%
       if !ERRORLEVEL! NEQ 0 ( exit /b !ERRORLEVEL! )
-      set _JBANG_NATIVE_WARNED=
+      set _JBANG_CMD_BOOTSTRAP=
       rem Set the current JDK
       "!JAVA_EXEC!" -jar "%jarPath%" jdk default "%javaVersion%"
     )

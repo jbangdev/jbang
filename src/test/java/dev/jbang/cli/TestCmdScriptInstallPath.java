@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,6 +46,25 @@ class TestCmdScriptInstallPath extends AbstractScriptTest {
 		assertEquals(0, result.exitCode, "stderr: " + result.stderr);
 		assertTrue(Files.exists(tempSubDir("jbdir-download").resolve("bin/jbang.jar")),
 				"JBang should be installed, stderr: " + result.stderr);
+	}
+
+	@Test
+	void stopsWhenDownloadedLauncherCannotRunTheJar() throws Exception {
+		// The archive has the real PowerShell launcher, an empty JAR and a CMD
+		// launcher that would return success if bootstrap continued.
+		wm.stubFor(WireMock.get(WireMock.urlEqualTo("/broken.zip"))
+			.willReturn(WireMock.aResponse().withBody(createJbangZip(Files.readAllBytes(PS1_SCRIPT)))));
+		Path bin = installCmdScript("O'Brien (Work)");
+		Files.copy(PS1_SCRIPT, bin.resolve("jbang.ps1"));
+		Map<String, String> env = basePsEnv("broken");
+		env.put("JAVA_HOME", System.getProperty("java.home"));
+		env.put("JBANG_DOWNLOAD_URL", wm.url("/broken.zip"));
+		env.put("JBANG_DOWNLOAD_RETRY", "0");
+
+		RunResult result = runProcess(cmdScriptCmd(bin, "version"), env);
+
+		assertTrue(Files.exists(tempSubDir("jbdir-broken").resolve("bin/jbang.jar")), result.stderr);
+		assertEquals(1, result.exitCode, result.stderr);
 	}
 
 	/**
