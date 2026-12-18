@@ -3,6 +3,7 @@ package dev.jbang.resources;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -16,9 +17,29 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import dev.jbang.BaseTest;
+import dev.jbang.resources.resolvers.RenamingScriptResourceResolver;
 import dev.jbang.util.Util;
 
 public class TestResourceResolver extends BaseTest {
+
+	@Test
+	void testDirectoryWithArchiveSuffix(@TempDir Path temp) throws IOException {
+		Path dir = Files.createDirectory(temp.resolve("example.JAR"));
+		Files.writeString(dir.resolve("main.java"), "class main {}");
+		ResourceResolver resolver = new RenamingScriptResourceResolver(null);
+		ResourceRef ref = resolver.resolve(dir.toString());
+		assertThat(ref, notNullValue());
+		assertThat(ref.getFile().getFileName().toString(), equalTo("main.java"));
+	}
+
+	@Test
+	void testScriptRenamerSkipsArchives(@TempDir Path temp) throws IOException {
+		ResourceResolver resolver = new RenamingScriptResourceResolver(null);
+		for (String name : new String[] { "lib.JAR", "app.War" }) {
+			Path archive = Files.createFile(temp.resolve(name));
+			assertThat(resolver.resolve(archive.toString()), nullValue());
+		}
+	}
 
 	@Test
 	void testResolveOrUnresolvableGivesTheResolvedRef(@TempDir Path temp) throws IOException {

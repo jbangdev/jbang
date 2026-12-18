@@ -2,6 +2,8 @@ package dev.jbang.source;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Deque;
 
 import org.jspecify.annotations.NonNull;
 
@@ -112,9 +114,17 @@ public class BuildContext {
 		if (mcp == null) {
 			DependencyResolver resolver = new DependencyResolver();
 			project.updateDependencyResolver(resolver);
-			for (Project prj : project.getSubProjects()) {
-				prj.updateDependencyResolver(resolver);
-				resolver.addClassPath(forSubProject(prj).getJarFile().toAbsolutePath().toString());
+			// Keep direct dependencies ahead of transitive ones on the class path.
+			Deque<BuildContext> pending = new ArrayDeque<>();
+			pending.add(this);
+			while (!pending.isEmpty()) {
+				BuildContext ctx = pending.removeFirst();
+				for (Project prj : ctx.project.getSubProjects()) {
+					prj.updateDependencyResolver(resolver);
+					BuildContext child = ctx.forSubProject(prj);
+					resolver.addClassPath(child.getJarFile().toAbsolutePath().toString());
+					pending.addLast(child);
+				}
 			}
 			mcp = resolver.resolve();
 		}
