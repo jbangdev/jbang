@@ -361,33 +361,34 @@ public class App extends BaseCommand {
 			if (useNative) {
 				files = Stream.concat(files, Stream.of(getNativeBinaryName()));
 			}
-			files
-				.map(Paths::get)
-				.forEach(f -> {
-					try {
-						Path fromp = from.resolve(f);
-						Path top = to.resolve(f);
-						if (Util.isWindows() && f.endsWith("jbang.cmd") && Files.isRegularFile(top)) {
-							top = top.resolveSibling(top.getFileName() + ".new");
-							Util.verboseMsg("Staging the Windows command launcher update: " + top);
-						}
-						if (f.endsWith("jbang.jar")) {
-							if (!Files.isReadable(fromp)) {
-								fromp = from.resolve(".jbang/jbang.jar");
-							}
-							if (Util.isWindows() && Files.isRegularFile(top)) {
-								top = to.resolve("jbang.jar.new");
-							}
-						} else if (Util.isWindows() && f.toString().equals(getNativeBinaryName())
-								&& Files.isRegularFile(top)) {
-							top = to.resolve(f.toString() + ".new");
-						}
-						Files.copy(fromp, top, StandardCopyOption.REPLACE_EXISTING,
-								StandardCopyOption.COPY_ATTRIBUTES);
-					} catch (IOException e) {
-						throw new ExitException(ExitException.EXIT_GENERIC_ERROR, "Could not copy " + f.toString(), e);
+			files.forEach(file -> {
+				try {
+					Path source = from.resolve(file);
+					Path target = to.resolve(file);
+					if (file.equals("jbang.jar") && !Files.isReadable(source)) {
+						source = from.resolve(".jbang/jbang.jar");
 					}
-				});
+
+					Path orphan = null;
+					if (Util.isWindows() && (file.equals("jbang.cmd") || file.equals("jbang.jar")
+							|| file.equals(getNativeBinaryName()))) {
+						Path staged = to.resolve(file + ".new");
+						if (Files.isRegularFile(target)) {
+							target = staged;
+							Util.verboseMsg("Staging Windows update: " + staged);
+						} else {
+							orphan = staged;
+						}
+					}
+					Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
+					// An old pending update would replace the fresh copy on the next launch.
+					if (orphan != null) {
+						Files.deleteIfExists(orphan);
+					}
+				} catch (IOException e) {
+					throw new ExitException(ExitException.EXIT_GENERIC_ERROR, "Could not copy " + file, e);
+				}
+			});
 			if (Util.isWindows() && Util.getShell() != Util.Shell.cmd) {
 				replaceStagedCmdLauncher(to);
 			}

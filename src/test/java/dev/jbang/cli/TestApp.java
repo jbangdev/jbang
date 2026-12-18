@@ -123,6 +123,28 @@ public class TestApp extends BaseTest {
 	}
 
 	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testFreshInstallDiscardsOrphanedWindowsUpdates(@TempDir Path tempDir) throws IOException {
+		Path from = Files.createDirectory(tempDir.resolve("from"));
+		Path to = Files.createDirectory(tempDir.resolve("to"));
+		String nativeName = App.AppInstall.getNativeBinaryName();
+		List<String> staged = Arrays.asList("jbang.cmd", "jbang.jar", nativeName);
+		for (String file : Arrays.asList("jbang", "jbang.cmd", "jbang.ps1", "jbang.jar", nativeName)) {
+			Files.writeString(from.resolve(file), "fresh " + file);
+		}
+		for (String file : staged) {
+			Files.writeString(to.resolve(file + ".new"), "stale " + file);
+		}
+
+		App.AppInstall.copyJBangFiles(from, to, true);
+
+		for (String file : staged) {
+			assertThat(Files.readString(to.resolve(file)), is("fresh " + file));
+			assertThat(to.resolve(file + ".new").toFile(), not(anExistingFile()));
+		}
+	}
+
+	@Test
 	void testCopyLocalJBangFilesFallsBackToJarWithoutNativeBinary(@TempDir Path tempDir) throws IOException {
 		Path from = Files.createDirectory(tempDir.resolve("from"));
 		Path to = tempDir.resolve("to");
