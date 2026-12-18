@@ -5,6 +5,10 @@ on:
   #  - cron: '0 3 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+  actions: write  # gh cache delete
+
 jobs:
   clear:
     name: Delete all caches

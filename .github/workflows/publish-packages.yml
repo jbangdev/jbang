@@ -6,6 +6,9 @@ on:
     
 name: publish-packages
 
+permissions:
+  contents: read
+
 jobs:   
   build:
     runs-on: ubuntu-latest
@@ -118,6 +121,9 @@ jobs:
     runs-on: windows-latest
     name: publish-choco
     continue-on-error: true
+    permissions:
+      contents: read
+      packages: write  # dotnet nuget push to GitHub Packages with the job token
     steps:
       - uses: actions/download-artifact@v8.0.2
         with:

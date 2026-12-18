@@ -13,6 +13,9 @@ concurrency:
   group: earlyaccess-release
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   ci-build:
     uses: ./.github/workflows/step-ci-build.yml
@@ -20,6 +23,8 @@ jobs:
   earlyaccess:
     needs: ci-build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # pushes the early-access tag, JReleaser uploads the release assets, gh api edits the releases
     env:
       JRELEASER_SECRETS_HINT: ${{ secrets.JRELEASER_SECRETS_HINT }}
       JRELEASER_VERSION: early-access
