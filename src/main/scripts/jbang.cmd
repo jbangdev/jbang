@@ -51,7 +51,7 @@ if "!binaryPath!"=="" if "!jarPath!"=="" (
     set _JBANG_CMD_BOOTSTRAP=
   )
   call "%JBDIR%\bin\jbang.cmd" %*
-  exit /b %ERRORLEVEL%
+  exit /b !ERRORLEVEL!
 )
 
 if not "!binaryPath!"=="" goto :run_with_cli
@@ -89,7 +89,7 @@ if "!JAVA_EXEC!"=="" (
     if not exist "%TDIR%\jdks\%javaVersion%" (
       rem If not, download and install it
       set _JBANG_CMD_BOOTSTRAP=1
-      powershell -NoProfile -ExecutionPolicy Bypass -NonInteractive -File "%~dp0jbang.ps1" jdk install %JBANG_DEFAULT_JAVA_VERSION%
+      powershell -NoProfile -ExecutionPolicy Bypass -NonInteractive -File "%~dp0jbang.ps1" jdk install %javaVersion%
       if !ERRORLEVEL! NEQ 0 ( exit /b !ERRORLEVEL! )
       set _JBANG_CMD_BOOTSTRAP=
       rem Set the current JDK

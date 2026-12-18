@@ -67,6 +67,26 @@ class TestCmdScriptInstallPath extends AbstractScriptTest {
 		assertEquals(1, result.exitCode, result.stderr);
 	}
 
+	@Test
+	void returnsInstalledLauncherExitCode() throws Exception {
+		Path bin = installCmdScript("O'Brien (Work)");
+		Map<String, String> env = basePsEnv("delegate");
+		Path installed = Files.createDirectories(Paths.get(env.get("JBANG_DIR"), "bin"));
+		Files.createFile(installed.resolve("jbang.jar"));
+		Files.writeString(installed.resolve("jbang.cmd"), "@exit /b 7\r\n");
+
+		RunResult result = runProcess(cmdScriptCmd(bin, "version"), env);
+
+		assertEquals(7, result.exitCode, result.stderr);
+	}
+
+	@Test
+	void installsDefaultJdkWhenVersionIsUnset() throws Exception {
+		Map<String, String> env = basePsEnv("jdk");
+		env.keySet().removeIf("JBANG_DEFAULT_JAVA_VERSION"::equalsIgnoreCase);
+		assertJdkInstall("O'Brien (Work)", env, "17");
+	}
+
 	/**
 	 * The stand-in checks the exact arguments and exit code at the CMD to
 	 * PowerShell boundary. TestScriptJdkBootstrap covers the JDK download.
@@ -74,12 +94,16 @@ class TestCmdScriptInstallPath extends AbstractScriptTest {
 	@ParameterizedTest
 	@ValueSource(strings = { "plain", "John Doe", "O'Brien", "O'Brien (Work)" })
 	void installsJdkWhenNoneIsFound(String folder) throws Exception {
+		Map<String, String> env = basePsEnv("jdk");
+		env.put("JBANG_DEFAULT_JAVA_VERSION", "21");
+		assertJdkInstall(folder, env, "21");
+	}
+
+	private void assertJdkInstall(String folder, Map<String, String> env, String version) throws Exception {
 		Path bin = installCmdScript(folder);
 		Files.createFile(bin.resolve("jbang.jar"));
 		Files.writeString(bin.resolve("jbang.ps1"), "[Console]::Out.Write($args -join '|')\nexit 3\n");
 
-		Map<String, String> env = basePsEnv("jdk");
-		env.put("JBANG_DEFAULT_JAVA_VERSION", "21");
 		// hide the installed JDKs
 		String system32 = Paths.get(System.getenv("SystemRoot"), "System32").toString();
 		env.keySet().removeIf("PATH"::equalsIgnoreCase);
@@ -87,7 +111,7 @@ class TestCmdScriptInstallPath extends AbstractScriptTest {
 
 		RunResult result = runProcess(cmdScriptCmd(bin, "version"), env);
 
-		assertEquals("jdk|install|21", result.stdout.trim(), "stderr: " + result.stderr);
+		assertEquals("jdk|install|" + version, result.stdout.trim(), "stderr: " + result.stderr);
 		assertEquals(3, result.exitCode, "jbang.cmd should pass on the exit code of jbang.ps1");
 	}
 
