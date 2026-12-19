@@ -70,6 +70,7 @@ if (-not (Test-Path env:JBANG_JDK_VENDOR)) {
 if (-not (Test-Path env:JBANG_DIR)) { $JBDIR="$env:userprofile\.jbang" } else { $JBDIR=$env:JBANG_DIR }
 if (-not (Test-Path env:JBANG_CACHE_DIR)) { $TDIR="$JBDIR\cache" } else { $TDIR=$env:JBANG_CACHE_DIR }
 if ($env:JBANG_CACHE_DIR_JDKS) { $JDKS_DIR=$env:JBANG_CACHE_DIR_JDKS } else { $JDKS_DIR="$TDIR\jdks" }
+if ($env:JBANG_CACHE_DIR_URLS) { $URLS_DIR=$env:JBANG_CACHE_DIR_URLS } else { $URLS_DIR="$TDIR\urls" }
 if (-not (Test-Path env:JBANG_USE_NATIVE)) { $env:JBANG_USE_NATIVE="false" }
 
 # Base URL for downloading JBang releases.
@@ -220,7 +221,7 @@ if (-not $binaryPath) {
 }
 if (-not $binaryPath -and -not $jarPath) {
   if (-not (Test-Path "$JBDIR\bin\jbang.jar") -or -not (Test-Path "$JBDIR\bin\jbang.ps1")) {
-    New-Item -ItemType Directory -Force -Path "$TDIR\urls" >$null 2>&1
+    New-Item -ItemType Directory -Force -Path "$URLS_DIR" >$null 2>&1
     $dlVersion = if ($env:JBANG_DOWNLOAD_VERSION) { $env:JBANG_DOWNLOAD_VERSION } else { 'latest' }
     $ok = $null
     if (Test-Path env:JBANG_DOWNLOAD_URL) {
@@ -228,7 +229,7 @@ if (-not $binaryPath -and -not $jarPath) {
     } elseif ($env:JBANG_USE_NATIVE -eq "true") {
         $jburl = Get-ReleaseUrl "jbang-windows-${jbang_arch}.zip"
         [Console]::Error.WriteLine("Downloading JBang $dlVersion from $jburl...")
-        $ok = Invoke-Download "$jburl" "$TDIR\urls\jbang.zip" -NativeBundle
+        $ok = Invoke-Download "$jburl" "$URLS_DIR\jbang.zip" -NativeBundle
         if ($null -eq $ok) {
             [Console]::Error.WriteLine("WARNING: No native JBang bundle available for windows-${jbang_arch}, falling back to the jar")
             $jburl = Get-ReleaseUrl "jbang.zip"
@@ -238,33 +239,33 @@ if (-not $binaryPath -and -not $jarPath) {
     }
     if ($null -eq $ok) {
         [Console]::Error.WriteLine("Downloading JBang $dlVersion from $jburl...")
-        $ok = Invoke-Download "$jburl" "$TDIR\urls\jbang.zip"
+        $ok = Invoke-Download "$jburl" "$URLS_DIR\jbang.zip"
     }
     if (-not $ok) {
-        [Console]::Error.WriteLine("Error downloading JBang from $jburl to $TDIR\urls\jbang.zip")
+        [Console]::Error.WriteLine("Error downloading JBang from $jburl to $URLS_DIR\jbang.zip")
         exit 1
     }
     [Console]::Error.WriteLine("Installing JBang...")
-    Remove-Item -LiteralPath "$TDIR\urls\jbang" -Force -Recurse -ErrorAction Ignore >$null 2>&1
+    Remove-Item -LiteralPath "$URLS_DIR\jbang" -Force -Recurse -ErrorAction Ignore >$null 2>&1
     try {
       # Windows PowerShell started (indirectly) from PowerShell 7 inherits its
       # PSModulePath and autoloads PowerShell 7's Archive module, which fails
       # there, so load the one that comes with the PowerShell we're running in
       if ($PSVersionTable.PSVersion.Major -le 5) { Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Archive') }
-      Expand-Archive -Path "$TDIR\urls\jbang.zip" -DestinationPath "$TDIR\urls"; $ok=$?
+      Expand-Archive -Path "$URLS_DIR\jbang.zip" -DestinationPath "$URLS_DIR"; $ok=$?
     } catch {
       $ok=$false
       $err=$_
     }
     if (-not ($ok)) {
-      [Console]::Error.WriteLine("Error unzipping JBang from $TDIR\urls\jbang.zip to $TDIR\urls")
+      [Console]::Error.WriteLine("Error unzipping JBang from $URLS_DIR\jbang.zip to $URLS_DIR")
       [Console]::Error.WriteLine($err)
       exit 1
     }
     New-Item -ItemType Directory -Force -Path "$JBDIR\bin" >$null 2>&1
     Remove-Item -LiteralPath "$JBDIR\bin\jbang" -Force -ErrorAction Ignore >$null 2>&1
     Remove-Item -Path "$JBDIR\bin\jbang.*" -Force -ErrorAction Ignore >$null 2>&1
-    Copy-Item -Path "$TDIR\urls\jbang\bin\*" -Destination "$JBDIR\bin" -Force >$null 2>&1
+    Copy-Item -Path "$URLS_DIR\jbang\bin\*" -Destination "$JBDIR\bin" -Force >$null 2>&1
   }
   . "$JBDIR\bin\jbang.ps1" @args
   break

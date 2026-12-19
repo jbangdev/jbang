@@ -303,6 +303,7 @@ fi
 if [[ -z "$JBANG_DIR" ]]; then JBDIR="$HOME/.jbang"; else JBDIR="$JBANG_DIR"; fi
 if [[ -z "$JBANG_CACHE_DIR" ]]; then TDIR="$JBDIR/cache"; else TDIR="$JBANG_CACHE_DIR"; fi
 JDKS_DIR="${JBANG_CACHE_DIR_JDKS:-$TDIR/jdks}"
+URLS_DIR="${JBANG_CACHE_DIR_URLS:-$TDIR/urls}"
 if [[ -z "$JBANG_USE_NATIVE" ]]; then JBANG_USE_NATIVE="false"; fi
 
 ## apply a staged native binary update (Windows can't overwrite the running exe,
@@ -347,14 +348,14 @@ if [[ -z "$binaryPath" ]]; then
 fi
 if [[ -z "$binaryPath" && -z "$jarPath" ]]; then
   if [[ ! -f "$JBDIR/bin/jbang.jar" || ! -f "$JBDIR/bin/jbang" ]]; then
-    mkdir -p "$TDIR/urls"
+    mkdir -p "$URLS_DIR"
     retval=1
     if [ -n "$JBANG_DOWNLOAD_URL" ]; then
       jburl="$JBANG_DOWNLOAD_URL"
     elif [[ "$JBANG_USE_NATIVE" == "true" ]]; then
       jburl=$(release_url "jbang-${os}-${native_arch}.tar")
       echo "Downloading JBang ${JBANG_DOWNLOAD_VERSION:-latest} from $jburl..." 1>&2
-      download "$jburl" "$TDIR/urls/jbang.tar" native
+      download "$jburl" "$URLS_DIR/jbang.tar" native
       if [[ $httpStatus == 404 ]]; then
         echo "WARNING: No native JBang bundle available for ${os}-${native_arch}, falling back to the jar" 1>&2
         jburl=$(release_url "jbang.tar")
@@ -367,18 +368,18 @@ if [[ -z "$binaryPath" && -z "$jarPath" ]]; then
     fi
     if [ $retval -ne 0 ]; then
       echo "Downloading JBang ${JBANG_DOWNLOAD_VERSION:-latest} from $jburl..." 1>&2
-      download "$jburl" "$TDIR/urls/jbang.tar"
+      download "$jburl" "$URLS_DIR/jbang.tar"
       if [ $retval -ne 0 ]; then echo "Error downloading JBang from $jburl" 1>&2; exit $retval; fi
     fi
     echo "Installing JBang..." 1>&2
-    rm -rf "$TDIR/urls/jbang"
+    rm -rf "$URLS_DIR/jbang"
     # read from stdin, GNU tar takes a file name like C:\... for a remote archive
-    tar xf - -C "$TDIR/urls" < "$TDIR/urls/jbang.tar"
+    tar xf - -C "$URLS_DIR" < "$URLS_DIR/jbang.tar"
     retval=$?
     if [ $retval -ne 0 ]; then echo "Error installing JBang" 1>&2; exit $retval; fi
     mkdir -p "$JBDIR/bin"
     rm -f "$JBDIR/bin/jbang" "$JBDIR/bin"/jbang.*
-    cp -f "$TDIR/urls/jbang/bin"/* "$JBDIR/bin"
+    cp -f "$URLS_DIR/jbang/bin"/* "$JBDIR/bin"
   fi
   "$JBDIR"/bin/jbang "$@"
   exit $?

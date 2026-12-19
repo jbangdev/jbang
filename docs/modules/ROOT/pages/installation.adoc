@@ -609,6 +609,11 @@ These are read by the scripts themselves before Java or JBang's Java code is inv
 | `$JBANG_DIR/cache`
 | Directory for cached JDKs, compiled scripts, and downloaded content.
 
+| `JBANG_CACHE_DIR_URLS`
+| `$JBANG_CACHE_DIR/urls`
+| Directory for cached URL downloads. The launcher also downloads and unpacks the JBang distribution here.
+Use a dedicated cache directory, as the launcher replaces its `jbang` subdirectory.
+
 | `JBANG_CACHE_DIR_JDKS`
 | `$JBANG_CACHE_DIR/jdks`
 | Directory for JDKs installed by the launcher and `jbang jdk install`.
