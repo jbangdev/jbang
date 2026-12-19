@@ -135,12 +135,12 @@ class TestScriptJdkBootstrap extends AbstractScriptTest {
 	}
 
 	@Test
-	void cmdUsesJdkCacheWithAmpersand() throws Exception {
+	void cmdPreservesSpecialCharactersInJdkCache() throws Exception {
 		assumeTrue(Util.isWindows());
 		Path bin = Files.createDirectories(tempSubDir("cmd-jdk"));
 		Files.copy(PS1_SCRIPT.resolveSibling("jbang.cmd"), bin.resolve("jbang.cmd"));
 		Files.createFile(bin.resolve("jbang.jar"));
-		Path jdks = tempSubDir("cache&jdks");
+		Path jdks = tempSubDir("cache&!local!jdks");
 		Path java = Files.createDirectories(jdks.resolve("17/bin")).resolve("java.exe");
 		Path cmd = Paths.get(System.getenv("ComSpec"));
 		Files.copy(cmd, java);
