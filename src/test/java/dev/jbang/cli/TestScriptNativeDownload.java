@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.ByteArrayOutputStream;
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -63,6 +62,10 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 	 * platform.
 	 */
 	private static String detectArch() {
+		// Windows ARM64 also uses the x64 native bundle.
+		if ("windows".equals(detectOs())) {
+			return "x64";
+		}
 		String arch = System.getProperty("os.arch", "").toLowerCase();
 		if (arch.equals("aarch64") || arch.equals("arm64")) {
 			return "aarch64";
@@ -268,14 +271,10 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 			writeExecutable(staged, newExe);
 
 			// Fake uname so the real script believes it runs under Git Bash on Windows
-			Path shimDir = Files.createDirectories(tempSubDir("unameshim"));
-			writeExecutable(shimDir.resolve("uname"),
-					"#!/bin/sh\ncase \"$1\" in -m) echo x86_64;; *) echo MINGW64_NT-10.0;; esac\n");
-
 			Map<String, String> env = bashEnv(true);
-			env.put("PATH", shimDir + File.pathSeparator + System.getenv("PATH"));
+			mockPlatform(env, "MINGW64_NT-10.0", "x86_64");
 
-			RunResult result = runProcess(Arrays.asList("bash", script.toString(), "version"), env);
+			RunResult result = runProcess(bashCmd(script, "version"), env);
 
 			assertTrue(result.stderr.contains("native-NEW"),
 					"staged native update should have been applied, stderr: " + result.stderr);
@@ -294,14 +293,10 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 			Files.copy(BASH_SCRIPT, script, StandardCopyOption.REPLACE_EXISTING);
 			writeExecutable(binDir.resolve("jbang.bin-windows-x64.exe"), "#!/bin/sh\necho native-x64 1>&2\n");
 
-			Path shimDir = Files.createDirectories(tempSubDir("unameshim-winarm"));
-			writeExecutable(shimDir.resolve("uname"),
-					"#!/bin/sh\ncase \"$1\" in -m) echo aarch64;; *) echo MINGW64_NT-10.0-ARM64;; esac\n");
-
 			Map<String, String> env = bashEnv(true);
-			env.put("PATH", shimDir + File.pathSeparator + System.getenv("PATH"));
+			mockPlatform(env, "MINGW64_NT-10.0-ARM64", "aarch64");
 
-			RunResult result = runProcess(Arrays.asList("bash", script.toString(), "version"), env);
+			RunResult result = runProcess(bashCmd(script, "version"), env);
 
 			assertTrue(result.stderr.contains("native-x64"),
 					"x64 native binary should be used, stderr: " + result.stderr);
@@ -318,18 +313,21 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 			Files.copy(BASH_SCRIPT, script, StandardCopyOption.REPLACE_EXISTING);
 			writeExecutable(binDir.resolve("jbang.bin-mac-aarch64"), "#!/bin/sh\necho native-aarch64 1>&2\n");
 
-			Path shimDir = Files.createDirectories(tempSubDir("unameshim-rosetta"));
-			writeExecutable(shimDir.resolve("uname"),
-					"#!/bin/sh\ncase \"$1\" in -m) echo x86_64;; *) echo Darwin;; esac\n");
-			writeExecutable(shimDir.resolve("sysctl"), "#!/bin/sh\necho 1\n");
-
 			Map<String, String> env = bashEnv(true);
-			env.put("PATH", shimDir + File.pathSeparator + System.getenv("PATH"));
+			mockPlatform(env, "Darwin", "x86_64");
 
-			RunResult result = runProcess(Arrays.asList("bash", script.toString(), "version"), env);
+			RunResult result = runProcess(bashCmd(script, "version"), env);
 
 			assertTrue(result.stderr.contains("native-aarch64"),
 					"arm64 native binary should be used, stderr: " + result.stderr);
+		}
+
+		private void mockPlatform(Map<String, String> env, String os, String arch) throws IOException {
+			// Git Bash puts its tools ahead of PATH shims.
+			Path init = tempSubDir("platform.sh");
+			Files.writeString(init, "uname() { case \"$1\" in -m) echo " + arch + ";; *) echo " + os + ";; esac; }\n"
+					+ "sysctl() { echo 1; }\n");
+			env.put("BASH_ENV", init.toString());
 		}
 
 		private void writeExecutable(Path file, String content) throws Exception {
