@@ -37,6 +37,7 @@ class TestScriptInstall extends AbstractScriptTest {
 
 		assertNull(findGitBash(shim.toString()));
 		assertEquals(bash, findGitBash(shim + File.pathSeparator + dir));
+		assertEquals(bash, findGitBash("\"" + dir + "\""));
 	}
 
 	/**

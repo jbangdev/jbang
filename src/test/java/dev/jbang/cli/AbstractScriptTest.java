@@ -99,6 +99,9 @@ abstract class AbstractScriptTest {
 	// Git may be on PATH via cmd, bin or mingw64/bin, or behind a shim.
 	static Path findGitBash(String path) {
 		for (String entry : path.split(File.pathSeparator)) {
+			if (entry.length() >= 2 && entry.startsWith("\"") && entry.endsWith("\"")) {
+				entry = entry.substring(1, entry.length() - 1);
+			}
 			if (entry.isEmpty() || !Util.isValidPath(entry)) {
 				continue;
 			}
