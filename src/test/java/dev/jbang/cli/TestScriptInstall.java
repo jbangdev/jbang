@@ -33,7 +33,7 @@ class TestScriptInstall extends AbstractScriptTest {
 
 	private void checkUrlCache(List<String> cmd, Map<String, String> env, String archive, byte[] bundle)
 			throws Exception {
-		Path urls = tempSubDir("shared downloads");
+		Path urls = tempSubDir("[shared] downloads");
 		env.put("JBANG_CACHE_DIR_URLS", urls.toString());
 		env.put("JBANG_DOWNLOAD_URL", wm.url("/" + archive));
 		wm.stubFor(WireMock.get(WireMock.urlEqualTo("/" + archive))

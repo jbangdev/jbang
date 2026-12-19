@@ -597,6 +597,9 @@ TIP: You can explicitly specify the shell with `jbang completion <shell>` (e.g.,
 The JBang startup scripts (`jbang`, `jbang.cmd`, `jbang.ps1`) use the following environment variables.
 These are read by the scripts themselves before Java or JBang's Java code is invoked.
 
+Keep cache directories writable only by users you trust to install software on your behalf.
+The launcher runs JBang and JDKs from files stored in these directories.
+
 [cols="2,1,4", options="header"]
 |===
 | Variable | Default | Description

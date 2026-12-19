@@ -135,6 +135,56 @@ class TestScriptJdkBootstrap extends AbstractScriptTest {
 	}
 
 	@Test
+	void cmdUsesJdkCacheWithAmpersand() throws Exception {
+		assumeTrue(Util.isWindows());
+		Path bin = Files.createDirectories(tempSubDir("cmd-jdk"));
+		Files.copy(PS1_SCRIPT.resolveSibling("jbang.cmd"), bin.resolve("jbang.cmd"));
+		Files.createFile(bin.resolve("jbang.jar"));
+		Path jdks = tempSubDir("cache&jdks");
+		Path java = Files.createDirectories(jdks.resolve("17/bin")).resolve("java.exe");
+		Path cmd = Paths.get(System.getenv("ComSpec"));
+		Files.copy(cmd, java);
+		Map<String, String> env = basePsEnv("cmd-jdk");
+		env.keySet().removeIf("Path"::equalsIgnoreCase);
+		env.put("Path", cmd.getParent().toString());
+		env.put("JBANG_CACHE_DIR_JDKS", jdks.toString());
+		env.put("JBANG_DEFAULT_JAVA_VERSION", "17");
+		// Use cmd.exe as a stand-in for java.exe to echo the launch arguments.
+		env.put("JBANG_JAVA_OPTIONS", "/d /c echo");
+		RunResult result = runProcess(List.of("cmd.exe", "/d", "/c", bin.resolve("jbang.cmd").toString(), "version"),
+				env);
+		assertEquals(0, result.exitCode, result.stderr);
+		assertTrue(result.stdout.contains("jbang.jar"), result.stdout + result.stderr);
+	}
+
+	@Test
+	void powerShellContinuesWhenNativeErrorsArePromoted() throws Exception {
+		assumeTrue(!Util.isWindows(), "Uses a shell script as java.exe");
+		requirePowerShell();
+		Path bin = Files.createDirectories(tempSubDir("native-error"));
+		Files.copy(PS1_SCRIPT, bin.resolve("jbang.ps1"));
+		Files.createFile(bin.resolve("jbang.jar"));
+		ByteArrayOutputStream archive = new ByteArrayOutputStream();
+		try (ZipOutputStream zip = new ZipOutputStream(archive)) {
+			zip.putNextEntry(new ZipEntry("jdk/bin/javac.ps1"));
+			zip.write("& /bin/chmod +x \"$PSScriptRoot/java.exe\"".getBytes(StandardCharsets.UTF_8));
+			zip.putNextEntry(new ZipEntry("jdk/bin/java.exe"));
+			zip.write("#!/bin/sh\ncase \"$*\" in *'jdk default'*) exit 4;; esac\necho launched\n"
+				.getBytes(StandardCharsets.UTF_8));
+		}
+		wm.stubFor(get(urlPathEqualTo("/disco/v3.0/directuris"))
+			.willReturn(aResponse().withBody(archive.toByteArray())));
+		Map<String, String> env = basePsEnv("native-error");
+		env.put("JBANG_JDK_DOWNLOAD_BASEURL", wm.baseUrl());
+		env.put("JBANG_TEST_SCRIPT", bin.resolve("jbang.ps1").toString());
+		String command = "$env:PATH=$PSHOME; $PSNativeCommandUseErrorActionPreference=$true; & $env:JBANG_TEST_SCRIPT version";
+		RunResult result = runProcess(List.of(psCommand, "-NoProfile", "-Command", command), env);
+		assertEquals(0, result.exitCode, result.stderr);
+		assertTrue(result.stderr.contains("Could not set the default JDK"), result.stderr);
+		assertTrue(result.stdout.contains("launched"), result.stdout + result.stderr);
+	}
+
+	@Test
 	void testPermanentRenameFailureCanBeCaughtByCaller() throws Exception {
 		requirePowerShell();
 		Path bin = tempSubDir("bin-rename-failure");
@@ -151,7 +201,7 @@ class TestScriptJdkBootstrap extends AbstractScriptTest {
 
 		Map<String, String> env = basePsEnv("rename-failure");
 		env.put("JBANG_JDK_DOWNLOAD_BASEURL", wm.baseUrl());
-		Path jdks = tempSubDir("local JDKs");
+		Path jdks = tempSubDir("[local] JDKs");
 		env.put("JBANG_CACHE_DIR_JDKS", jdks.toString());
 		env.put("JBANG_DEFAULT_JAVA_VERSION", "17");
 		env.put("JBANG_TEST_SCRIPT", bin.resolve("jbang.ps1").toString());

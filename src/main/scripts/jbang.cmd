@@ -81,7 +81,7 @@ if "!JAVA_EXEC!"=="" (
     set JAVA_HOME=%JBDIR%\currentjdk
     set JAVA_EXEC=%JBDIR%\currentjdk\bin\java
   ) else (
-    set JAVA_HOME=%JDKS_DIR%\%javaVersion%
+    set "JAVA_HOME=%JDKS_DIR%\%javaVersion%"
     set JAVA_EXEC=!JAVA_HOME!\bin\java.exe
     rem Check if we installed a JDK before
     if not exist "%JDKS_DIR%\%javaVersion%" (
