@@ -69,6 +69,7 @@ if (-not (Test-Path env:JBANG_JDK_VENDOR)) {
 
 if (-not (Test-Path env:JBANG_DIR)) { $JBDIR="$env:userprofile\.jbang" } else { $JBDIR=$env:JBANG_DIR }
 if (-not (Test-Path env:JBANG_CACHE_DIR)) { $TDIR="$JBDIR\cache" } else { $TDIR=$env:JBANG_CACHE_DIR }
+if ($env:JBANG_CACHE_DIR_JDKS) { $JDKS_DIR=$env:JBANG_CACHE_DIR_JDKS } else { $JDKS_DIR="$TDIR\jdks" }
 if (-not (Test-Path env:JBANG_USE_NATIVE)) { $env:JBANG_USE_NATIVE="false" }
 
 # Base URL for downloading JBang releases.
@@ -296,41 +297,41 @@ if (-not $binaryPath) {
     if ($ok) {
       $env:JAVA_HOME=""
       $JAVA_EXEC="java.exe"
-    } elseif (Test-Path "$JBDIR\currentjdk\bin\javac") {
+    } elseif (Test-Path "$JBDIR\currentjdk\bin\javac.exe") {
       $env:JAVA_HOME="$JBDIR\currentjdk"
       $JAVA_EXEC="$JBDIR\currentjdk\bin\java"
     } else {
-      $env:JAVA_HOME="$TDIR\jdks\$javaVersion"
+      $env:JAVA_HOME="$JDKS_DIR\$javaVersion"
       $JAVA_EXEC="$env:JAVA_HOME\bin\java.exe"
       # Check if we installed a JDK before
-      if (-not (Test-Path "$TDIR\jdks\$javaVersion")) {
+      if (-not (Test-Path "$JDKS_DIR\$javaVersion")) {
         # If not, download and install it
-        New-Item -ItemType Directory -Force -Path "$TDIR\jdks" >$null 2>&1
+        New-Item -ItemType Directory -Force -Path "$TDIR", "$JDKS_DIR" >$null 2>&1
         [Console]::Error.WriteLine("Downloading JDK $javaVersion. Be patient, this can take several minutes...")
         $jdkurl="$jdkDownloadBaseUrl/disco/v3.0/directuris?distro=$distro&javafx_bundled=false&libc_type=$libc_type&archive_type=zip&operating_system=$os&package_type=jdk&version=$javaVersion&architecture=$arch&latest=available"
         $ok = Invoke-Download "$jdkurl" "$TDIR\bootstrap-jdk.zip"
         if (-not ($ok)) { [Console]::Error.WriteLine("Error downloading JDK from $jdkurl"); exit 1 }
         [Console]::Error.WriteLine("Installing JDK $javaVersion...")
-        Remove-Item -LiteralPath "$TDIR\jdks\$javaVersion.tmp" -Force -Recurse -ErrorAction Ignore >$null 2>&1
+        Remove-Item -LiteralPath "$JDKS_DIR\$javaVersion.tmp" -Force -Recurse -ErrorAction Ignore >$null 2>&1
         try {
         # see the note at the JBang unzip above
         if ($PSVersionTable.PSVersion.Major -le 5) { Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Archive') }
-        Expand-Archive -Path "$TDIR\bootstrap-jdk.zip" -DestinationPath "$TDIR\jdks\$javaVersion.tmp"; $ok=$?
+        Expand-Archive -Path "$TDIR\bootstrap-jdk.zip" -DestinationPath "$JDKS_DIR\$javaVersion.tmp"; $ok=$?
       } catch { $ok=$false }
       if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); exit 1 }
-        $dirs=Get-ChildItem -Directory -Path "$TDIR\jdks\$javaVersion.tmp"
+        $dirs=Get-ChildItem -Directory -Path "$JDKS_DIR\$javaVersion.tmp"
         foreach ($d in $dirs) {
           $p=$d.FullName
-          Move-Item -Path "$p\*" -Destination "$TDIR\jdks\$javaVersion.tmp" -Force
+          Move-Item -Path "$p\*" -Destination "$JDKS_DIR\$javaVersion.tmp" -Force
         }
         # Check if the JDK was installed properly
-        $javac = Join-Path $TDIR "jdks\$javaVersion.tmp\bin\javac"
+        $javac = Join-Path $JDKS_DIR "$javaVersion.tmp\bin\javac"
         $ok=$false; try { & $javac -version >$null 2>&1; $ok=$true } catch {}
         if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); exit 1 }
         # Windows can briefly keep the just-run javac locked after it exits.
         for ($attempt=1; ; $attempt++) {
           try {
-            Rename-Item -LiteralPath "$TDIR\jdks\$javaVersion.tmp" -NewName "$javaVersion" -ErrorAction Stop
+            Rename-Item -LiteralPath "$JDKS_DIR\$javaVersion.tmp" -NewName "$javaVersion" -ErrorAction Stop
             break
           } catch {
             if ($attempt -ge 10) {
@@ -342,6 +343,9 @@ if (-not $binaryPath) {
         }
         # Set the current JDK
         & "$JAVA_EXEC" -jar "$jarPath" jdk default $javaVersion
+        if ($LASTEXITCODE -ne 0) {
+          [Console]::Error.WriteLine("WARNING: Could not set the default JDK. Continuing with $env:JAVA_HOME. If your cache is on a network drive, set JBANG_CACHE_DIR_JDKS to a local directory.")
+        }
       }
     }
   }

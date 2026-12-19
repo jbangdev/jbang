@@ -609,6 +609,12 @@ These are read by the scripts themselves before Java or JBang's Java code is inv
 | `$JBANG_DIR/cache`
 | Directory for cached JDKs, compiled scripts, and downloaded content.
 
+| `JBANG_CACHE_DIR_JDKS`
+| `$JBANG_CACHE_DIR/jdks`
+| Directory for JDKs installed by the launcher and `jbang jdk install`.
+On Windows, if `JBANG_CACHE_DIR` is on a mapped network drive, set `JBANG_CACHE_DIR_JDKS` to a dedicated local directory (for example, `C:\Users\me\.jbang\cache\jdks`) before installing a JDK.
+Windows cannot create the `currentjdk` junction to a network share. Keep `JBANG_DIR` local too.
+
 | `JBANG_DEFAULT_JAVA_VERSION`
 | `17`
 | Java version to install when no JDK is found on the system.

@@ -3,6 +3,7 @@ package dev.jbang.cli;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -77,6 +78,39 @@ class TestScriptJdkBootstrap extends AbstractScriptTest {
 	}
 
 	@Test
+	void bashUsesSeparateJdkCacheWhenSettingDefaultFails() throws Exception {
+		requireBash();
+		assumeTrue(!Util.isWindows() && isCommandAvailable("tar") && isCommandAvailable("curl"));
+		Path bin = Files.createDirectories(tempSubDir("launcher"));
+		Files.copy(BASH_SCRIPT, bin.resolve("jbang"));
+		Files.createFile(bin.resolve("jbang.jar"));
+		Map<String, String> env = baseBashEnv("jdk-cache");
+		Path jdks = tempSubDir("local JDKs");
+		env.put("JBANG_CACHE_DIR_JDKS", jdks.toString());
+		env.put("JBANG_DEFAULT_JAVA_VERSION", "17");
+		env.put("JBANG_JDK_DOWNLOAD_BASEURL", wm.baseUrl());
+
+		Path java = Files.createDirectories(bin.resolve(Util.isMac() ? "jdk/Contents/Home/bin" : "jdk/bin"))
+			.resolve("java");
+		Files.writeString(java, "#!/bin/sh\nif [ \"$3 $4\" = 'jdk default' ]; then exit 4; fi\necho \"$JAVA_HOME\"\n");
+		assertTrue(java.toFile().setExecutable(true));
+		RunResult tar = runProcess(
+				List.of("tar", "czf", bin.resolve("jdk.tar.gz").toString(), "-C", bin.toString(), "jdk"), env);
+		assertEquals(0, tar.exitCode, tar.stderr);
+		wm.stubFor(get(urlPathEqualTo("/disco/v3.0/directuris"))
+			.willReturn(aResponse().withBody(Files.readAllBytes(bin.resolve("jdk.tar.gz")))));
+
+		// Shadow the system javac so the launcher has to bootstrap.
+		List<String> cmd = List.of("bash", "-c", "javac() { :; }; source \"$0\" version",
+				bin.resolve("jbang").toString());
+		RunResult result = runProcess(cmd, env);
+		assertEquals(0, result.exitCode, result.stderr);
+		assertTrue(result.stderr.contains("Could not set the default JDK"), result.stderr);
+		assertEquals(jdks.resolve("17").toString(), result.stdout.trim());
+		assertEquals(jdks.resolve("17").toString(), runProcess(cmd, env).stdout.trim());
+	}
+
+	@Test
 	void bashRejectsInsecureJdkMirrors() throws Exception {
 		requireBash();
 		checkInsecureMirrors(bashCmd("version"), baseBashEnv("mirror"));
@@ -117,6 +151,9 @@ class TestScriptJdkBootstrap extends AbstractScriptTest {
 
 		Map<String, String> env = basePsEnv("rename-failure");
 		env.put("JBANG_JDK_DOWNLOAD_BASEURL", wm.baseUrl());
+		Path jdks = tempSubDir("local JDKs");
+		env.put("JBANG_CACHE_DIR_JDKS", jdks.toString());
+		env.put("JBANG_DEFAULT_JAVA_VERSION", "17");
 		env.put("JBANG_TEST_SCRIPT", bin.resolve("jbang.ps1").toString());
 		String command = "$env:PATH=$PSHOME; $global:attempts=0; "
 				+ "function Rename-Item { $global:attempts++; throw 'locked' }; "
@@ -125,6 +162,8 @@ class TestScriptJdkBootstrap extends AbstractScriptTest {
 		RunResult result = runProcess(Arrays.asList(psCommand, "-NoProfile", "-ExecutionPolicy", "Bypass",
 				"-Command", command), env);
 		assertTrue(result.stdout.contains("caught 10 Error installing JDK: locked"), result.stdout + result.stderr);
+		assertTrue(Files.isRegularFile(jdks.resolve("17.tmp/bin/javac.ps1")));
+		assertFalse(Files.exists(Paths.get(env.get("JBANG_CACHE_DIR"), "jdks")));
 	}
 
 	@Test
