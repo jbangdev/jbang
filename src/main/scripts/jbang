@@ -98,19 +98,21 @@ download() {
 }
 
 unpack() {
-  if [[ "$1" == *.tar.gz ]]; then
-    gzip -cd "$1" | tar xf - -C "$2"
+  local archive="$1"
+  local destination="$2"
+  if [[ "$archive" == *.tar.gz ]]; then
+    gzip -cd "$archive" | tar xf - -C "$destination"
     retval=$?
     if [[ $os == mac && $retval -eq 0 ]]; then
-      mv "$2/"*/Contents/Home/* "$2/"
+      mv "$destination/"*/Contents/Home/* "$destination/"
       retval=$?
     else
-      mv "$2/"*/* "$2/"
+      mv "$destination/"*/* "$destination/"
     fi
   else
-    unzip -qq -o "$1" -d "$2"
+    unzip -qq -o "$archive" -d "$destination"
     retval=$?
-    mv "$2/"*/* "$2/"
+    mv "$destination/"*/* "$destination/"
   fi
 }
 
