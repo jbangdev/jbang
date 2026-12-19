@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -72,10 +75,19 @@ abstract class AbstractScriptTest {
 		try {
 			Process p = new ProcessBuilder(command)
 				.redirectErrorStream(true)
+				.redirectOutput(ProcessBuilder.Redirect.DISCARD)
 				.start();
-			p.getInputStream().transferTo(new ByteArrayOutputStream());
-			return p.waitFor(5, TimeUnit.SECONDS) && p.exitValue() == 0;
-		} catch (Exception e) {
+			try {
+				return p.waitFor(5, TimeUnit.SECONDS) && p.exitValue() == 0;
+			} finally {
+				if (p.isAlive()) {
+					p.destroyForcibly();
+				}
+			}
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			return false;
+		} catch (IOException e) {
 			return false;
 		}
 	}
@@ -84,20 +96,38 @@ abstract class AbstractScriptTest {
 		return isCommandAvailable(command, "--version");
 	}
 
+	// Git may be on PATH via cmd, bin or mingw64/bin, or behind a shim.
+	static Path findGitBash(String path) {
+		for (String entry : path.split(File.pathSeparator)) {
+			if (entry.isEmpty() || !Util.isValidPath(entry)) {
+				continue;
+			}
+			Path dir = Paths.get(entry);
+			if (!Files.isRegularFile(dir.resolve("git.exe"))) {
+				continue;
+			}
+			boolean mingw = dir.endsWith("mingw64/bin") || dir.endsWith("mingw32/bin");
+			Path root = dir.toAbsolutePath().resolve(mingw ? "../.." : "..").normalize();
+			Path bash = root.resolve("bin/bash.exe");
+			if (Files.isRegularFile(bash)) {
+				return bash;
+			}
+		}
+		return null;
+	}
+
 	protected void requireBash() {
 		if (Util.isWindows()) {
 			// A bare "bash" can start WSL even with Git first on PATH.
-			Path git = Util.searchPath("git");
-			if (git != null) {
-				bashCommand = git.resolveSibling("../bin/bash.exe").normalize().toString();
-			}
-			boolean available = git != null && isCommandAvailable(bashCommand, "-c", "[[ $OSTYPE == msys* ]]");
-			String message = "Git Bash is not available (git: " + git + ", bash: " + bashCommand + ")";
+			Path bash = findGitBash(System.getenv("PATH"));
+			boolean available = bash != null && isCommandAvailable(bash.toString());
+			String message = "Git Bash is not available: " + bash;
 			if (Boolean.parseBoolean(System.getenv("GITHUB_ACTIONS"))) {
 				assertTrue(available, message);
 			} else {
 				assumeTrue(available, message);
 			}
+			bashCommand = bash.toString();
 		} else {
 			assumeTrue(isCommandAvailable(bashCommand), "bash is not available");
 		}

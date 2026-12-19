@@ -1,13 +1,20 @@
 package dev.jbang.cli;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
 
@@ -16,6 +23,21 @@ import com.github.tomakehurst.wiremock.client.WireMock;
  * JBang bundle.
  */
 class TestScriptInstall extends AbstractScriptTest {
+
+	@ParameterizedTest
+	@ValueSource(strings = { "cmd", "bin", "mingw64/bin" })
+	void findsGitBashBehindAShim(String gitDir) throws IOException {
+		Path shim = Files.createDirectories(tempDir.resolve("shims"));
+		Files.createFile(shim.resolve("git.exe"));
+		Files.createFile(shim.resolve("bash.exe"));
+		Path root = tempDir.resolve("Git for Windows");
+		Path dir = Files.createDirectories(root.resolve(gitDir));
+		Files.createFile(dir.resolve("git.exe"));
+		Path bash = Files.createFile(Files.createDirectories(root.resolve("bin")).resolve("bash.exe"));
+
+		assertNull(findGitBash(shim.toString()));
+		assertEquals(bash, findGitBash(shim + File.pathSeparator + dir));
+	}
 
 	/**
 	 * JBANG_DIR and JBANG_CACHE_DIR are given in the platform's own format, so on
