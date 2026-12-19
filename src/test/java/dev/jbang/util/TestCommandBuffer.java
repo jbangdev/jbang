@@ -42,6 +42,14 @@ public class TestCommandBuffer extends BaseTest {
 	}
 
 	@Test
+	void testWindowsWildcardArguments() {
+		assertThat(CommandBuffer.escapeShellArgument("x*.txt", Util.Shell.cmd), equalTo("^\"x*.txt^\""));
+		assertThat(CommandBuffer.escapeShellArgument("x?.txt", Util.Shell.cmd), equalTo("^\"x?.txt^\""));
+		assertThat(CommandBuffer.escapePowershellArgument("a'b*\\", true), equalTo("'\"a''b*\\\\\"'"));
+		assertThat(CommandBuffer.escapePowershellArgument("x?.txt", false), equalTo("'x?.txt'"));
+	}
+
+	@Test
 	void testCmdDoesNotEscapeDotAndComma() {
 		assertThat(CommandBuffer.escapeShellArgument("-Djavafx.preview=true", Util.Shell.cmd),
 				equalTo("-Djavafx.preview=true"));
@@ -197,7 +205,7 @@ public class TestCommandBuffer extends BaseTest {
 		// PowerShell later, so it does not depend on the current one
 		assertThat(CommandBuffer.of("jbang", "", "x").shell(Util.Shell.powershell).asCommandLine(),
 				equalTo("jbang '' x"));
-		// only an empty argument changes
+		// PowerShell already quotes arguments with spaces.
 		assertThat(
 				CommandBuffer.of("java", "a b", "x").shell(Util.Shell.powershell).runByStartupScript().asCommandLine(),
 				equalTo("java 'a b' x"));

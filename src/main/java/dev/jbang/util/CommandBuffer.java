@@ -23,7 +23,7 @@ public class CommandBuffer {
 
 	// NB: This might not be a definitive list of safe characters
 	// cmdSafeChars = Pattern.compile("[^\\Q&()[]{}^=;!'+,`~<>|\\E]*");
-	static Pattern cmdSafeChars = Pattern.compile("[a-zA-Z0-9.,_+=:;@()-\\\\]*");
+	static Pattern cmdSafeChars = Pattern.compile("[a-zA-Z0-9.,_+=:;@()/\\\\-]*");
 	// TODO: Figure out what the real list of safe characters is for PowerShell
 	static Pattern pwrSafeChars = Pattern.compile("[a-zA-Z0-9_+=@\\\\-]*");
 	static Pattern shellSafeChars = Pattern.compile("[a-zA-Z0-9._+=:@%/-]*");
@@ -194,6 +194,11 @@ public class CommandBuffer {
 	}
 
 	static String escapePowershellArgument(String arg, boolean legacyArgumentPassing) {
+		// PowerShell's own quotes disappear before java.exe checks for wildcards.
+		if (legacyArgumentPassing && (arg.indexOf('*') >= 0 || arg.indexOf('?') >= 0 || arg.indexOf('"') >= 0)) {
+			// Double backslashes before literal quotes and the closing quote.
+			arg = "\"" + arg.replaceAll("(\\\\*)\"", "$1$1\\\\\"").replaceAll("(\\\\+)$", "$1$1") + "\"";
+		}
 		if (arg.isEmpty() && legacyArgumentPassing) {
 			// Windows PowerShell 5.1 drops '' when it calls a native program,
 			// but it passes '""' as an empty argument. PowerShell 7.3 and later

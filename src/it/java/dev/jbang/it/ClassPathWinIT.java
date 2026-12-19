@@ -7,7 +7,6 @@ import java.io.IOException;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -59,7 +58,6 @@ public class ClassPathWinIT extends BaseIT {
 	}
 
 	@Test
-	@Disabled("java.exe expands the glob before JBang gets it, because jbang.ps1 does not quote it: #2922")
 	public void shouldExpandClassPathGlobWithPowershell() {
 		System.setProperty("jbang.it.usePowershell", "true");
 		try {

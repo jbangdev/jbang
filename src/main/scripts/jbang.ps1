@@ -150,9 +150,22 @@ function Invoke-JBang {
       # as an empty argument. JBANG_PS_LEGACY_ARGUMENT_PASSING tells JBang to do
       # the same in the command that it generates.
       $passing = Get-Variable PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue
+      # java.exe expands unquoted wildcards before main(). Standard argument
+      # passing escapes literal quotes, so use Legacy locally for these calls.
+      if ($args -match '[*?]') {
+        $PSNativeCommandArgumentPassing = 'Legacy'
+        $passing = 'Legacy'
+      }
       if ($null -eq $passing -or "$passing" -eq 'Legacy') {
         $env:JBANG_PS_LEGACY_ARGUMENT_PASSING="true"
-        $args = @($args | ForEach-Object { if ($_ -is [string] -and $_ -eq '') { '""' } else { $_ } })
+        $args = @($args | ForEach-Object {
+          if ($_ -is [string] -and $_ -eq '') { '""' }
+          elseif ((!$binaryPath -and $_ -match '[*?]') -or $_ -match '"') {
+            # Keep embedded quotes and trailing backslashes through Legacy passing.
+            '"' + (($_ -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
+          }
+          else { $_ }
+        })
       } else {
         $env:JBANG_PS_LEGACY_ARGUMENT_PASSING="false"
       }
