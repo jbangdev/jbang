@@ -12,6 +12,19 @@ import org.junit.jupiter.api.condition.OS;
 @EnabledOnOs(OS.WINDOWS)
 public class QuotingWinIT extends BaseIT {
 
+	@Test
+	void shouldKeepQuotedWildcards() {
+		// Both patterns match echo.java in the working directory.
+		String expected = "0:e*.java" + lineSeparator() + "1:ech?.java" + lineSeparator();
+		assertThat(shell("jbang echo.java \"e*.java\" \"ech?.java\"")).succeeded().outIsExactly(expected);
+		System.setProperty("jbang.it.usePowershell", "true");
+		try {
+			assertThat(shell("jbang echo.java 'e*.java' 'ech?.java'")).succeeded().outIsExactly(expected);
+		} finally {
+			System.clearProperty("jbang.it.usePowershell");
+		}
+	}
+
 	// Scenario: check quotes are kept when wrapped with quotes
 	// When command('jbang echo.java "foo *"')
 	// Then match out == "0:foo *\n"
