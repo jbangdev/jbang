@@ -597,6 +597,9 @@ TIP: You can explicitly specify the shell with `jbang completion <shell>` (e.g.,
 The JBang startup scripts (`jbang`, `jbang.cmd`, `jbang.ps1`) use the following environment variables.
 These are read by the scripts themselves before Java or JBang's Java code is invoked.
 
+Keep cache directories writable only by users you trust to install software on your behalf.
+The launcher runs JBang and JDKs from files stored in these directories.
+
 [cols="2,1,4", options="header"]
 |===
 | Variable | Default | Description
@@ -608,6 +611,17 @@ These are read by the scripts themselves before Java or JBang's Java code is inv
 | `JBANG_CACHE_DIR`
 | `$JBANG_DIR/cache`
 | Directory for cached JDKs, compiled scripts, and downloaded content.
+
+| `JBANG_CACHE_DIR_URLS`
+| `$JBANG_CACHE_DIR/urls`
+| Directory for cached URL downloads. The launcher also downloads and unpacks the JBang distribution here.
+Use a dedicated cache directory, as the launcher replaces its `jbang` subdirectory.
+
+| `JBANG_CACHE_DIR_JDKS`
+| `$JBANG_CACHE_DIR/jdks`
+| Directory for JDKs installed by the launcher and `jbang jdk install`. The launcher also stores the bootstrap JDK archive here.
+On Windows, if `JBANG_CACHE_DIR` is on a mapped network drive, set `JBANG_CACHE_DIR_JDKS` to a dedicated local directory (for example, `C:\Users\me\.jbang\cache\jdks`) before installing a JDK.
+Windows cannot create the `currentjdk` junction to a network share. Keep `JBANG_DIR` local too.
 
 | `JBANG_DEFAULT_JAVA_VERSION`
 | `17`

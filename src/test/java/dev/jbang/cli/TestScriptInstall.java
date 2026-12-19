@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,33 @@ import com.github.tomakehurst.wiremock.client.WireMock;
  * JBang bundle.
  */
 class TestScriptInstall extends AbstractScriptTest {
+
+	@Test
+	void bashUsesSeparateUrlCache() throws Exception {
+		requireBash();
+		checkUrlCache(bashCmd("version"), baseBashEnv("urls"), "jbang.tar", createJbangTar());
+	}
+
+	@Test
+	void powerShellUsesSeparateUrlCache() throws Exception {
+		requirePowerShell();
+		checkUrlCache(psCmd("version"), basePsEnv("urls"), "jbang.zip", createJbangZip());
+	}
+
+	private void checkUrlCache(List<String> cmd, Map<String, String> env, String archive, byte[] bundle)
+			throws Exception {
+		Path urls = tempSubDir("[shared] downloads");
+		env.put("JBANG_CACHE_DIR_URLS", urls.toString());
+		env.put("JBANG_DOWNLOAD_URL", wm.url("/" + archive));
+		wm.stubFor(WireMock.get(WireMock.urlEqualTo("/" + archive))
+			.willReturn(WireMock.aResponse().withBody(bundle)));
+
+		RunResult result = runProcess(cmd, env);
+
+		assertTrue(Files.isRegularFile(urls.resolve(archive)), result.stderr);
+		assertTrue(Files.isRegularFile(Paths.get(env.get("JBANG_DIR"), "bin", "jbang.jar")), result.stderr);
+		assertFalse(Files.exists(Paths.get(env.get("JBANG_CACHE_DIR"), "urls")));
+	}
 
 	@ParameterizedTest
 	@ValueSource(strings = { "cmd", "bin", "mingw64/bin" })

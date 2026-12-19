@@ -265,6 +265,8 @@ abstract class AbstractScriptTest {
 		env.put("JBANG_CACHE_DIR", tdir.toString());
 		env.put("JBANG_NO_VERSION_CHECK", "true");
 		env.put("JBANG_USE_NATIVE", "false");
+		env.remove("JBANG_CACHE_DIR_JDKS");
+		env.remove("JBANG_CACHE_DIR_URLS");
 		env.remove("JAVA_HOME");
 		return env;
 	}
@@ -282,6 +284,8 @@ abstract class AbstractScriptTest {
 		env.put("JBANG_CACHE_DIR", tdir.toString());
 		env.put("JBANG_NO_VERSION_CHECK", "true");
 		env.put("JBANG_USE_NATIVE", "false");
+		env.remove("JBANG_CACHE_DIR_JDKS");
+		env.remove("JBANG_CACHE_DIR_URLS");
 		env.remove("JAVA_HOME");
 		return env;
 	}

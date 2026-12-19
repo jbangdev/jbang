@@ -98,19 +98,21 @@ download() {
 }
 
 unpack() {
-  if [[ "$1" == *.tar.gz ]]; then
-    gzip -cd "$1" | tar xf - -C "$2"
+  local archive="$1"
+  local destination="$2"
+  if [[ "$archive" == *.tar.gz ]]; then
+    gzip -cd "$archive" | tar xf - -C "$destination"
     retval=$?
     if [[ $os == mac && $retval -eq 0 ]]; then
-      mv "$TDIR/jdks/$javaVersion.tmp/"*/Contents/Home/* "$TDIR/jdks/$javaVersion.tmp/"
+      mv "$destination/"*/Contents/Home/* "$destination/"
       retval=$?
     else
-      mv "$TDIR/jdks/$javaVersion.tmp/"*/* "$TDIR/jdks/$javaVersion.tmp/"
+      mv "$destination/"*/* "$destination/"
     fi
   else
-    unzip -qq -o "$1" -d "$2"
+    unzip -qq -o "$archive" -d "$destination"
     retval=$?
-    mv "$TDIR/jdks/$javaVersion.tmp/"*/* "$TDIR/jdks/$javaVersion.tmp/"
+    mv "$destination/"*/* "$destination/"
   fi
 }
 
@@ -138,10 +140,10 @@ setup_java_exec() {
       export JAVA_HOME="$JBDIR/currentjdk"
       JAVA_EXEC="$JBDIR/currentjdk/bin/java"
     else
-      export JAVA_HOME="$TDIR/jdks/$javaVersion"
+      export JAVA_HOME="$JDKS_DIR/$javaVersion"
       JAVA_EXEC="$JAVA_HOME/bin/java"
       # Check if we installed a JDK before
-      if [ ! -d "$TDIR/jdks/$javaVersion" ]; then
+      if [ ! -d "$JDKS_DIR/$javaVersion" ]; then
         # If not, download and install it
         if [[ $os == "" ]]; then
           echo "Unable to download JDK, unsupported Operating System: $(uname -s)" 1>&2
@@ -151,15 +153,15 @@ setup_java_exec() {
           echo "Unable to download JDK, unsupported Architecture: $(uname -m)" 1>&2
           exit 1
         fi
-        mkdir -p "$TDIR/jdks"
+        mkdir -p "$JDKS_DIR"
         echo "Downloading JDK $javaVersion. Be patient, this can take several minutes..." 1>&2
         jdkurl="$jdkDownloadBaseUrl/disco/v3.0/directuris?distro=$distro&javafx_bundled=false&libc_type=$libc_type&archive_type=$file_type&operating_system=$os&package_type=jdk&version=$javaVersion&architecture=$arch&latest=available"
-        download "$jdkurl" "$TDIR/bootstrap-jdk.$file_type"
+        download "$jdkurl" "$JDKS_DIR/bootstrap-jdk.$file_type"
         if [ $retval -ne 0 ]; then echo "Error downloading JDK from $jdkurl" 1>&2; exit $retval; fi
         echo "Installing JDK $javaVersion..." 1>&2
-        rm -rf "$TDIR/jdks/$javaVersion.tmp/"
-        mkdir -p "$TDIR/jdks/$javaVersion.tmp"
-        unpack "$TDIR/bootstrap-jdk.$file_type" "$TDIR/jdks/$javaVersion.tmp"
+        rm -rf "$JDKS_DIR/$javaVersion.tmp/"
+        mkdir -p "$JDKS_DIR/$javaVersion.tmp"
+        unpack "$JDKS_DIR/bootstrap-jdk.$file_type" "$JDKS_DIR/$javaVersion.tmp"
         if [ $retval -ne 0 ]; then
           # Check if the JDK was installed properly
           javac -version > /dev/null 2>&1
@@ -167,9 +169,10 @@ setup_java_exec() {
         fi
         if [ $retval -ne 0 ]; then echo "Error installing JDK" 1>&2; exit $retval; fi
         # Activate the downloaded JDK giving it its proper name
-        mv "$TDIR/jdks/$javaVersion.tmp" "$TDIR/jdks/$javaVersion"
-        # Set the current JDK
-        "${JAVA_EXEC}" -jar "${jarPath}" jdk default "$javaVersion"
+        mv "$JDKS_DIR/$javaVersion.tmp" "$JDKS_DIR/$javaVersion"
+        if ! "${JAVA_EXEC}" -jar "${jarPath}" jdk default "$javaVersion"; then
+          echo "WARNING: Could not set the default JDK. Continuing with $JAVA_HOME." >&2
+        fi
       fi
     fi
   fi
@@ -301,6 +304,8 @@ fi
 
 if [[ -z "$JBANG_DIR" ]]; then JBDIR="$HOME/.jbang"; else JBDIR="$JBANG_DIR"; fi
 if [[ -z "$JBANG_CACHE_DIR" ]]; then TDIR="$JBDIR/cache"; else TDIR="$JBANG_CACHE_DIR"; fi
+JDKS_DIR="${JBANG_CACHE_DIR_JDKS:-$TDIR/jdks}"
+URLS_DIR="${JBANG_CACHE_DIR_URLS:-$TDIR/urls}"
 if [[ -z "$JBANG_USE_NATIVE" ]]; then JBANG_USE_NATIVE="false"; fi
 
 ## apply a staged native binary update (Windows can't overwrite the running exe,
@@ -345,14 +350,14 @@ if [[ -z "$binaryPath" ]]; then
 fi
 if [[ -z "$binaryPath" && -z "$jarPath" ]]; then
   if [[ ! -f "$JBDIR/bin/jbang.jar" || ! -f "$JBDIR/bin/jbang" ]]; then
-    mkdir -p "$TDIR/urls"
+    mkdir -p "$URLS_DIR"
     retval=1
     if [ -n "$JBANG_DOWNLOAD_URL" ]; then
       jburl="$JBANG_DOWNLOAD_URL"
     elif [[ "$JBANG_USE_NATIVE" == "true" ]]; then
       jburl=$(release_url "jbang-${os}-${native_arch}.tar")
       echo "Downloading JBang ${JBANG_DOWNLOAD_VERSION:-latest} from $jburl..." 1>&2
-      download "$jburl" "$TDIR/urls/jbang.tar" native
+      download "$jburl" "$URLS_DIR/jbang.tar" native
       if [[ $httpStatus == 404 ]]; then
         echo "WARNING: No native JBang bundle available for ${os}-${native_arch}, falling back to the jar" 1>&2
         jburl=$(release_url "jbang.tar")
@@ -365,18 +370,18 @@ if [[ -z "$binaryPath" && -z "$jarPath" ]]; then
     fi
     if [ $retval -ne 0 ]; then
       echo "Downloading JBang ${JBANG_DOWNLOAD_VERSION:-latest} from $jburl..." 1>&2
-      download "$jburl" "$TDIR/urls/jbang.tar"
+      download "$jburl" "$URLS_DIR/jbang.tar"
       if [ $retval -ne 0 ]; then echo "Error downloading JBang from $jburl" 1>&2; exit $retval; fi
     fi
     echo "Installing JBang..." 1>&2
-    rm -rf "$TDIR/urls/jbang"
+    rm -rf "$URLS_DIR/jbang"
     # read from stdin, GNU tar takes a file name like C:\... for a remote archive
-    tar xf - -C "$TDIR/urls" < "$TDIR/urls/jbang.tar"
+    tar xf - -C "$URLS_DIR" < "$URLS_DIR/jbang.tar"
     retval=$?
     if [ $retval -ne 0 ]; then echo "Error installing JBang" 1>&2; exit $retval; fi
     mkdir -p "$JBDIR/bin"
     rm -f "$JBDIR/bin/jbang" "$JBDIR/bin"/jbang.*
-    cp -f "$TDIR/urls/jbang/bin"/* "$JBDIR/bin"
+    cp -f "$URLS_DIR/jbang/bin"/* "$JBDIR/bin"
   fi
   "$JBDIR"/bin/jbang "$@"
   exit $?

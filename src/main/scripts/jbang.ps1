@@ -69,6 +69,8 @@ if (-not (Test-Path env:JBANG_JDK_VENDOR)) {
 
 if (-not (Test-Path env:JBANG_DIR)) { $JBDIR="$env:userprofile\.jbang" } else { $JBDIR=$env:JBANG_DIR }
 if (-not (Test-Path env:JBANG_CACHE_DIR)) { $TDIR="$JBDIR\cache" } else { $TDIR=$env:JBANG_CACHE_DIR }
+if ($env:JBANG_CACHE_DIR_JDKS) { $JDKS_DIR=$env:JBANG_CACHE_DIR_JDKS } else { $JDKS_DIR="$TDIR\jdks" }
+if ($env:JBANG_CACHE_DIR_URLS) { $URLS_DIR=$env:JBANG_CACHE_DIR_URLS } else { $URLS_DIR="$TDIR\urls" }
 if (-not (Test-Path env:JBANG_USE_NATIVE)) { $env:JBANG_USE_NATIVE="false" }
 
 # Base URL for downloading JBang releases.
@@ -219,7 +221,7 @@ if (-not $binaryPath) {
 }
 if (-not $binaryPath -and -not $jarPath) {
   if (-not (Test-Path "$JBDIR\bin\jbang.jar") -or -not (Test-Path "$JBDIR\bin\jbang.ps1")) {
-    New-Item -ItemType Directory -Force -Path "$TDIR\urls" >$null 2>&1
+    New-Item -ItemType Directory -Force -Path "$URLS_DIR" >$null 2>&1
     $dlVersion = if ($env:JBANG_DOWNLOAD_VERSION) { $env:JBANG_DOWNLOAD_VERSION } else { 'latest' }
     $ok = $null
     if (Test-Path env:JBANG_DOWNLOAD_URL) {
@@ -227,7 +229,7 @@ if (-not $binaryPath -and -not $jarPath) {
     } elseif ($env:JBANG_USE_NATIVE -eq "true") {
         $jburl = Get-ReleaseUrl "jbang-windows-${jbang_arch}.zip"
         [Console]::Error.WriteLine("Downloading JBang $dlVersion from $jburl...")
-        $ok = Invoke-Download "$jburl" "$TDIR\urls\jbang.zip" -NativeBundle
+        $ok = Invoke-Download "$jburl" "$URLS_DIR\jbang.zip" -NativeBundle
         if ($null -eq $ok) {
             [Console]::Error.WriteLine("WARNING: No native JBang bundle available for windows-${jbang_arch}, falling back to the jar")
             $jburl = Get-ReleaseUrl "jbang.zip"
@@ -237,33 +239,34 @@ if (-not $binaryPath -and -not $jarPath) {
     }
     if ($null -eq $ok) {
         [Console]::Error.WriteLine("Downloading JBang $dlVersion from $jburl...")
-        $ok = Invoke-Download "$jburl" "$TDIR\urls\jbang.zip"
+        $ok = Invoke-Download "$jburl" "$URLS_DIR\jbang.zip"
     }
     if (-not $ok) {
-        [Console]::Error.WriteLine("Error downloading JBang from $jburl to $TDIR\urls\jbang.zip")
+        [Console]::Error.WriteLine("Error downloading JBang from $jburl to $URLS_DIR\jbang.zip")
         exit 1
     }
     [Console]::Error.WriteLine("Installing JBang...")
-    Remove-Item -LiteralPath "$TDIR\urls\jbang" -Force -Recurse -ErrorAction Ignore >$null 2>&1
+    Remove-Item -LiteralPath "$URLS_DIR\jbang" -Force -Recurse -ErrorAction Ignore >$null 2>&1
     try {
       # Windows PowerShell started (indirectly) from PowerShell 7 inherits its
       # PSModulePath and autoloads PowerShell 7's Archive module, which fails
       # there, so load the one that comes with the PowerShell we're running in
       if ($PSVersionTable.PSVersion.Major -le 5) { Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Archive') }
-      Expand-Archive -Path "$TDIR\urls\jbang.zip" -DestinationPath "$TDIR\urls"; $ok=$?
+      # Expand-Archive resolves an existing destination as a wildcard even with -LiteralPath.
+      Expand-Archive -LiteralPath "$URLS_DIR\jbang.zip" -DestinationPath ([WildcardPattern]::Escape($URLS_DIR)); $ok=$?
     } catch {
       $ok=$false
       $err=$_
     }
     if (-not ($ok)) {
-      [Console]::Error.WriteLine("Error unzipping JBang from $TDIR\urls\jbang.zip to $TDIR\urls")
+      [Console]::Error.WriteLine("Error unzipping JBang from $URLS_DIR\jbang.zip to $URLS_DIR")
       [Console]::Error.WriteLine($err)
       exit 1
     }
     New-Item -ItemType Directory -Force -Path "$JBDIR\bin" >$null 2>&1
     Remove-Item -LiteralPath "$JBDIR\bin\jbang" -Force -ErrorAction Ignore >$null 2>&1
     Remove-Item -Path "$JBDIR\bin\jbang.*" -Force -ErrorAction Ignore >$null 2>&1
-    Copy-Item -Path "$TDIR\urls\jbang\bin\*" -Destination "$JBDIR\bin" -Force >$null 2>&1
+    Get-ChildItem -LiteralPath "$URLS_DIR\jbang\bin" -Force | Copy-Item -Destination "$JBDIR\bin" -Force >$null 2>&1
   }
   . "$JBDIR\bin\jbang.ps1" @args
   break
@@ -284,7 +287,7 @@ $oldJavaHome=$env:JAVA_HOME
 if (-not $binaryPath) {
   if (Test-Path env:JAVA_HOME) {
     # Determine if a (working) JDK is available in JAVA_HOME
-    if (Test-Path "$env:JAVA_HOME\bin\javac.exe") {
+    if (Test-Path -LiteralPath "$env:JAVA_HOME\bin\javac.exe") {
       $JAVA_EXEC="$env:JAVA_HOME\bin\java.exe"
     } else {
       [Console]::Error.WriteLine("JAVA_HOME is set but does not seem to point to a valid Java JDK")
@@ -296,41 +299,45 @@ if (-not $binaryPath) {
     if ($ok) {
       $env:JAVA_HOME=""
       $JAVA_EXEC="java.exe"
-    } elseif (Test-Path "$JBDIR\currentjdk\bin\javac") {
+    } elseif (Test-Path -LiteralPath "$JBDIR\currentjdk\bin\javac.exe") {
       $env:JAVA_HOME="$JBDIR\currentjdk"
       $JAVA_EXEC="$JBDIR\currentjdk\bin\java"
     } else {
-      $env:JAVA_HOME="$TDIR\jdks\$javaVersion"
+      $env:JAVA_HOME="$JDKS_DIR\$javaVersion"
       $JAVA_EXEC="$env:JAVA_HOME\bin\java.exe"
       # Check if we installed a JDK before
-      if (-not (Test-Path "$TDIR\jdks\$javaVersion")) {
+      if (-not (Test-Path -LiteralPath "$JDKS_DIR\$javaVersion")) {
         # If not, download and install it
-        New-Item -ItemType Directory -Force -Path "$TDIR\jdks" >$null 2>&1
+        New-Item -ItemType Directory -Force -Path "$JDKS_DIR" >$null 2>&1
         [Console]::Error.WriteLine("Downloading JDK $javaVersion. Be patient, this can take several minutes...")
         $jdkurl="$jdkDownloadBaseUrl/disco/v3.0/directuris?distro=$distro&javafx_bundled=false&libc_type=$libc_type&archive_type=zip&operating_system=$os&package_type=jdk&version=$javaVersion&architecture=$arch&latest=available"
-        $ok = Invoke-Download "$jdkurl" "$TDIR\bootstrap-jdk.zip"
+        $ok = Invoke-Download "$jdkurl" "$JDKS_DIR\bootstrap-jdk.zip"
         if (-not ($ok)) { [Console]::Error.WriteLine("Error downloading JDK from $jdkurl"); exit 1 }
         [Console]::Error.WriteLine("Installing JDK $javaVersion...")
-        Remove-Item -LiteralPath "$TDIR\jdks\$javaVersion.tmp" -Force -Recurse -ErrorAction Ignore >$null 2>&1
+        Remove-Item -LiteralPath "$JDKS_DIR\$javaVersion.tmp" -Force -Recurse -ErrorAction Ignore >$null 2>&1
         try {
-        # see the note at the JBang unzip above
-        if ($PSVersionTable.PSVersion.Major -le 5) { Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Archive') }
-        Expand-Archive -Path "$TDIR\bootstrap-jdk.zip" -DestinationPath "$TDIR\jdks\$javaVersion.tmp"; $ok=$?
-      } catch { $ok=$false }
-      if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); exit 1 }
-        $dirs=Get-ChildItem -Directory -Path "$TDIR\jdks\$javaVersion.tmp"
+          # see the note at the JBang unzip above
+          if ($PSVersionTable.PSVersion.Major -le 5) { Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Archive') }
+          New-Item -ItemType Directory -Path "$JDKS_DIR\$javaVersion.tmp" >$null
+          Expand-Archive -LiteralPath "$JDKS_DIR\bootstrap-jdk.zip" -DestinationPath ([WildcardPattern]::Escape("$JDKS_DIR\$javaVersion.tmp")); $ok=$?
+        } catch { $ok=$false }
+        if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); exit 1 }
+        $dirs=Get-ChildItem -Directory -LiteralPath "$JDKS_DIR\$javaVersion.tmp"
         foreach ($d in $dirs) {
-          $p=$d.FullName
-          Move-Item -Path "$p\*" -Destination "$TDIR\jdks\$javaVersion.tmp" -Force
+          Get-ChildItem -LiteralPath $d.FullName -Force | Move-Item -Destination "$JDKS_DIR\$javaVersion.tmp" -Force
         }
         # Check if the JDK was installed properly
-        $javac = Join-Path $TDIR "jdks\$javaVersion.tmp\bin\javac"
-        $ok=$false; try { & $javac -version >$null 2>&1; $ok=$true } catch {}
+        # Resolve javac relative to bin so extension lookup doesn't expand wildcards in the cache path.
+        $ok=$false
+        try {
+          Push-Location -LiteralPath "$JDKS_DIR\$javaVersion.tmp\bin"
+          try { & ./javac -version >$null 2>&1; $ok=$true } finally { Pop-Location }
+        } catch {}
         if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); exit 1 }
         # Windows can briefly keep the just-run javac locked after it exits.
         for ($attempt=1; ; $attempt++) {
           try {
-            Rename-Item -LiteralPath "$TDIR\jdks\$javaVersion.tmp" -NewName "$javaVersion" -ErrorAction Stop
+            Rename-Item -LiteralPath "$JDKS_DIR\$javaVersion.tmp" -NewName "$javaVersion" -ErrorAction Stop
             break
           } catch {
             if ($attempt -ge 10) {
@@ -341,7 +348,13 @@ if (-not $binaryPath) {
           }
         }
         # Set the current JDK
-        & "$JAVA_EXEC" -jar "$jarPath" jdk default $javaVersion
+        & {
+          $PSNativeCommandUseErrorActionPreference = $false
+          & "$JAVA_EXEC" -jar "$jarPath" jdk default $javaVersion
+        }
+        if ($LASTEXITCODE -ne 0) {
+          [Console]::Error.WriteLine("WARNING: Could not set the default JDK. Continuing with $env:JAVA_HOME. If your cache is on a network drive, set JBANG_CACHE_DIR_JDKS to a local directory.")
+        }
       }
     }
   }

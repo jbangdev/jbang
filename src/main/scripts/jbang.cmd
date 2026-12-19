@@ -6,6 +6,7 @@ if "%JBANG_DEFAULT_JAVA_VERSION%"=="" (set javaVersion=17) else (set javaVersion
 
 if "%JBANG_DIR%"=="" (set JBDIR=%userprofile%\.jbang) else (set JBDIR=%JBANG_DIR%)
 if "%JBANG_CACHE_DIR%"=="" (set TDIR=%JBDIR%\cache) else (set TDIR=%JBANG_CACHE_DIR%)
+if defined JBANG_CACHE_DIR_JDKS (set "JDKS_DIR=!JBANG_CACHE_DIR_JDKS!") else (set "JDKS_DIR=!TDIR!\jdks")
 if "%JBANG_USE_NATIVE%"=="" (set JBANG_USE_NATIVE=false)
 
 rem the native binary is always x64: GraalVM can't build for Windows ARM64,
@@ -76,21 +77,29 @@ if "!JAVA_EXEC!"=="" (
   if !errorlevel! equ 0 (
     set JAVA_HOME=
     set JAVA_EXEC=java.exe
-  ) else if exist "%JBDIR%\currentjdk\bin\javac" (
+  ) else if exist "%JBDIR%\currentjdk\bin\javac.exe" (
     set JAVA_HOME=%JBDIR%\currentjdk
     set JAVA_EXEC=%JBDIR%\currentjdk\bin\java
   ) else (
-    set JAVA_HOME=%TDIR%\jdks\%javaVersion%
+    set "JAVA_HOME=!JDKS_DIR!\%javaVersion%"
     set JAVA_EXEC=!JAVA_HOME!\bin\java.exe
     rem Check if we installed a JDK before
-    if not exist "%TDIR%\jdks\%javaVersion%" (
+    if not exist "!JAVA_HOME!" (
       rem If not, download and install it
       set _JBANG_NATIVE_WARNED=1
-      powershell -NoProfile -ExecutionPolicy Bypass -NonInteractive -Command "%~dp0jbang.ps1 jdk install %JBANG_DEFAULT_JAVA_VERSION%"
+      rem PowerShell bootstraps the JDK and attempts to set the default once.
+      powershell -NoProfile -ExecutionPolicy Bypass -NonInteractive -File "%~dp0jbang.ps1" version > nul
       if !ERRORLEVEL! NEQ 0 ( exit /b !ERRORLEVEL! )
       set _JBANG_NATIVE_WARNED=
-      rem Set the current JDK
-      "!JAVA_EXEC!" -jar "%jarPath%" jdk default "%javaVersion%"
+    )
+    rem PowerShell may have found a default JDK instead of installing the requested one.
+    if not exist "!JAVA_EXEC!" if exist "!JBDIR!\currentjdk\bin\javac.exe" (
+      set "JAVA_HOME=!JBDIR!\currentjdk"
+      set "JAVA_EXEC=!JAVA_HOME!\bin\java.exe"
+    )
+    if not exist "!JAVA_EXEC!" (
+      echo Missing Java executable: "!JAVA_EXEC!" 1>&2
+      exit /b 1
     )
   )
 )
