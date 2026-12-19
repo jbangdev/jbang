@@ -92,6 +92,15 @@ if "!JAVA_EXEC!"=="" (
       if !ERRORLEVEL! NEQ 0 ( exit /b !ERRORLEVEL! )
       set _JBANG_NATIVE_WARNED=
     )
+    rem PowerShell may have found a default JDK instead of installing the requested one.
+    if not exist "!JAVA_EXEC!" if exist "!JBDIR!\currentjdk\bin\javac.exe" (
+      set "JAVA_HOME=!JBDIR!\currentjdk"
+      set "JAVA_EXEC=!JAVA_HOME!\bin\java.exe"
+    )
+    if not exist "!JAVA_EXEC!" (
+      echo Missing Java executable: "!JAVA_EXEC!" 1>&2
+      exit /b 1
+    )
   )
 )
 

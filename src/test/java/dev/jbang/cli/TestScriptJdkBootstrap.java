@@ -106,6 +106,8 @@ class TestScriptJdkBootstrap extends AbstractScriptTest {
 		RunResult result = runProcess(cmd, env);
 		assertEquals(0, result.exitCode, result.stderr);
 		assertTrue(result.stderr.contains("Could not set the default JDK"), result.stderr);
+		assertTrue(Files.isRegularFile(jdks.resolve("bootstrap-jdk.tar.gz")));
+		assertFalse(Files.exists(Paths.get(env.get("JBANG_CACHE_DIR"), "bootstrap-jdk.tar.gz")));
 		assertEquals(jdks.resolve("17").toString(), result.stdout.trim());
 		assertEquals(jdks.resolve("17").toString(), runProcess(cmd, env).stdout.trim());
 	}
@@ -158,6 +160,24 @@ class TestScriptJdkBootstrap extends AbstractScriptTest {
 	}
 
 	@Test
+	void cmdReportsMissingCachedJava() throws Exception {
+		assumeTrue(Util.isWindows());
+		Path bin = Files.createDirectories(tempSubDir("cmd-missing-java"));
+		Files.copy(PS1_SCRIPT.resolveSibling("jbang.cmd"), bin.resolve("jbang.cmd"));
+		Files.createFile(bin.resolve("jbang.jar"));
+		Map<String, String> env = basePsEnv("cmd-missing-java");
+		env.keySet().removeIf("Path"::equalsIgnoreCase);
+		env.put("Path", Paths.get(System.getenv("ComSpec")).getParent().toString());
+		env.put("JBANG_DEFAULT_JAVA_VERSION", "17");
+		Path home = Files.createDirectories(Paths.get(env.get("JBANG_CACHE_DIR"), "jdks", "17"));
+		RunResult result = runProcess(List.of("cmd.exe", "/d", "/c", bin.resolve("jbang.cmd").toString(), "version"),
+				env);
+		assertEquals(1, result.exitCode, result.stderr);
+		assertTrue(result.stderr.contains("Missing Java executable"), result.stderr);
+		assertTrue(result.stderr.contains(home.resolve("bin/java.exe").toString()), result.stderr);
+	}
+
+	@Test
 	void powerShellContinuesWhenNativeErrorsArePromoted() throws Exception {
 		assumeTrue(!Util.isWindows(), "Uses a shell script as java.exe");
 		requirePowerShell();
@@ -175,6 +195,9 @@ class TestScriptJdkBootstrap extends AbstractScriptTest {
 		wm.stubFor(get(urlPathEqualTo("/disco/v3.0/directuris"))
 			.willReturn(aResponse().withBody(archive.toByteArray())));
 		Map<String, String> env = basePsEnv("native-error");
+		// A wildcard probe of config[1] would pick up this sibling's JDK.
+		env.put("JBANG_DIR", tempSubDir("config[1]").toString());
+		Files.createFile(Files.createDirectories(tempSubDir("config1/currentjdk/bin")).resolve("javac.exe"));
 		env.put("JBANG_JDK_DOWNLOAD_BASEURL", wm.baseUrl());
 		env.put("JBANG_TEST_SCRIPT", bin.resolve("jbang.ps1").toString());
 		String command = "$env:PATH=$PSHOME; $PSNativeCommandUseErrorActionPreference=$true; & $env:JBANG_TEST_SCRIPT version";
@@ -212,6 +235,8 @@ class TestScriptJdkBootstrap extends AbstractScriptTest {
 		RunResult result = runProcess(Arrays.asList(psCommand, "-NoProfile", "-ExecutionPolicy", "Bypass",
 				"-Command", command), env);
 		assertTrue(result.stdout.contains("caught 10 Error installing JDK: locked"), result.stdout + result.stderr);
+		assertTrue(Files.isRegularFile(jdks.resolve("bootstrap-jdk.zip")));
+		assertFalse(Files.exists(Paths.get(env.get("JBANG_CACHE_DIR"), "bootstrap-jdk.zip")));
 		assertTrue(Files.isRegularFile(jdks.resolve("17.tmp/bin/javac.ps1")));
 		assertFalse(Files.exists(Paths.get(env.get("JBANG_CACHE_DIR"), "jdks")));
 	}

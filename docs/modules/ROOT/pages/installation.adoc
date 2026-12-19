@@ -619,7 +619,7 @@ Use a dedicated cache directory, as the launcher replaces its `jbang` subdirecto
 
 | `JBANG_CACHE_DIR_JDKS`
 | `$JBANG_CACHE_DIR/jdks`
-| Directory for JDKs installed by the launcher and `jbang jdk install`.
+| Directory for JDKs installed by the launcher and `jbang jdk install`. The launcher also stores the bootstrap JDK archive here.
 On Windows, if `JBANG_CACHE_DIR` is on a mapped network drive, set `JBANG_CACHE_DIR_JDKS` to a dedicated local directory (for example, `C:\Users\me\.jbang\cache\jdks`) before installing a JDK.
 Windows cannot create the `currentjdk` junction to a network share. Keep `JBANG_DIR` local too.
 

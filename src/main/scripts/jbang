@@ -153,15 +153,15 @@ setup_java_exec() {
           echo "Unable to download JDK, unsupported Architecture: $(uname -m)" 1>&2
           exit 1
         fi
-        mkdir -p "$TDIR" "$JDKS_DIR"
+        mkdir -p "$JDKS_DIR"
         echo "Downloading JDK $javaVersion. Be patient, this can take several minutes..." 1>&2
         jdkurl="$jdkDownloadBaseUrl/disco/v3.0/directuris?distro=$distro&javafx_bundled=false&libc_type=$libc_type&archive_type=$file_type&operating_system=$os&package_type=jdk&version=$javaVersion&architecture=$arch&latest=available"
-        download "$jdkurl" "$TDIR/bootstrap-jdk.$file_type"
+        download "$jdkurl" "$JDKS_DIR/bootstrap-jdk.$file_type"
         if [ $retval -ne 0 ]; then echo "Error downloading JDK from $jdkurl" 1>&2; exit $retval; fi
         echo "Installing JDK $javaVersion..." 1>&2
         rm -rf "$JDKS_DIR/$javaVersion.tmp/"
         mkdir -p "$JDKS_DIR/$javaVersion.tmp"
-        unpack "$TDIR/bootstrap-jdk.$file_type" "$JDKS_DIR/$javaVersion.tmp"
+        unpack "$JDKS_DIR/bootstrap-jdk.$file_type" "$JDKS_DIR/$javaVersion.tmp"
         if [ $retval -ne 0 ]; then
           # Check if the JDK was installed properly
           javac -version > /dev/null 2>&1

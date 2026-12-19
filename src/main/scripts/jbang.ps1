@@ -299,7 +299,7 @@ if (-not $binaryPath) {
     if ($ok) {
       $env:JAVA_HOME=""
       $JAVA_EXEC="java.exe"
-    } elseif (Test-Path "$JBDIR\currentjdk\bin\javac.exe") {
+    } elseif (Test-Path -LiteralPath "$JBDIR\currentjdk\bin\javac.exe") {
       $env:JAVA_HOME="$JBDIR\currentjdk"
       $JAVA_EXEC="$JBDIR\currentjdk\bin\java"
     } else {
@@ -308,10 +308,10 @@ if (-not $binaryPath) {
       # Check if we installed a JDK before
       if (-not (Test-Path -LiteralPath "$JDKS_DIR\$javaVersion")) {
         # If not, download and install it
-        New-Item -ItemType Directory -Force -Path "$TDIR", "$JDKS_DIR" >$null 2>&1
+        New-Item -ItemType Directory -Force -Path "$JDKS_DIR" >$null 2>&1
         [Console]::Error.WriteLine("Downloading JDK $javaVersion. Be patient, this can take several minutes...")
         $jdkurl="$jdkDownloadBaseUrl/disco/v3.0/directuris?distro=$distro&javafx_bundled=false&libc_type=$libc_type&archive_type=zip&operating_system=$os&package_type=jdk&version=$javaVersion&architecture=$arch&latest=available"
-        $ok = Invoke-Download "$jdkurl" "$TDIR\bootstrap-jdk.zip"
+        $ok = Invoke-Download "$jdkurl" "$JDKS_DIR\bootstrap-jdk.zip"
         if (-not ($ok)) { [Console]::Error.WriteLine("Error downloading JDK from $jdkurl"); exit 1 }
         [Console]::Error.WriteLine("Installing JDK $javaVersion...")
         Remove-Item -LiteralPath "$JDKS_DIR\$javaVersion.tmp" -Force -Recurse -ErrorAction Ignore >$null 2>&1
@@ -319,7 +319,7 @@ if (-not $binaryPath) {
           # see the note at the JBang unzip above
           if ($PSVersionTable.PSVersion.Major -le 5) { Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Archive') }
           New-Item -ItemType Directory -Path "$JDKS_DIR\$javaVersion.tmp" >$null
-          Expand-Archive -LiteralPath "$TDIR\bootstrap-jdk.zip" -DestinationPath ([WildcardPattern]::Escape("$JDKS_DIR\$javaVersion.tmp")); $ok=$?
+          Expand-Archive -LiteralPath "$JDKS_DIR\bootstrap-jdk.zip" -DestinationPath ([WildcardPattern]::Escape("$JDKS_DIR\$javaVersion.tmp")); $ok=$?
         } catch { $ok=$false }
         if (-not ($ok)) { [Console]::Error.WriteLine("Error installing JDK"); exit 1 }
         $dirs=Get-ChildItem -Directory -LiteralPath "$JDKS_DIR\$javaVersion.tmp"
