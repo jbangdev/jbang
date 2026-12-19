@@ -488,6 +488,18 @@ public class TestProjectBuilder extends BaseTest {
 	}
 
 	@Test
+	void testCommandLineDepsAddedToAliasDeps() throws IOException {
+		// --deps must add to the alias `dependencies`, not replace them, and come
+		// first so they win version conflicts
+		Util.setCwd(examplesTestFolder);
+		Project prj = Project.builder()
+			.additionalDependencies(Collections.singletonList("clidep"))
+			.build("alltags");
+		List<String> deps = prj.getMainSourceSet().getDependencies();
+		assertThat(deps.subList(deps.size() - 2, deps.size()), contains("clidep", "twodep"));
+	}
+
+	@Test
 	void testUnrelatedCommandLinePropertyKeepsAliasDefault() throws IOException {
 		// an unrelated -D must NOT wipe the alias properties-block default
 		Util.setCwd(examplesTestFolder);

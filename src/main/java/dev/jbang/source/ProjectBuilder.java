@@ -882,6 +882,11 @@ public class ProjectBuilder {
 		}
 		if (additionalDeps.isEmpty()) {
 			additionalDependencies(alias.dependencies());
+		} else if (alias.dependencies() != null && !alias.dependencies().isEmpty()) {
+			// --deps add to the alias dependencies, listed first so they take precedence
+			List<String> deps = new ArrayList<>(additionalDeps);
+			deps.addAll(alias.dependencies());
+			additionalDependencies(deps);
 		}
 		if (additionalRepos.isEmpty()) {
 			additionalRepositories(alias.repositories());
