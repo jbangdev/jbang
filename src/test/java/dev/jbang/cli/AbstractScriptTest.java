@@ -24,6 +24,8 @@ import org.junit.jupiter.api.io.TempDir;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 
+import dev.jbang.util.Util;
+
 /**
  * Shared infrastructure for functional tests of JBang startup scripts. Provides
  * WireMock lifecycle, process execution helpers, archive creation utilities,
@@ -36,6 +38,7 @@ abstract class AbstractScriptTest {
 
 	protected WireMockServer wm;
 	protected String psCommand;
+	private String bashCommand = "bash";
 
 	@TempDir
 	protected Path tempDir;
@@ -82,7 +85,22 @@ abstract class AbstractScriptTest {
 	}
 
 	protected void requireBash() {
-		assumeTrue(isCommandAvailable("bash"), "bash is not available");
+		if (Util.isWindows()) {
+			// A bare "bash" can start WSL even with Git first on PATH.
+			Path git = Util.searchPath("git");
+			if (git != null) {
+				bashCommand = git.resolveSibling("../bin/bash.exe").normalize().toString();
+			}
+			boolean available = git != null && isCommandAvailable(bashCommand, "-c", "[[ $OSTYPE == msys* ]]");
+			String message = "Git Bash is not available (git: " + git + ", bash: " + bashCommand + ")";
+			if (Boolean.parseBoolean(System.getenv("GITHUB_ACTIONS"))) {
+				assertTrue(available, message);
+			} else {
+				assumeTrue(available, message);
+			}
+		} else {
+			assumeTrue(isCommandAvailable(bashCommand), "bash is not available");
+		}
 	}
 
 	protected void requirePowerShell() {
@@ -243,9 +261,13 @@ abstract class AbstractScriptTest {
 	 * Builds a command list for running the bash startup script.
 	 */
 	protected List<String> bashCmd(String... args) {
+		return bashCmd(BASH_SCRIPT, args);
+	}
+
+	protected List<String> bashCmd(Path script, String... args) {
 		List<String> cmd = new ArrayList<>();
-		cmd.add("bash");
-		cmd.add(BASH_SCRIPT.toString());
+		cmd.add(bashCommand);
+		cmd.add(script.toString());
 		for (String arg : args) {
 			cmd.add(arg);
 		}
