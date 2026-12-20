@@ -6,12 +6,15 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -20,6 +23,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import com.sun.net.httpserver.HttpServer;
 
@@ -163,6 +167,19 @@ public class TestAIProviderFactory {
 		} finally {
 			api.stop(0);
 			other.stop(0);
+		}
+	}
+
+	@Test
+	// a blocked socket read ignores interrupts, so only a separate thread can fail
+	@Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+	void testUnresponsiveServerTimesOut() throws IOException {
+		// the backlog completes the connection, but nothing ever answers
+		try (ServerSocket silent = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+			OpenAIProvider provider = new OpenAIProvider("test", "test-secret",
+					"http://127.0.0.1:" + silent.getLocalPort() + "/v1", "m", 200);
+			assertThrows(SocketTimeoutException.class,
+					() -> provider.generateCode("test", "java", "hello", "25"));
 		}
 	}
 
