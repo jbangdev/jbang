@@ -18,16 +18,23 @@ import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.junit.contrib.java.lang.system.EnvironmentVariables;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import com.sun.net.httpserver.HttpServer;
 
 public class TestAIProviderFactory {
+
+	private static final List<String> PROVIDER_KEYS = Arrays.asList("OPENAI_API_KEY", "OPENROUTER_API_KEY",
+			"GEMINI_API_KEY", "OPENCODE_API_KEY", "AIMLAPI_API_KEY", "GITHUB_TOKEN", "SCROKROAD_API_KEY");
 
 	/**
 	 * Captures what the factory would hand to the OpenAI-compatible client.
@@ -88,7 +95,7 @@ public class TestAIProviderFactory {
 
 		assertThat(provider, notNullValue());
 		assertThat(provider.getName(), equalTo("scrokroad"));
-		assertThat(provider.getModel(), equalTo("deepseek-v4.1-flash-uncensored"));
+		assertThat(provider.getModel(), equalTo("minimax-m3.1-flash"));
 		assertThat(factory.endpoint, equalTo("https://api.scrokroad.com/v1"));
 	}
 
@@ -97,6 +104,32 @@ public class TestAIProviderFactory {
 		CapturingFactory factory = new CapturingFactory("SCROKROAD");
 		assertThat(factory.createProvider(), notNullValue());
 		assertThat(factory.endpoint, equalTo("https://api.scrokroad.com/v1"));
+	}
+
+	@Test
+	void testScrokroadDoesNotTakePrecedenceOverGithub() {
+		assertThat(detectedProvider("GITHUB_TOKEN", "SCROKROAD_API_KEY"), equalTo("github"));
+		assertThat(detectedProvider("SCROKROAD_API_KEY"), equalTo("scrokroad"));
+	}
+
+	/**
+	 * Name of the provider auto-detected when only the given keys are set.
+	 */
+	private static String detectedProvider(String... keys) {
+		EnvironmentVariables env = new EnvironmentVariables();
+		Map<String, String> original = new HashMap<>();
+		for (String key : PROVIDER_KEYS) {
+			original.put(key, System.getenv(key));
+			env.set(key, null);
+		}
+		try {
+			for (String key : keys) {
+				env.set(key, "test-secret");
+			}
+			return new AIProviderFactory().createProvider().getName();
+		} finally {
+			original.forEach(env::set);
+		}
 	}
 
 	@Test

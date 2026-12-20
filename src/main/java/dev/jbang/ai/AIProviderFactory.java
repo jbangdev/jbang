@@ -65,8 +65,6 @@ public class AIProviderFactory {
 				"https://opencode.ai/zen/v1", "gpt-5.1"));
 		map.put("aimlapi", new ProviderConfig("AIMLAPI_API_KEY", "aimlapi",
 				"https://api.aimlapi.com/v1", "anthropic/claude-sonnet-4.6"));
-		map.put("scrokroad", new ProviderConfig("SCROKROAD_API_KEY", "scrokroad",
-				"https://api.scrokroad.com/v1", "deepseek-v4.1-flash-uncensored"));
 		// map.put("fireworks", new ProviderConfig("FIREWORKS_API_KEY", "fireworks",
 		// "https://api.fireworks.ai/inference/v1",
 		// "accounts/fireworks/models/llama-v3-70b-instruct"));
@@ -79,10 +77,12 @@ public class AIProviderFactory {
 		// map.put("perplexity", new ProviderConfig("PERPLEXITY_API_KEY", "perplexity",
 		// "https://api.perplexity.ai", "llama-3-sonar-large-32k-online"));
 
-		// putting github last as GITHUB_TOKEN could be a personal access token or a PAT
-		// for many other things.
+		// putting github after the providers above as GITHUB_TOKEN could be a personal
+		// access token or a PAT for many other things.
 		map.put("github", new ProviderConfig("GITHUB_TOKEN", "github",
 				"https://models.github.ai/inference", "openai/gpt-4.1"));
+		map.put("scrokroad", new ProviderConfig("SCROKROAD_API_KEY", "scrokroad",
+				"https://api.scrokroad.com/v1", "minimax-m3.1-flash"));
 		map.put("ollama", new ProviderConfig(() -> null, "ollama", "http://localhost:11434/v1", "llama3"));
 		return map;
 	}
@@ -112,8 +112,8 @@ public class AIProviderFactory {
 	 * 
 	 * <p>
 	 * Otherwise, auto-detection checks providers in order (first match wins):
-	 * OpenAI, OpenRouter, Google (Gemini), OpenCode Zen, AI/ML API, Scrokroad,
-	 * GitHub (checked last due to potential token ambiguity), Ollama (only when
+	 * OpenAI, OpenRouter, Google (Gemini), OpenCode Zen, AI/ML API, GitHub (checked
+	 * after these due to potential token ambiguity), Scrokroad, Ollama (only when
 	 * explicitly set).
 	 * </p>
 	 *

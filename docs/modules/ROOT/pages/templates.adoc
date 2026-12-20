@@ -215,15 +215,15 @@ When auto-detecting, JBang checks providers in the following order (first match 
 |`https://api.aimlapi.com/v1`
 |`anthropic/claude-sonnet-4.6`
 
-|`scrokroad`
-|`SCROKROAD_API_KEY`
-|`https://api.scrokroad.com/v1`
-|`deepseek-v4.1-flash-uncensored`
-
 |`github`
 |`GITHUB_TOKEN`
 |`https://models.github.ai/inference`
 |`openai/gpt-4.1`
+
+|`scrokroad`
+|`SCROKROAD_API_KEY`
+|`https://api.scrokroad.com/v1`
+|`minimax-m3.1-flash`
 
 |`ollama` (explicit only)
 |N/A (no auth required)
@@ -231,7 +231,7 @@ When auto-detecting, JBang checks providers in the following order (first match 
 |`llama3`
 |===
 
-NOTE: The `github` provider is checked last because `GITHUB_TOKEN` is commonly used for other GitHub operations and may cause false positives.
+NOTE: The `github` provider is checked after the providers above it because `GITHUB_TOKEN` is commonly used for other GitHub operations and may cause false positives.
 
 NOTE: The `ollama` provider is not auto-detected and must be explicitly set using `--ai-provider=ollama` or `JBANG_AI_PROVIDER=ollama`. It connects to a local Ollama instance and does not require an API key.
 
