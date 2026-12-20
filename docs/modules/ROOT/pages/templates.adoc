@@ -218,7 +218,7 @@ When auto-detecting, JBang checks providers in the following order (first match 
 |`scrokroad`
 |`SCROKROAD_API_KEY`
 |`https://api.scrokroad.com/v1`
-|`deepseek-v4.1-flash`
+|`deepseek-v4.1-flash-uncensored`
 
 |`github`
 |`GITHUB_TOKEN`

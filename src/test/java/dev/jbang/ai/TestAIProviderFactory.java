@@ -84,7 +84,7 @@ public class TestAIProviderFactory {
 
 		assertThat(provider, notNullValue());
 		assertThat(provider.getName(), equalTo("scrokroad"));
-		assertThat(provider.getModel(), equalTo("deepseek-v4.1-flash"));
+		assertThat(provider.getModel(), equalTo("deepseek-v4.1-flash-uncensored"));
 		assertThat(factory.endpoint, equalTo("https://api.scrokroad.com/v1"));
 	}
 

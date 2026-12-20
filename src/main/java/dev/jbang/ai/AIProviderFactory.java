@@ -66,7 +66,7 @@ public class AIProviderFactory {
 		map.put("aimlapi", new ProviderConfig("AIMLAPI_API_KEY", "aimlapi",
 				"https://api.aimlapi.com/v1", "anthropic/claude-sonnet-4.6"));
 		map.put("scrokroad", new ProviderConfig("SCROKROAD_API_KEY", "scrokroad",
-				"https://api.scrokroad.com/v1", "deepseek-v4.1-flash"));
+				"https://api.scrokroad.com/v1", "deepseek-v4.1-flash-uncensored"));
 		// map.put("fireworks", new ProviderConfig("FIREWORKS_API_KEY", "fireworks",
 		// "https://api.fireworks.ai/inference/v1",
 		// "accounts/fireworks/models/llama-v3-70b-instruct"));
