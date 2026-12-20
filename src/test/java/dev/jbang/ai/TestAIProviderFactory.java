@@ -78,6 +78,24 @@ public class TestAIProviderFactory {
 	}
 
 	@Test
+	void testScrokroadProviderIsRegistered() {
+		CapturingFactory factory = new CapturingFactory("scrokroad");
+		AIProvider provider = factory.createProvider();
+
+		assertThat(provider, notNullValue());
+		assertThat(provider.getName(), equalTo("scrokroad"));
+		assertThat(provider.getModel(), equalTo("deepseek-v4.1-flash"));
+		assertThat(factory.endpoint, equalTo("https://api.scrokroad.com/v1"));
+	}
+
+	@Test
+	void testScrokroadProviderIsCaseInsensitive() {
+		CapturingFactory factory = new CapturingFactory("SCROKROAD");
+		assertThat(factory.createProvider(), notNullValue());
+		assertThat(factory.endpoint, equalTo("https://api.scrokroad.com/v1"));
+	}
+
+	@Test
 	void testBlankOptionsFallBackToProviderDefaults() {
 		// AIOptions defaults to empty strings when JBANG_AI_* env vars are unset
 		AIProvider provider = new AIProviderFactory("openai", "", "", "").createProvider();

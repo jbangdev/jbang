@@ -215,6 +215,11 @@ When auto-detecting, JBang checks providers in the following order (first match 
 |`https://api.aimlapi.com/v1`
 |`anthropic/claude-sonnet-4.6`
 
+|`scrokroad`
+|`SCROKROAD_API_KEY`
+|`https://api.scrokroad.com/v1`
+|`deepseek-v4.1-flash`
+
 |`github`
 |`GITHUB_TOKEN`
 |`https://models.github.ai/inference`
