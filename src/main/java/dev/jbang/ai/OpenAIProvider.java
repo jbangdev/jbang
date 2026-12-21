@@ -22,16 +22,26 @@ import io.quarkus.qute.TemplateInstance;
  */
 public class OpenAIProvider implements AIProvider {
 
+	private static final int CONNECT_TIMEOUT_MS = 15_000;
+	// The answer is not streamed, so nothing arrives until the model is done
+	private static final int READ_TIMEOUT_MS = 300_000;
+
 	private final String name;
 	private final String apiKey;
 	private final String endpoint;
 	private final String defaultModel;
+	private final int readTimeoutMs;
 
 	public OpenAIProvider(String name, String apiKey, String endpoint, String defaultModel) {
+		this(name, apiKey, endpoint, defaultModel, READ_TIMEOUT_MS);
+	}
+
+	OpenAIProvider(String name, String apiKey, String endpoint, String defaultModel, int readTimeoutMs) {
 		this.name = name;
 		this.apiKey = apiKey;
 		this.endpoint = endpoint;
 		this.defaultModel = defaultModel;
+		this.readTimeoutMs = readTimeoutMs;
 	}
 
 	@Override
@@ -46,6 +56,8 @@ public class OpenAIProvider implements AIProvider {
 		URL url = new URL(endpoint + "/chat/completions");
 		HttpURLConnection httpConn = (HttpURLConnection) url.openConnection();
 		httpConn.setRequestMethod("POST");
+		httpConn.setConnectTimeout(CONNECT_TIMEOUT_MS);
+		httpConn.setReadTimeout(readTimeoutMs);
 
 		httpConn.setRequestProperty("Content-Type", "application/json");
 		if (apiKey != null && !apiKey.trim().isEmpty()) {
@@ -79,15 +91,22 @@ public class OpenAIProvider implements AIProvider {
 				: httpConn.getErrorStream();
 
 		String response;
+		IOException readError;
 		try (Scanner s = new Scanner(responseStream).useDelimiter("\\A")) {
 			response = s.hasNext() ? s.next() : "";
+			// Scanner swallows read errors, such as a timeout after the headers
+			readError = s.ioException();
 		}
 		Util.verboseMsg(getName() + " response: " + response);
 
 		if (!success) {
+			// keep the status and any partial error text, even if the body read failed
 			throw new IllegalStateException("Received no useful response from " + getName() + ", status: "
 					+ httpConn.getResponseCode() + ". Usage limit exceeded or wrong key? "
-					+ response);
+					+ response, readError);
+		}
+		if (readError != null) {
+			throw readError;
 		}
 
 		ChatResponse result = gson.fromJson(response, ChatResponse.class);
