@@ -39,6 +39,26 @@ public class RenamingScriptResourceResolver implements ResourceResolver {
 		return "Renaming resolver";
 	}
 
+	public static ResourceRef resolveDirectory(ResourceRef directory) {
+		ResourceRef.ResourceChildren children = directory.children();
+		if (Util.isPreview()) {
+			ResourceRef buildFile = children.resolve(Project.BuildFile.jbang.fileName);
+			if (buildFile != null && !buildFile.isParent()) {
+				Util.verboseMsg("Directory where build.jbang exists. Running build.jbang.");
+				return buildFile;
+			}
+		}
+		ResourceRef main = children.resolve(MAIN_JAVA);
+		if (main != null && !main.isParent()) {
+			Util.verboseMsg("Directory where main.java exists. Running main.java.");
+			return main;
+		}
+		String expected = Util.isPreview() ? "build file (i.e. `build.jbang`) or default application"
+				: "default application";
+		throw new ExitException(ExitException.EXIT_INVALID_INPUT, "Cannot run " + directory.getOriginalResource()
+				+ " as it is a directory and no " + expected + " (i.e. `main.java`) was found.");
+	}
+
 	@Override
 	public ResourceRef resolve(String resource) {
 		ResourceRef result = null;
@@ -56,28 +76,15 @@ public class RenamingScriptResourceResolver implements ResourceResolver {
 				List<String> knownExtensions = forceType != null ? Collections.singletonList(forceType.extension)
 						: Source.Type.extensions();
 				String ext = Util.extension(probe.getName());
-				if (!ext.equals("jar") && !ext.equals("war")
+				boolean directory = probe.isDirectory();
+				if (directory || (!Util.hasExecutableExtension(probe.getName())
 						&& !knownExtensions.contains(ext)
-						&& (!Util.isPreview() || !Project.BuildFile.fileNames().contains(probe.getName()))) {
-					if (probe.isDirectory()) {
-						File defaultApp = new File(probe, MAIN_JAVA);
-						File buildFile = new File(probe, Project.BuildFile.jbang.fileName);
-						if (Util.isPreview() && buildFile.exists()) {
-							Util.verboseMsg("Directory where build.jbang exists. Running build.jbang.");
-							return ResourceRef.forFile(buildFile.toPath());
-						} else if (defaultApp.exists()) {
-							Util.verboseMsg("Directory where main.java exists. Running main.java.");
-							probe = defaultApp;
-						} else {
-							String msg;
-							if (Util.isPreview()) {
-								msg = "Cannot run " + probe
-										+ " as it is a directory and no build file (i.e. `build.jbang`) or default application (i.e. `main.java`) was found.";
-							} else {
-								msg = "Cannot run " + probe
-										+ " as it is a directory and no default application (i.e. `main.java`) was found.";
-							}
-							throw new ExitException(ExitException.EXIT_INVALID_INPUT, msg);
+						&& (!Util.isPreview() || !Project.BuildFile.fileNames().contains(probe.getName())))) {
+					if (directory) {
+						ResourceRef entry = resolveDirectory(ResourceRef.forFile(probe.toPath()));
+						probe = entry.getFile().toFile();
+						if (probe.getName().equals(Project.BuildFile.jbang.fileName)) {
+							return entry;
 						}
 					}
 					String original = Util.readString(probe.toPath());

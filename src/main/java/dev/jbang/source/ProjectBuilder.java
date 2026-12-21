@@ -310,11 +310,22 @@ public class ProjectBuilder {
 	}
 
 	public Project build(ResourceRef resourceRef) {
+		if (resourceRef.isResolved() && resourceRef.isParent()) {
+			resourceRef = RenamingScriptResourceResolver.resolveDirectory(resourceRef);
+		}
 		if (!buildRefs.add(resourceRef)) {
 			throw new ExitException(ExitException.EXIT_INVALID_INPUT,
 					"Self-referencing project dependency found for: '" + resourceRef.getOriginalResource() + "'");
 		}
 
+		try {
+			return buildProject(resourceRef);
+		} finally {
+			buildRefs.remove(resourceRef);
+		}
+	}
+
+	private Project buildProject(ResourceRef resourceRef) {
 		// Expose an explicit alias:version to the running script as
 		// -Djbang.app.version=<version>
 		// (part of the reserved jbang.app.* namespace; mirrors the JBANG_APP_* env
@@ -345,8 +356,11 @@ public class ProjectBuilder {
 			prj = new Project(resourceRef);
 		} else if (Project.hasExecutableExtension(resourceRef.getFile())) {
 			prj = createJarProject(resourceRef);
-		} else if (Util.isPreview()
-				&& resourceRef.getFile().getFileName().toString().equals(Project.BuildFile.jbang.fileName)) {
+		} else if (resourceRef.getFile().getFileName().toString().equals(Project.BuildFile.jbang.fileName)) {
+			if (!Util.isPreview()) {
+				throw new ExitException(ExitException.EXIT_INVALID_INPUT,
+						"Using " + resourceRef.getOriginalResource() + " requires --preview");
+			}
 			prj = createJbangProject(resourceRef);
 		} else {
 			prj = createSourceProject(resourceRef);
@@ -397,7 +411,14 @@ public class ProjectBuilder {
 		ResourceResolver resolver = getAliasResourceResolver(null);
 		ResourceResolver sibRes2 = getSiblingResolver(resourceRef, resolver);
 		for (String srcDep : directives.sourceDependencies()) {
-			ResourceRef subRef = resolver.resolveOrUnresolvable(srcDep, true);
+			ResourceRef subRef = sibRes2.resolveOrUnresolvable(srcDep, true);
+			// A local sibling can match before the script resolver runs.
+			if (subRef.isResolved() && !subRef.isParent() && !subRef.isURL() && !subRef.isClasspath()) {
+				ResourceRef script = new RenamingScriptResourceResolver(forceType).resolve(subRef.getFile().toString());
+				if (script != null) {
+					subRef = script;
+				}
+			}
 			prj.addSubProject(new ProjectBuilder(buildRefs).build(subRef));
 		}
 
