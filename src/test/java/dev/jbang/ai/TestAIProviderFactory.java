@@ -14,6 +14,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -213,6 +214,33 @@ public class TestAIProviderFactory {
 					"http://127.0.0.1:" + silent.getLocalPort() + "/v1", "m", 200);
 			assertThrows(SocketTimeoutException.class,
 					() -> provider.generateCode("test", "java", "hello", "25"));
+		}
+	}
+
+	@Test
+	@Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+	void testTimeoutAfterResponseHeadersIsReported() throws Exception {
+		// the server sends 200 and its headers, then never sends the body
+		try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+			Thread stalling = new Thread(() -> {
+				try (Socket client = server.accept()) {
+					OutputStream out = client.getOutputStream();
+					out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+							+ "Content-Length: 100\r\n\r\n")
+						.getBytes(StandardCharsets.US_ASCII));
+					out.flush();
+					Thread.sleep(10_000);
+				} catch (IOException | InterruptedException e) {
+					// the test is over
+				}
+			});
+			stalling.setDaemon(true);
+			stalling.start();
+			OpenAIProvider provider = new OpenAIProvider("test", "test-secret",
+					"http://127.0.0.1:" + server.getLocalPort() + "/v1", "m", 200);
+			assertThrows(SocketTimeoutException.class,
+					() -> provider.generateCode("test", "java", "hello", "25"));
+			stalling.interrupt();
 		}
 	}
 

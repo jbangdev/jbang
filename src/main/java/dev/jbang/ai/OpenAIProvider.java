@@ -93,6 +93,10 @@ public class OpenAIProvider implements AIProvider {
 		String response;
 		try (Scanner s = new Scanner(responseStream).useDelimiter("\\A")) {
 			response = s.hasNext() ? s.next() : "";
+			// Scanner swallows read errors, such as a timeout after the headers
+			if (s.ioException() != null) {
+				throw s.ioException();
+			}
 		}
 		Util.verboseMsg(getName() + " response: " + response);
 
