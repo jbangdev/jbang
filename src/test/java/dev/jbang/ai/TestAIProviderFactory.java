@@ -2,8 +2,10 @@ package dev.jbang.ai;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -24,6 +26,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Scanner;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.contrib.java.lang.system.EnvironmentVariables;
@@ -222,26 +225,59 @@ public class TestAIProviderFactory {
 	void testTimeoutAfterResponseHeadersIsReported() throws Exception {
 		// the server sends 200 and its headers, then never sends the body
 		try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
-			Thread stalling = new Thread(() -> {
-				try (Socket client = server.accept()) {
-					OutputStream out = client.getOutputStream();
-					out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-							+ "Content-Length: 100\r\n\r\n")
-						.getBytes(StandardCharsets.US_ASCII));
-					out.flush();
-					Thread.sleep(10_000);
-				} catch (IOException | InterruptedException e) {
-					// the test is over
-				}
-			});
-			stalling.setDaemon(true);
-			stalling.start();
+			Thread stalling = stallAfter(server, "HTTP/1.1 200 OK", "");
 			OpenAIProvider provider = new OpenAIProvider("test", "test-secret",
-					"http://127.0.0.1:" + server.getLocalPort() + "/v1", "m", 200);
-			assertThrows(SocketTimeoutException.class,
+					"http://127.0.0.1:" + server.getLocalPort() + "/v1", "m", 1000);
+			SocketTimeoutException e = assertThrows(SocketTimeoutException.class,
 					() -> provider.generateCode("test", "java", "hello", "25"));
+			assertThat("timeout must come from the body read", readByScanner(e), is(true));
 			stalling.interrupt();
 		}
+	}
+
+	@Test
+	@Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+	void testTimeoutInErrorBodyKeepsStatus() throws Exception {
+		// the server sends 401 and part of its error text, then stalls
+		try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+			Thread stalling = stallAfter(server, "HTTP/1.1 401 Unauthorized", "{\"error\":\"invalid key");
+			OpenAIProvider provider = new OpenAIProvider("test", "test-secret",
+					"http://127.0.0.1:" + server.getLocalPort() + "/v1", "m", 1000);
+			IllegalStateException e = assertThrows(IllegalStateException.class,
+					() -> provider.generateCode("test", "java", "hello", "25"));
+			assertThat(e.getMessage(), containsString("status: 401"));
+			assertThat(e.getMessage(), containsString("invalid key"));
+			assertThat(e.getCause(), instanceOf(SocketTimeoutException.class));
+			assertThat("timeout must come from the body read", readByScanner(e.getCause()), is(true));
+			stalling.interrupt();
+		}
+	}
+
+	/**
+	 * Accepts one connection, answers with the status line, headers announcing a
+	 * longer body and the given partial body, then sends nothing more.
+	 */
+	private static Thread stallAfter(ServerSocket server, String statusLine, String partialBody) {
+		Thread stalling = new Thread(() -> {
+			try (Socket client = server.accept()) {
+				OutputStream out = client.getOutputStream();
+				out.write((statusLine + "\r\nContent-Type: application/json\r\n"
+						+ "Content-Length: 100\r\n\r\n" + partialBody)
+					.getBytes(StandardCharsets.US_ASCII));
+				out.flush();
+				Thread.sleep(10_000);
+			} catch (IOException | InterruptedException e) {
+				// the test is over
+			}
+		});
+		stalling.setDaemon(true);
+		stalling.start();
+		return stalling;
+	}
+
+	private static boolean readByScanner(Throwable t) {
+		return Arrays.stream(t.getStackTrace())
+			.anyMatch(f -> Scanner.class.getName().equals(f.getClassName()));
 	}
 
 	private static void drain(InputStream in) throws IOException {

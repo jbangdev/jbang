@@ -91,19 +91,22 @@ public class OpenAIProvider implements AIProvider {
 				: httpConn.getErrorStream();
 
 		String response;
+		IOException readError;
 		try (Scanner s = new Scanner(responseStream).useDelimiter("\\A")) {
 			response = s.hasNext() ? s.next() : "";
 			// Scanner swallows read errors, such as a timeout after the headers
-			if (s.ioException() != null) {
-				throw s.ioException();
-			}
+			readError = s.ioException();
 		}
 		Util.verboseMsg(getName() + " response: " + response);
 
 		if (!success) {
+			// keep the status and any partial error text, even if the body read failed
 			throw new IllegalStateException("Received no useful response from " + getName() + ", status: "
 					+ httpConn.getResponseCode() + ". Usage limit exceeded or wrong key? "
-					+ response);
+					+ response, readError);
+		}
+		if (readError != null) {
+			throw readError;
 		}
 
 		ChatResponse result = gson.fromJson(response, ChatResponse.class);
