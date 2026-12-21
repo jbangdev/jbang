@@ -42,6 +42,20 @@ public abstract class AppBuilder implements Builder<CmdGeneratorBuilder> {
 	@Override
 	public CmdGeneratorBuilder build() throws IOException {
 		Project project = ctx.getProject();
+		if (project.isExecutableArchive() || ctx.getJarFile() == null) {
+			return buildLocked();
+		}
+		// Other JBang processes may be building the same script into the same
+		// folder, so check if a build is needed and build while holding its lock.
+		// The lock file is inside the build folder ("build.lock"), so that a
+		// --build-dir doesn't get a file next to it.
+		try (CacheLock lock = CacheLock.acquire(ctx.getBuildDir().resolve("build"))) {
+			return buildLocked();
+		}
+	}
+
+	private CmdGeneratorBuilder buildLocked() throws IOException {
+		Project project = ctx.getProject();
 		Path outjar = ctx.getJarFile();
 		boolean nativeBuildRequired = project.isNativeImage() && (!Files.exists(ctx.getNativeImageFile()) || fresh);
 		IntegrationResult integrationResult = new IntegrationResult(null, null, null);

@@ -84,6 +84,11 @@ public class BuildContext {
 	}
 
 	@NonNull
+	public Path getBuildDir() {
+		return buildDir;
+	}
+
+	@NonNull
 	public Path getCompileDir() {
 		return buildDir.resolve("classes");
 	}
