@@ -288,6 +288,48 @@ public class TestEdit extends BaseTest {
 		// first check for symlink. in some cases on windows (non admin privileg)
 		// symlink cannot be created, as fallback a hardlink will be created.
 		assert (Files.isSymbolicLink(java) || Files.exists(java));
+		assertThat(Files.isSameFile(java, p), equalTo(true));
+	}
+
+	@Test
+	void testEditNoExtensionLinksToOriginalFile(@TempDir Path outputDir) throws IOException {
+		Path p = outputDir.resolve("hello");
+		Util.writeString(p,
+				"///usr/bin/env jbang \"$0\" \"$@\" ; exit $?\nclass hello { public static void main(String... args) {} }\n");
+
+		Project prj = Project.builder().build(p.toString());
+		Path project = new Edit().createProjectForLinkedEdit(prj, Collections.emptyList(), false);
+
+		Path java = project.resolve("src/hello.java");
+		assert (Files.isSymbolicLink(java) || Files.exists(java));
+		assertThat(Files.isSameFile(java, p), equalTo(true));
+	}
+
+	@Test
+	void testEditNoExtensionWithPackageLinksToOriginalFile(@TempDir Path outputDir) throws IOException {
+		Path p = outputDir.resolve("hello");
+		Util.writeString(p,
+				"package com.example;\npublic class hello { public static void main(String... args) {} }\n");
+
+		Project prj = Project.builder().build(p.toString());
+		Path project = new Edit().createProjectForLinkedEdit(prj, Collections.emptyList(), false);
+
+		Path java = project.resolve("src/com/example/hello.java");
+		assert (Files.isSymbolicLink(java) || Files.exists(java));
+		assertThat(Files.isSameFile(java, p), equalTo(true));
+	}
+
+	@Test
+	void testEditNoExtensionWithShebangLinksToCacheCopy(@TempDir Path outputDir) throws IOException {
+		Path p = outputDir.resolve("hello");
+		Util.writeString(p, "#!/usr/bin/env jbang\nclass hello { public static void main(String... args) {} }\n");
+
+		Project prj = Project.builder().build(p.toString());
+		Path project = new Edit().createProjectForLinkedEdit(prj, Collections.emptyList(), false);
+
+		Path java = project.resolve("src/hello.java");
+		assert (Files.isSymbolicLink(java) || Files.exists(java));
+		assertThat(Files.isSameFile(java, p), equalTo(false));
 	}
 
 	@Test
