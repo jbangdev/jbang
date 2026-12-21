@@ -37,6 +37,8 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@v5.1.0
+      with:
+        persist-credentials: false
 
     # Sets up Java and restores the Gradle cache the default branch saves, so
     # Autobuild doesn't download the whole build classpath from Maven Central

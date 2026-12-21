@@ -4,12 +4,20 @@ on:
       - 'v*'
 
 name: tag-and-release
+
+permissions:
+  contents: read
+
 jobs:
   validate-release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read  # gh api .../check-runs
     steps:
       - uses: actions/checkout@v5.1.0
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Verify commit is on main
         run: |
@@ -51,6 +59,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5.1.0
         with:
+          persist-credentials: false
           fetch-depth: 0
       - id: shared-build
         uses: $/.github/actions/shared-build-setup
@@ -72,6 +81,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5.1.0
         with:
+          persist-credentials: false
           fetch-depth: 0
       - id: shared-build
         uses: $/.github/actions/shared-build-setup
@@ -109,6 +119,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5.1.0
         with:
+          persist-credentials: false
           fetch-depth: 0
       - id: shared-build
         uses: $/.github/actions/shared-build-setup

@@ -5,6 +5,10 @@ on:
   #  - cron: '0 3 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+  actions: write  # gh cache delete
+
 jobs:
   clear:
     name: Delete all caches
@@ -14,6 +18,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5.1.0
+        with:
+          persist-credentials: false
       - name: Clear caches
         run: |
           gh cache delete --all --succeed-on-no-caches

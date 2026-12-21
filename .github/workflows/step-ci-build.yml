@@ -78,12 +78,16 @@ on:
 env:
   JBANG_CI_MAVEN_CENTRAL_MIRROR: https://maven-central.storage-download.googleapis.com/maven2/
 
+permissions:
+  contents: read
+
 jobs:
   format-check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5.1.0
         with:
+          persist-credentials: false
           fetch-depth: 0
       - uses: $/.github/actions/shared-build-setup
       - name: check formatting and comment on PR if failed
@@ -105,6 +109,7 @@ jobs:
           echo "Effective macOS: $MACOS"
       - uses: actions/checkout@v5.1.0
         with:
+          persist-credentials: false
           fetch-depth: 0
       - id: shared-build
         uses: $/.github/actions/shared-build-setup
@@ -134,6 +139,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5.1.0
         with:
+          persist-credentials: false
           fetch-depth: 0
       - id: shared-build
         uses: $/.github/actions/shared-build-setup
@@ -231,6 +237,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5.1.0
         with:
+          persist-credentials: false
           fetch-depth: 0
       # Installed before shared-build-setup so JAVA_HOME (and thus Gradle) stays on the build JDK
       - id: test-jdk
@@ -358,6 +365,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5.1.0
         with:
+          persist-credentials: false
           fetch-depth: 0
       # Installed before shared-build-setup so JAVA_HOME (and thus Gradle) stays on the build JDK
       - id: test-jdk
@@ -457,6 +465,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5.1.0
         with:
+          persist-credentials: false
           fetch-depth: 0
       - id: shared-build
         uses: $/.github/actions/shared-build-setup
@@ -577,6 +586,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5.1.0
         with:
+          persist-credentials: false
           fetch-depth: 0
       - id: shared-build
         uses: $/.github/actions/shared-build-setup
@@ -611,6 +621,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5.1.0
         with:
+          persist-credentials: false
           fetch-depth: 0
       - id: shared-build
         uses: $/.github/actions/shared-build-setup
