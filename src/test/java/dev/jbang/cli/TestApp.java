@@ -1,25 +1,39 @@
 package dev.jbang.cli;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.hamcrest.io.FileMatchers.anExistingFile;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import org.junit.Assert;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import dev.jbang.BaseTest;
 import dev.jbang.ExitException;
@@ -31,6 +45,13 @@ import dev.jbang.source.ProjectBuilder;
 import dev.jbang.util.Util;
 
 public class TestApp extends BaseTest {
+	private final String originalUseNative = System.getenv(Settings.ENV_USE_NATIVE);
+
+	@AfterEach
+	void restoreUseNative() {
+		environmentVariables.set(Settings.ENV_USE_NATIVE, originalUseNative);
+	}
+
 	private static final List<String> shContents = Arrays.asList("#!/bin/sh",
 			"exec jbang run '$CWD/itests/with space/helloworld.java' \"$@\"");
 	private static final List<String> cmdContents = Arrays.asList("@echo off",
@@ -96,6 +117,45 @@ public class TestApp extends BaseTest {
 	}
 
 	@Test
+	void testJBangUpdateUrlHonorsDownloadBaseUrl() {
+		environmentVariables.set(Settings.ENV_DOWNLOAD_BASEURL, "http://mirror.example/jbang//");
+		assertThat(App.AppInstall.getJBangUrl(false),
+				equalTo("http://mirror.example/jbang/latest/download/jbang.zip"));
+	}
+
+	@Test
+	void testDownloadJBangFallsBackWhenNoNativeBundle() throws IOException {
+		stubJBangDownload(false);
+		environmentVariables.set(Settings.ENV_USE_NATIVE, "true");
+		String nativePath = URI.create(App.AppInstall.getJBangUrl(true)).getPath();
+		globalwms.stubFor(get(urlEqualTo(nativePath)).willReturn(aResponse().withStatus(404)));
+		Path bin = Files.createDirectories(Settings.getConfigBinDir());
+		Path nativeFile = Files.writeString(bin.resolve(App.AppInstall.getNativeBinaryName()), "old");
+
+		App.AppInstall.installJBang(true);
+
+		globalwms.verify(1, getRequestedFor(urlEqualTo(nativePath)));
+		assertThat(Files.readString(bin.resolve("jbang.jar")), is("new jbang.jar"));
+		assertThat(Files.exists(nativeFile), is(false));
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 403, 503 })
+	void testDownloadJBangKeepsNativeInstallOnError(int status) throws IOException {
+		stubJBangDownload(false);
+		environmentVariables.set(Settings.ENV_USE_NATIVE, "true");
+		String nativePath = URI.create(App.AppInstall.getJBangUrl(true)).getPath();
+		globalwms.stubFor(get(urlEqualTo(nativePath)).willReturn(aResponse().withStatus(status)));
+		Path bin = Files.createDirectories(Settings.getConfigBinDir());
+		Path nativeFile = Files.writeString(bin.resolve(App.AppInstall.getNativeBinaryName()), "old");
+
+		assertThrows(RuntimeException.class, () -> App.AppInstall.installJBang(true));
+
+		globalwms.verify(0, getRequestedFor(urlEqualTo("/latest/download/jbang.zip")));
+		assertThat(Files.readString(nativeFile), is("old"));
+	}
+
+	@Test
 	void testCopyNativeJBangFiles(@TempDir Path tempDir) throws IOException {
 		Path from = Files.createDirectory(tempDir.resolve("from"));
 		Path to = tempDir.resolve("to");
@@ -116,6 +176,28 @@ public class TestApp extends BaseTest {
 	}
 
 	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testFreshInstallDiscardsOrphanedWindowsUpdates(@TempDir Path tempDir) throws IOException {
+		Path from = Files.createDirectory(tempDir.resolve("from"));
+		Path to = Files.createDirectory(tempDir.resolve("to"));
+		String nativeName = App.AppInstall.getNativeBinaryName();
+		List<String> staged = Arrays.asList("jbang.cmd", "jbang.jar", nativeName);
+		for (String file : Arrays.asList("jbang", "jbang.cmd", "jbang.ps1", "jbang.jar", nativeName)) {
+			Files.writeString(from.resolve(file), "fresh " + file);
+		}
+		for (String file : staged) {
+			Files.writeString(to.resolve(file + ".new"), "stale " + file);
+		}
+
+		App.AppInstall.copyJBangFiles(from, to, true);
+
+		for (String file : staged) {
+			assertThat(Files.readString(to.resolve(file)), is("fresh " + file));
+			assertThat(to.resolve(file + ".new").toFile(), not(anExistingFile()));
+		}
+	}
+
+	@Test
 	void testCopyLocalJBangFilesFallsBackToJarWithoutNativeBinary(@TempDir Path tempDir) throws IOException {
 		Path from = Files.createDirectory(tempDir.resolve("from"));
 		Path to = tempDir.resolve("to");
@@ -129,8 +211,9 @@ public class TestApp extends BaseTest {
 		assertThat(Files.exists(to.resolve(App.AppInstall.getNativeBinaryName())), is(false));
 	}
 
-	@Test
-	void testCopyLocalJBangFilesRemovesOlderNativeBinaryOnJarFallback(@TempDir Path tempDir) throws IOException {
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void testLocalJarInstallRemovesObsoleteNativeFiles(boolean useNative, @TempDir Path tempDir) throws IOException {
 		Path from = Files.createDirectory(tempDir.resolve("from"));
 		Path to = Files.createDirectory(tempDir.resolve("to"));
 		for (String file : Arrays.asList("jbang", "jbang.cmd", "jbang.ps1", "jbang.jar")) {
@@ -140,12 +223,42 @@ public class TestApp extends BaseTest {
 		Path staged = to.resolve(App.AppInstall.getNativeBinaryName() + ".new");
 		Files.write(oldNative, Collections.singletonList("old native"));
 		Files.write(staged, Collections.singletonList("old staged native"));
+		Path fallback = Files.createFile(to.resolve(Util.isWindows() ? "jbang.bin.exe" : "jbang.bin"));
 
-		App.AppInstall.copyLocalJBangFiles(from, to, true);
+		App.AppInstall.copyLocalJBangFiles(from, to, useNative);
 
 		assertThat(to.resolve("jbang.jar").toFile(), anExistingFile());
 		assertThat(Files.exists(oldNative), is(false));
 		assertThat(Files.exists(staged), is(false));
+		assertThat(Files.exists(fallback), is(false));
+	}
+
+	@Test
+	void testFailedLocalJarCopyPreservesNativeBinary(@TempDir Path tempDir) throws IOException {
+		Path from = Files.createDirectory(tempDir.resolve("from"));
+		Path to = Files.createDirectory(tempDir.resolve("to"));
+		for (String file : Arrays.asList("jbang", "jbang.cmd", "jbang.ps1")) {
+			Files.createFile(from.resolve(file));
+		}
+		Path nativeFile = Files.writeString(to.resolve(App.AppInstall.getNativeBinaryName()), "working binary");
+
+		// The distribution has neither the requested binary nor a fallback JAR.
+		assertThrows(ExitException.class, () -> App.AppInstall.copyLocalJBangFiles(from, to, true));
+		assertThat(Files.readString(nativeFile), is("working binary"));
+	}
+
+	@Test
+	void testLocalReinstallPreservesSourceBinaries(@TempDir Path bin) throws IOException {
+		String platform = App.AppInstall.getNativeBinaryName();
+		String fallback = Util.isWindows() ? "jbang.bin.exe" : "jbang.bin";
+		for (String file : Arrays.asList("jbang", "jbang.cmd", "jbang.ps1", "jbang.jar", platform, fallback)) {
+			Files.writeString(bin.resolve(file), file);
+		}
+
+		App.AppInstall.copyLocalJBangFiles(bin, bin.resolve("."), false);
+
+		assertThat(Files.readString(bin.resolve(platform)), is(platform));
+		assertThat(Files.readString(bin.resolve(fallback)), is(fallback));
 	}
 
 	@Test
@@ -158,6 +271,97 @@ public class TestApp extends BaseTest {
 
 		Files.write(rcFile, Collections.singletonList("# Add JBang to environment"));
 		assertThat(App.AppSetup.hasJBangSetup(rcFile), is(true));
+	}
+
+	private List<String> stubJBangDownload(boolean useNative) throws IOException {
+		environmentVariables.set(Settings.ENV_USE_NATIVE, Boolean.toString(useNative));
+		List<String> files = new ArrayList<>(Arrays.asList("jbang", "jbang.cmd", "jbang.ps1", "jbang.jar"));
+		if (useNative) {
+			files.add(App.AppInstall.getNativeBinaryName());
+		}
+		ByteArrayOutputStream archive = new ByteArrayOutputStream();
+		try (ZipOutputStream zip = new ZipOutputStream(archive)) {
+			for (String file : files) {
+				zip.putNextEntry(new ZipEntry("jbang/bin/" + file));
+				zip.write(("new " + file).getBytes(StandardCharsets.UTF_8));
+			}
+		}
+		globalwms.stubFor(get(urlEqualTo(URI.create(App.AppInstall.getJBangUrl(useNative)).getPath()))
+			.willReturn(aResponse().withBody(archive.toByteArray())));
+		return files;
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void testDownloadedUpdateRemovesOnlyObsoleteNativeFiles(boolean useNative) throws IOException {
+		stubJBangDownload(useNative);
+		Path bin = Files.createDirectories(Settings.getConfigBinDir());
+		Path nativeFile = Files.createFile(bin.resolve(App.AppInstall.getNativeBinaryName()));
+		Path staged = Files.createFile(bin.resolve(App.AppInstall.getNativeBinaryName() + ".new"));
+		Path fallback = Files.createFile(bin.resolve(Util.isWindows() ? "jbang.bin.exe" : "jbang.bin"));
+		Path unrelated = Files.createFile(bin.resolve("jbang.notes"));
+
+		App.AppInstall.installJBang(true);
+
+		if (useNative) {
+			Path replacement = Util.isWindows() ? staged : nativeFile;
+			assertThat(Files.readString(replacement), is("new " + nativeFile.getFileName()));
+		} else {
+			assertThat(Files.exists(nativeFile), is(false));
+			assertThat(Files.exists(staged), is(false));
+		}
+		assertThat(Files.exists(fallback), is(false));
+		assertThat(Files.exists(unrelated), is(true));
+		assertThat(Files.readString(bin.resolve("jbang.jar")), is("new jbang.jar"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@EnabledOnOs({ OS.LINUX, OS.MAC })
+	void testDownloadedUpdateReplacesUnixFilesWithoutStaging(boolean useNative) throws IOException {
+		List<String> files = stubJBangDownload(useNative);
+		Path bin = Files.createDirectories(Settings.getConfigBinDir());
+		for (String file : files) {
+			Files.writeString(bin.resolve(file), "old " + file);
+		}
+
+		App.AppInstall.installJBang(true);
+
+		for (String file : files) {
+			assertThat(Files.readString(bin.resolve(file)), is("new " + file));
+			assertThat(Files.exists(bin.resolve(file + ".new")), is(false));
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@EnabledOnOs(OS.WINDOWS)
+	void testDownloadedUpdateStagesCmdLauncher(boolean onPath) throws Exception {
+		stubJBangDownload(false);
+		Path target = Files.createDirectories(Settings.getConfigBinDir());
+		Files.writeString(target.resolve("jbang.cmd"), "running cmd");
+		Files.writeString(target.resolve("jbang.jar"), "running jar");
+		environmentVariables.set(Util.JBANG_RUNTIME_SHELL, "cmd");
+		String path = System.getenv("PATH");
+		try {
+			if (onPath) {
+				environmentVariables.set("PATH", target + ";" + path);
+			}
+			CaptureResult<Integer> result = checkedRun("app", "install", "--force", "jbang");
+
+			assertThat(Files.readString(target.resolve("jbang.cmd")), is("running cmd"));
+			assertThat(Files.readString(target.resolve("jbang.cmd.new")), is("new jbang.cmd"));
+			assertThat(result.result, is(ExitException.EXIT_EXECUTE));
+			String update = App.AppInstall.cmdLauncherUpdateCommand();
+			assertThat(update, notNullValue());
+			if (onPath) {
+				assertThat(result.out.trim(), is(update));
+			} else {
+				assertThat(result.out.trim(), endsWith(" & " + update));
+			}
+		} finally {
+			environmentVariables.set("PATH", path);
+		}
 	}
 
 	@Test
