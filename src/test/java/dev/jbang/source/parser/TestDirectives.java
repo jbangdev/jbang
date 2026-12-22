@@ -145,4 +145,22 @@ public class TestDirectives extends BaseTest {
 
 		assertThat(refs, containsInAnyOrder("data.json=" + url));
 	}
+
+	@Test
+	void testFilesUrlWithSlashInQueryKeepsAliasAsFileTarget() {
+		String url = "https://example.com/actual.json?path=a/b&x=2";
+		List<String> refs = Directives.explodeFileRef(null, java.nio.file.Paths.get("."),
+				new KeyValue("data.json", url));
+
+		assertThat(refs, containsInAnyOrder("data.json=" + url));
+	}
+
+	@Test
+	void testFilesUrlWithQueryIsKeptForRemoteScript() {
+		String url = "https://example.com/actual.json?v=1&x=2";
+		List<String> refs = Directives.explodeFileRef("https://example.com/script.java",
+				java.nio.file.Paths.get("."), new KeyValue("data.json", url));
+
+		assertThat(refs, containsInAnyOrder("data.json=" + url));
+	}
 }

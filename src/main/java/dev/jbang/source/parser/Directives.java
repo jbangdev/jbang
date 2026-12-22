@@ -423,14 +423,14 @@ public abstract class Directives {
 			// "/", all files of a folder ("templates=../templates") got the same target,
 			// and only one of them was in the jar (#1664).
 			// A URL is one file: its "?" is a query, not a glob.
-			boolean manyFiles = !Util.isURL(filePattern)
-					&& (Util.isPattern(filePattern) || isFolder(baseDir, filePattern));
+			boolean isUrl = Util.isURL(filePattern);
+			boolean manyFiles = !isUrl && (Util.isPattern(filePattern) || isFolder(baseDir, filePattern));
 			String alias = !manyFiles || fileAlias.isEmpty() || fileAlias.endsWith("/") ? fileAlias
 					: fileAlias + "/";
 			List<String> refs = Util.explode(source, baseDir, filePattern);
 			return refs.stream()
 				.map(s -> {
-					if (Util.isValidPath(s)) {
+					if (!isUrl && Util.isValidPath(s)) {
 						Path base = Util.basePathWithoutPattern(filePattern);
 						Path sub = base.relativize(Paths.get(s)).getParent();
 						if (sub != null) {
