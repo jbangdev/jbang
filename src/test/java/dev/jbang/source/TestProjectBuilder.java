@@ -40,6 +40,7 @@ import dev.jbang.ExitException;
 import dev.jbang.dependencies.MavenRepo;
 import dev.jbang.resources.ResourceNotFoundException;
 import dev.jbang.resources.ResourceRef;
+import dev.jbang.resources.ResourceResolver;
 import dev.jbang.resources.resolvers.AliasResourceResolver;
 import dev.jbang.util.Util;
 import dev.jbang.util.WarTestFixtures;
@@ -774,5 +775,29 @@ public class TestProjectBuilder extends BaseTest {
 		} finally {
 			Files.deleteIfExists(warPath);
 		}
+	}
+
+	@Test
+	void testToFileRefKeepsUrlWithQuery() {
+		ResourceResolver noResolver = new ResourceResolver() {
+			@Override
+			public ResourceRef resolve(String resource) {
+				return null;
+			}
+
+			@Override
+			public String description() {
+				return "none";
+			}
+		};
+		String url = "https://example.com/actual.json?path=a/b&x=2";
+
+		RefTarget bare = ProjectBuilder.toFileRef(url, noResolver);
+		assertThat(bare.getSource().getOriginalResource(), equalTo(url));
+		assertThat(bare.getTarget(), nullValue());
+
+		RefTarget aliased = ProjectBuilder.toFileRef("data.json=" + url, noResolver);
+		assertThat(aliased.getSource().getOriginalResource(), equalTo(url));
+		assertThat(aliased.getTarget(), equalTo(Paths.get("data.json")));
 	}
 }
