@@ -5,23 +5,6 @@ on:
 
 name: tag-and-release
 jobs:
-  check-debug:
-    runs-on: ubuntu-latest
-    outputs:
-      debug_enabled: ${{ steps.check-msg.outputs.debug_enabled }}
-    steps:
-      - uses: actions/checkout@v5.1.0
-      - name: Extract tag commit message and set debug flag
-        id: check-msg
-        run: |
-          msg=$(git log -1 --pretty=%B)
-          echo "Commit message: $msg"
-          if echo "$msg" | grep -iq "#debug"; then
-            echo "debug_enabled=true" >> $GITHUB_OUTPUT
-          else
-            echo "debug_enabled=false" >> $GITHUB_OUTPUT
-          fi
-
   validate-release:
     runs-on: ubuntu-latest
     steps:
@@ -93,7 +76,7 @@ jobs:
       - id: shared-build
         uses: $/.github/actions/shared-build-setup
       - name: setup-graalvm
-        uses: graalvm/setup-graalvm@v1.5.3
+        uses: graalvm/setup-graalvm@v1.6.11
         with:
             java-version: '25'
             distribution: 'graalvm-community'
@@ -141,7 +124,7 @@ jobs:
           rm helloworld.java
 
   release:
-    needs: [check-debug, build-shared, build-native-image, smoke-test]
+    needs: [build-shared, build-native-image, smoke-test]
     runs-on: ubuntu-latest
     name: release
     env:
@@ -203,9 +186,3 @@ jobs:
           path: |
             out/jreleaser/trace.log
             out/jreleaser/output.properties
-
-      - name: Start tmate session
-        if: always() && needs.check-debug.outputs.debug_enabled == 'true'
-        uses: mxschmitt/action-tmate@v3.23
-        with:
-            limit-access-to-actor: true

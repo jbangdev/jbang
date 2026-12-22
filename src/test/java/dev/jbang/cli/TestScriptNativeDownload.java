@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.ByteArrayOutputStream;
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -63,6 +62,10 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 	 * platform.
 	 */
 	private static String detectArch() {
+		// Windows ARM64 also uses the x64 native bundle.
+		if ("windows".equals(detectOs())) {
+			return "x64";
+		}
 		String arch = System.getProperty("os.arch", "").toLowerCase();
 		if (arch.equals("aarch64") || arch.equals("arm64")) {
 			return "aarch64";
@@ -198,6 +201,39 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 		}
 
 		@Test
+		void retriesNativeServerErrorWithoutFallingBack() throws Exception {
+			String nativePath = "/latest/download/jbang-" + detectOs() + "-" + detectArch() + ".tar";
+			wm.stubFor(WireMock.get(WireMock.urlEqualTo(nativePath)).willReturn(WireMock.aResponse().withStatus(503)));
+			Map<String, String> env = bashEnv(true);
+			env.put("JBANG_DOWNLOAD_RETRY", "1");
+
+			RunResult result = runProcess(bashCmd("version"), env);
+
+			assertTrue(result.exitCode != 0, result.stderr);
+			wm.verify(2, WireMock.getRequestedFor(WireMock.urlEqualTo(nativePath)));
+			wm.verify(0, WireMock.getRequestedFor(WireMock.urlEqualTo("/latest/download/jbang.tar")));
+		}
+
+		@Test
+		void fallsBackToGenericBundleWhenNoNativeBundle() throws Exception {
+			String nativePath = "/latest/download/jbang-" + detectOs() + "-" + detectArch() + ".tar";
+			wm.stubFor(WireMock.get(WireMock.urlEqualTo("/latest/download/jbang.tar"))
+				.willReturn(WireMock.aResponse().withStatus(200).withBody(createJbangTar())));
+
+			Map<String, String> env = bashEnv(true);
+			// a missing native bundle must not be retried
+			env.put("JBANG_DOWNLOAD_RETRY", "1");
+			RunResult result = runProcess(bashCmd("version"), env);
+
+			wm.verify(1, WireMock.getRequestedFor(WireMock.urlEqualTo(nativePath)));
+			wm.verify(WireMock.getRequestedFor(WireMock.urlEqualTo("/latest/download/jbang.tar")));
+			assertTrue(result.stderr.contains("No native JBang bundle available"),
+					"expected fallback warning, stderr: " + result.stderr);
+			assertFalse(result.stderr.contains("Error downloading JBang"),
+					"fallback download should have succeeded, stderr: " + result.stderr);
+		}
+
+		@Test
 		void downloadUrlOverrideIgnoresNativeFlag() throws Exception {
 			byte[] tar = createJbangTar();
 			wm.stubFor(WireMock.get(WireMock.urlEqualTo("/custom/my-jbang.tar"))
@@ -235,19 +271,63 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 			writeExecutable(staged, newExe);
 
 			// Fake uname so the real script believes it runs under Git Bash on Windows
-			Path shimDir = Files.createDirectories(tempSubDir("unameshim"));
-			writeExecutable(shimDir.resolve("uname"),
-					"#!/bin/sh\ncase \"$1\" in -m) echo x86_64;; *) echo MINGW64_NT-10.0;; esac\n");
-
 			Map<String, String> env = bashEnv(true);
-			env.put("PATH", shimDir + File.pathSeparator + System.getenv("PATH"));
+			mockPlatform(env, "MINGW64_NT-10.0", "x86_64");
 
-			RunResult result = runProcess(Arrays.asList("bash", script.toString(), "version"), env);
+			RunResult result = runProcess(bashCmd(script, "version"), env);
 
 			assertTrue(result.stderr.contains("native-NEW"),
 					"staged native update should have been applied, stderr: " + result.stderr);
 			assertFalse(Files.exists(staged), "staged .exe.new should be gone");
 			assertEquals(newExe, new String(Files.readAllBytes(exe), StandardCharsets.UTF_8));
+		}
+
+		/**
+		 * Windows only has an x64 native build, so Git Bash on ARM64 Windows must use
+		 * it, like jbang itself does (#2829).
+		 */
+		@Test
+		void windowsArm64BashUsesX64NativeBinary() throws Exception {
+			Path binDir = Files.createDirectories(tempSubDir("winarmbin"));
+			Path script = binDir.resolve("jbang");
+			Files.copy(BASH_SCRIPT, script, StandardCopyOption.REPLACE_EXISTING);
+			writeExecutable(binDir.resolve("jbang.bin-windows-x64.exe"), "#!/bin/sh\necho native-x64 1>&2\n");
+
+			Map<String, String> env = bashEnv(true);
+			mockPlatform(env, "MINGW64_NT-10.0-ARM64", "aarch64");
+
+			RunResult result = runProcess(bashCmd(script, "version"), env);
+
+			assertTrue(result.stderr.contains("native-x64"),
+					"x64 native binary should be used, stderr: " + result.stderr);
+		}
+
+		/**
+		 * A Rosetta (x86_64) shell on Apple Silicon must find the arm64 binary that
+		 * jbang installs there (#2829).
+		 */
+		@Test
+		void rosettaBashUsesArm64NativeBinary() throws Exception {
+			Path binDir = Files.createDirectories(tempSubDir("rosettabin"));
+			Path script = binDir.resolve("jbang");
+			Files.copy(BASH_SCRIPT, script, StandardCopyOption.REPLACE_EXISTING);
+			writeExecutable(binDir.resolve("jbang.bin-mac-aarch64"), "#!/bin/sh\necho native-aarch64 1>&2\n");
+
+			Map<String, String> env = bashEnv(true);
+			mockPlatform(env, "Darwin", "x86_64");
+
+			RunResult result = runProcess(bashCmd(script, "version"), env);
+
+			assertTrue(result.stderr.contains("native-aarch64"),
+					"arm64 native binary should be used, stderr: " + result.stderr);
+		}
+
+		private void mockPlatform(Map<String, String> env, String os, String arch) throws IOException {
+			// Git Bash puts its tools ahead of PATH shims.
+			Path init = tempSubDir("platform.sh");
+			Files.writeString(init, "uname() { case \"$1\" in -m) echo " + arch + ";; *) echo " + os + ";; esac; }\n"
+					+ "sysctl() { echo 1; }\n");
+			env.put("BASH_ENV", init.toString());
 		}
 
 		private void writeExecutable(Path file, String content) throws Exception {
@@ -272,11 +352,8 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 		 * Returns the arch identifier used by the jbang.ps1 script. The PS1 script uses
 		 * RuntimeInformation to detect Arm64 vs x64.
 		 */
+		// Windows only has an x64 native build, also used on ARM64 (#2829)
 		private String psArch() {
-			String arch = System.getProperty("os.arch", "").toLowerCase();
-			if (arch.equals("aarch64") || arch.equals("arm64")) {
-				return "aarch64";
-			}
 			return "x64";
 		}
 
@@ -393,6 +470,39 @@ class TestScriptNativeDownload extends AbstractScriptTest {
 			} finally {
 				binDir.toFile().setWritable(true);
 			}
+		}
+
+		@Test
+		void retriesNativeServerErrorWithoutFallingBack() throws Exception {
+			String nativePath = "/latest/download/jbang-windows-" + psArch() + ".zip";
+			wm.stubFor(WireMock.get(WireMock.urlEqualTo(nativePath)).willReturn(WireMock.aResponse().withStatus(503)));
+			Map<String, String> env = psEnv(true);
+			env.put("JBANG_DOWNLOAD_RETRY", "1");
+
+			RunResult result = runProcess(psCmd("version"), env);
+
+			assertTrue(result.exitCode != 0, result.stderr);
+			wm.verify(2, WireMock.getRequestedFor(WireMock.urlEqualTo(nativePath)));
+			wm.verify(0, WireMock.getRequestedFor(WireMock.urlEqualTo("/latest/download/jbang.zip")));
+		}
+
+		@Test
+		void fallsBackToGenericBundleWhenNoNativeBundle() throws Exception {
+			String nativePath = "/latest/download/jbang-windows-" + psArch() + ".zip";
+			wm.stubFor(WireMock.get(WireMock.urlEqualTo("/latest/download/jbang.zip"))
+				.willReturn(WireMock.aResponse().withStatus(200).withBody(createJbangZip())));
+
+			Map<String, String> env = psEnv(true);
+			// a missing native bundle must not be retried
+			env.put("JBANG_DOWNLOAD_RETRY", "1");
+			RunResult result = runProcess(psCmd("version"), env);
+
+			wm.verify(1, WireMock.getRequestedFor(WireMock.urlEqualTo(nativePath)));
+			wm.verify(WireMock.getRequestedFor(WireMock.urlEqualTo("/latest/download/jbang.zip")));
+			assertTrue(result.stderr.contains("No native JBang bundle available"),
+					"expected fallback warning, stderr: " + result.stderr);
+			assertFalse(result.stderr.contains("Error downloading JBang"),
+					"fallback download should have succeeded, stderr: " + result.stderr);
 		}
 
 		@Test

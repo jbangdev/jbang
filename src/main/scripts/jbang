@@ -12,7 +12,17 @@ javaVersion=${JBANG_DEFAULT_JAVA_VERSION:-17}
 # Base URL for downloading JBang releases.
 # Override for testing or corporate mirrors.
 # Example: JBANG_DOWNLOAD_BASEURL=http://localhost:18080
-jbangDownloadBaseUrl=${JBANG_DOWNLOAD_BASEURL:-https://github.com/jbangdev/jbang/releases}
+jbangDownloadBaseUrl=${JBANG_DOWNLOAD_BASEURL:-https://www.jbang.dev/releases}
+
+# Base URL for downloading the bootstrap JDK (foojay Disco API).
+# Override for testing or corporate mirrors.
+# Example: JBANG_JDK_DOWNLOAD_BASEURL=http://localhost:18080
+jdkDownloadBaseUrl=${JBANG_JDK_DOWNLOAD_BASEURL:-https://api.foojay.io}
+jdkLocalHttp='^http://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?(/|$)'
+if [[ $jdkDownloadBaseUrl != https://* && ! $jdkDownloadBaseUrl =~ $jdkLocalHttp ]]; then
+  echo "Error: JBANG_JDK_DOWNLOAD_BASEURL requires HTTPS except on loopback" 1>&2
+  exit 1
+fi
 
 # Number of retry attempts for downloads (curl/wget)
 downloadRetry=${JBANG_DOWNLOAD_RETRY:-5}
@@ -29,21 +39,47 @@ script_dir() {
   echo "$dir"
 }
 
+# release_url <bundle> - URL of a JBang release asset, honoring
+# JBANG_DOWNLOAD_BASEURL and JBANG_DOWNLOAD_VERSION
+release_url() {
+  if [ -z "$JBANG_DOWNLOAD_VERSION" ]; then
+    echo "${jbangDownloadBaseUrl}/latest/download/$1"
+  else
+    # Numeric versions get a 'v' prefix (e.g. 0.120.0 -> v0.120.0); named
+    # release tags (e.g. 'early-access', '1.0.0-rc1') are used as-is.
+    case "$JBANG_DOWNLOAD_VERSION" in
+      *[!0-9.]*) echo "${jbangDownloadBaseUrl}/download/$JBANG_DOWNLOAD_VERSION/$1" ;;
+      *)         echo "${jbangDownloadBaseUrl}/download/v$JBANG_DOWNLOAD_VERSION/$1" ;;
+    esac
+  fi
+}
+
+# download <url> <file> [native]
 download() {
   local attempt=0
   local maxAttempts=$((downloadRetry + 1))
+  local headers line
+  httpStatus=
   while true; do
     attempt=$((attempt + 1))
     if [ -x "$(command -v curl)" ]; then
-      curl -sLf -o "$2" "$1"
+      httpStatus=$(curl -sLf -w '%{http_code}' -o "$2" "$1")
       retval=$?
     elif [ -x "$(command -v wget)" ]; then
-      wget -q -O "$2" "$1"
+      headers=$(wget -S -O "$2" "$1" 2>&1)
       retval=$?
+      # Use the final response after redirects.
+      httpStatus=
+      while read -r line; do
+        if [[ $line =~ ^(HTTP/[^[:space:]]+|:status:)[[:space:]]+([0-9]+) ]]; then
+          httpStatus=${BASH_REMATCH[2]}
+        fi
+      done <<< "$headers"
     else
       echo "Error: curl or wget not found, please make sure one of them is installed" 1>&2
       exit 1
     fi
+    if [[ $3 == native && $httpStatus == 404 ]]; then break; fi
     if [ $retval -eq 0 ] || [ $attempt -ge $maxAttempts ]; then
       break
     fi
@@ -117,7 +153,7 @@ setup_java_exec() {
         fi
         mkdir -p "$TDIR/jdks"
         echo "Downloading JDK $javaVersion. Be patient, this can take several minutes..." 1>&2
-        jdkurl="https://api.foojay.io/disco/v3.0/directuris?distro=$distro&javafx_bundled=false&libc_type=$libc_type&archive_type=$file_type&operating_system=$os&package_type=jdk&version=$javaVersion&architecture=$arch&latest=available"
+        jdkurl="$jdkDownloadBaseUrl/disco/v3.0/directuris?distro=$distro&javafx_bundled=false&libc_type=$libc_type&archive_type=$file_type&operating_system=$os&package_type=jdk&version=$javaVersion&architecture=$arch&latest=available"
         download "$jdkurl" "$TDIR/bootstrap-jdk.$file_type"
         if [ $retval -ne 0 ]; then echo "Error downloading JDK from $jdkurl" 1>&2; exit $retval; fi
         echo "Installing JDK $javaVersion..." 1>&2
@@ -236,6 +272,18 @@ case "$(uname -m)" in
     ;;
 esac
 
+## arch of the native binary (jbang.bin-<os>-<arch>), must match what jbang
+## itself picks (App.AppInstall.getNativePlatform()):
+## - Windows only has an x64 native build (GraalVM can't build for Windows
+##   ARM64), and ARM64 Windows runs it under emulation.
+## - macOS uses the hardware arch, so a Rosetta shell finds the arm64 binary.
+native_arch=$arch
+if [[ $os == windows ]]; then
+  native_arch=x64
+elif [[ $os == mac && "$(sysctl -n hw.optional.arm64 2>/dev/null)" == 1 ]]; then
+  native_arch=aarch64
+fi
+
 ## when using cygwin fall out to just running the bat file.
 if [[ $os == windows && -f "$abs_jbang_dir/jbang.cmd" && "$(uname -s)" == CYGWIN* ]]; then
   cmd /c "$(cygpath -m "$abs_jbang_dir"/jbang.cmd)" "$@"
@@ -258,8 +306,8 @@ if [[ -z "$JBANG_USE_NATIVE" ]]; then JBANG_USE_NATIVE="false"; fi
 ## apply a staged native binary update (Windows can't overwrite the running exe,
 ## so `jbang version --update` stages it as .exe.new). mv keeps .new on failure
 ## so the update is retried on the next run.
-if [[ "$os" == "windows" && -f "$abs_jbang_dir/jbang.bin-${os}-${arch}.exe.new" ]]; then
-  mv -f "$abs_jbang_dir/jbang.bin-${os}-${arch}.exe.new" "$abs_jbang_dir/jbang.bin-${os}-${arch}.exe" \
+if [[ "$os" == "windows" && -f "$abs_jbang_dir/jbang.bin-${os}-${native_arch}.exe.new" ]]; then
+  mv -f "$abs_jbang_dir/jbang.bin-${os}-${native_arch}.exe.new" "$abs_jbang_dir/jbang.bin-${os}-${native_arch}.exe" \
     || echo "WARNING: could not apply staged JBang native update, will retry next time" 1>&2
 fi
 
@@ -270,20 +318,20 @@ if [[ "$JBANG_USE_NATIVE" == "true" ]]; then
   # Look for platform-specific native binary first (e.g. jbang.bin-linux-x64),
   # then fall back to generic jbang.bin for manually placed binaries
   if [[ "$os" == "windows" ]]; then
-    if [ -f "$abs_jbang_dir/jbang.bin-${os}-${arch}.exe" ] && [ -x "$abs_jbang_dir/jbang.bin-${os}-${arch}.exe" ]; then
-      binaryPath="$abs_jbang_dir/jbang.bin-${os}-${arch}.exe"
+    if [ -f "$abs_jbang_dir/jbang.bin-${os}-${native_arch}.exe" ] && [ -x "$abs_jbang_dir/jbang.bin-${os}-${native_arch}.exe" ]; then
+      binaryPath="$abs_jbang_dir/jbang.bin-${os}-${native_arch}.exe"
     elif [ -f "$abs_jbang_dir/jbang.bin.exe" ] && [ -x "$abs_jbang_dir/jbang.bin.exe" ]; then
       binaryPath="$abs_jbang_dir/jbang.bin.exe"
     else
-      echo "WARNING: JBang native binary (jbang.bin-${os}-${arch}.exe or jbang.bin.exe) not found in $abs_jbang_dir" 1>&2
+      echo "WARNING: JBang native binary (jbang.bin-${os}-${native_arch}.exe or jbang.bin.exe) not found in $abs_jbang_dir" 1>&2
     fi
   else
-    if [ -f "$abs_jbang_dir/jbang.bin-${os}-${arch}" ] && [ -x "$abs_jbang_dir/jbang.bin-${os}-${arch}" ]; then
-      binaryPath="$abs_jbang_dir/jbang.bin-${os}-${arch}"
+    if [ -f "$abs_jbang_dir/jbang.bin-${os}-${native_arch}" ] && [ -x "$abs_jbang_dir/jbang.bin-${os}-${native_arch}" ]; then
+      binaryPath="$abs_jbang_dir/jbang.bin-${os}-${native_arch}"
     elif [ -f "$abs_jbang_dir/jbang.bin" ] && [ -x "$abs_jbang_dir/jbang.bin" ]; then
       binaryPath="$abs_jbang_dir/jbang.bin"
     else
-      echo "WARNING: JBang native binary (jbang.bin-${os}-${arch} or jbang.bin) not found or not executable in $abs_jbang_dir" 1>&2
+      echo "WARNING: JBang native binary (jbang.bin-${os}-${native_arch} or jbang.bin) not found or not executable in $abs_jbang_dir" 1>&2
     fi
   fi
 fi
@@ -297,32 +345,34 @@ if [[ -z "$binaryPath" ]]; then
 fi
 if [[ -z "$binaryPath" && -z "$jarPath" ]]; then
   if [[ ! -f "$JBDIR/bin/jbang.jar" || ! -f "$JBDIR/bin/jbang" ]]; then
-    if [[ "$JBANG_USE_NATIVE" == "true" ]]; then
-      bundleName="jbang-${os}-${arch}.tar"
-    else
-      bundleName="jbang.tar"
-    fi
     mkdir -p "$TDIR/urls"
+    retval=1
     if [ -n "$JBANG_DOWNLOAD_URL" ]; then
-      jburl="$JBANG_DOWNLOAD_URL";
-    elif [ -z "$JBANG_DOWNLOAD_VERSION" ]; then
-      jburl="${jbangDownloadBaseUrl}/latest/download/$bundleName";
+      jburl="$JBANG_DOWNLOAD_URL"
+    elif [[ "$JBANG_USE_NATIVE" == "true" ]]; then
+      jburl=$(release_url "jbang-${os}-${native_arch}.tar")
+      echo "Downloading JBang ${JBANG_DOWNLOAD_VERSION:-latest} from $jburl..." 1>&2
+      download "$jburl" "$TDIR/urls/jbang.tar" native
+      if [[ $httpStatus == 404 ]]; then
+        echo "WARNING: No native JBang bundle available for ${os}-${native_arch}, falling back to the jar" 1>&2
+        jburl=$(release_url "jbang.tar")
+      elif [ $retval -ne 0 ]; then
+        echo "Error downloading JBang from $jburl" 1>&2
+        exit $retval
+      fi
     else
-      # Numeric versions get a 'v' prefix (e.g. 0.120.0 -> v0.120.0); named
-      # release tags (e.g. 'early-access', '1.0.0-rc1') are used as-is.
-      case "$JBANG_DOWNLOAD_VERSION" in
-        *[!0-9.]*) jbtag="$JBANG_DOWNLOAD_VERSION" ;;
-        *)         jbtag="v$JBANG_DOWNLOAD_VERSION" ;;
-      esac
-      jburl="${jbangDownloadBaseUrl}/download/$jbtag/$bundleName";
+      jburl=$(release_url "jbang.tar")
     fi
-    echo "Downloading JBang ${JBANG_DOWNLOAD_VERSION:-latest} from $jburl..." 1>&2
-    download "$jburl" "$TDIR/urls/jbang.tar"
-    if [ $retval -ne 0 ]; then echo "Error downloading JBang from $jburl" 1>&2; exit $retval; fi
+    if [ $retval -ne 0 ]; then
+      echo "Downloading JBang ${JBANG_DOWNLOAD_VERSION:-latest} from $jburl..." 1>&2
+      download "$jburl" "$TDIR/urls/jbang.tar"
+      if [ $retval -ne 0 ]; then echo "Error downloading JBang from $jburl" 1>&2; exit $retval; fi
+    fi
     echo "Installing JBang..." 1>&2
     rm -rf "$TDIR/urls/jbang"
     # read from stdin, GNU tar takes a file name like C:\... for a remote archive
     tar xf - -C "$TDIR/urls" < "$TDIR/urls/jbang.tar"
+    retval=$?
     if [ $retval -ne 0 ]; then echo "Error installing JBang" 1>&2; exit $retval; fi
     mkdir -p "$JBDIR/bin"
     rm -f "$JBDIR/bin/jbang" "$JBDIR/bin"/jbang.*
