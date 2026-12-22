@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.OutputStreamWriter;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -53,7 +54,6 @@ public class OpenAIProvider implements AIProvider {
 		}
 
 		httpConn.setDoOutput(true);
-		OutputStreamWriter writer = new OutputStreamWriter(httpConn.getOutputStream());
 
 		Map<String, Object> prompt = new HashMap<>();
 		prompt.put("model", getModel());
@@ -67,10 +67,11 @@ public class OpenAIProvider implements AIProvider {
 		String requestJson = gson.toJson(prompt);
 		Util.verboseMsg(getName() + " endpoint: " + url + " request: "
 				+ requestJson);
-		writer.write(requestJson);
-		writer.flush();
-		writer.close();
-		httpConn.getOutputStream().close();
+
+		try (OutputStreamWriter writer = new OutputStreamWriter(httpConn.getOutputStream(), StandardCharsets.UTF_8)) {
+			writer.write(requestJson);
+			writer.flush();
+		}
 
 		boolean success = httpConn.getResponseCode() / 100 == 2;
 
@@ -79,7 +80,7 @@ public class OpenAIProvider implements AIProvider {
 				: httpConn.getErrorStream();
 
 		String response;
-		try (Scanner s = new Scanner(responseStream).useDelimiter("\\A")) {
+		try (Scanner s = new Scanner(responseStream, StandardCharsets.UTF_8.name()).useDelimiter("\\A")) {
 			response = s.hasNext() ? s.next() : "";
 		}
 		Util.verboseMsg(getName() + " response: " + response);
