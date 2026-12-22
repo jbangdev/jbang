@@ -3,9 +3,12 @@ package dev.jbang.source.parser;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -123,5 +126,56 @@ public class TestDirectives extends BaseTest {
 
 		assertThat(deps, hasItem(new MavenRepo("http://maven.restlet.org", "http://maven.restlet.org")));
 
+	}
+
+	@Test
+	void testFilesValueWithEqualsSign() {
+		Directives tr = new Directives.Extended("//FILES data.json=https://example.com/data.json?v=1&x=2", null);
+
+		List<KeyValue> files = assertDoesNotThrow(tr::files);
+		assertThat(files, hasSize(1));
+		assertThat(files.get(0).getKey(), equalTo("data.json"));
+		assertThat(files.get(0).getValue(), equalTo("https://example.com/data.json?v=1&x=2"));
+	}
+
+	@Test
+	void testFilesUrlWithQueryKeepsAliasAsFileTarget() {
+		String url = "http://127.0.0.1:38568/actual.json?v=1&x=2";
+		List<String> refs = Directives.explodeFileRef(null, java.nio.file.Paths.get("."),
+				new KeyValue("data.json", url));
+
+		assertThat(refs, containsInAnyOrder("data.json=" + url));
+	}
+
+	@Test
+	void testFilesUrlWithSlashInQueryKeepsAliasAsFileTarget() {
+		String url = "https://example.com/actual.json?path=a/b&x=2";
+		List<String> refs = Directives.explodeFileRef(null, java.nio.file.Paths.get("."),
+				new KeyValue("data.json", url));
+
+		assertThat(refs, containsInAnyOrder("data.json=" + url));
+	}
+
+	@Test
+	void testFilesUrlWithQueryIsKeptForRemoteScript() {
+		String url = "https://example.com/actual.json?v=1&x=2";
+		List<String> refs = Directives.explodeFileRef("https://example.com/script.java",
+				java.nio.file.Paths.get("."), new KeyValue("data.json", url));
+
+		assertThat(refs, containsInAnyOrder("data.json=" + url));
+	}
+
+	@Test
+	void testFilesBareUrlWithQueryHasNoAlias() {
+		String url = "https://example.com/actual.json?path=a/b&x=2";
+		List<KeyValue> files = new Directives.Extended("//FILES " + url, null).files();
+
+		assertThat(files, hasSize(1));
+		assertThat(files.get(0).getKey(), equalTo(url));
+		assertThat(files.get(0).getValue(), nullValue());
+
+		List<String> refs = Directives.explodeFileRef("https://example.com/script.java",
+				java.nio.file.Paths.get("."), files.get(0));
+		assertThat(refs, containsInAnyOrder(url));
 	}
 }

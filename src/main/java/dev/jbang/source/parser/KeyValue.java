@@ -1,5 +1,7 @@
 package dev.jbang.source.parser;
 
+import dev.jbang.util.Util;
+
 public class KeyValue {
 	private final String key;
 	private final String value;
@@ -18,17 +20,18 @@ public class KeyValue {
 	}
 
 	public static KeyValue of(String line) {
-		String[] split = line.split("=");
-		String key;
+		if (Util.isURL(line)) {
+			// a bare URL has no key: an '=' in it is part of its query
+			return new KeyValue(line, null);
+		}
+		// only the first '=' separates key and value: the value may hold more of them
+		// (e.g. a URL with a query string)
+		String[] split = line.split("=", 2);
+		String key = split[0];
 		String value = null;
 
-		if (split.length == 1) {
-			key = split[0];
-		} else if (split.length == 2) {
-			key = split[0];
+		if (split.length == 2 && !split[1].isEmpty()) {
 			value = split[1];
-		} else {
-			throw new IllegalStateException("Invalid key/value: " + line);
 		}
 
 		return new KeyValue(key, value);

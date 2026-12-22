@@ -350,6 +350,10 @@ public class Util {
 	 * treated as if it ended in "/**".
 	 */
 	public static List<String> explode(String source, Path baseDir, String filePattern) {
+		if (isURL(filePattern)) {
+			// A URL is one file: its "?" is a query, not a glob
+			return Collections.singletonList(filePattern);
+		}
 		if (source != null && isURL(source)) {
 			// if url then just return it back for others to resolve.
 			// TODO: technically this is really where it should get resolved!
@@ -359,8 +363,6 @@ public class Util {
 			} else {
 				return Collections.singletonList(filePattern);
 			}
-		} else if (isURL(filePattern)) {
-			return Collections.singletonList(filePattern);
 		}
 
 		if (!isPattern(filePattern)) {

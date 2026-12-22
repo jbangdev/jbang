@@ -651,7 +651,8 @@ public class ProjectBuilder {
 	 * if `WEB-INF/index.html=web/index.html` was supplied.
 	 */
 	public static RefTarget toFileRef(String fileReference, ResourceResolver siblingResolver) {
-		String[] split = fileReference.split("=", 2);
+		// a bare URL has no alias: an '=' in it is part of its query
+		String[] split = Util.isURL(fileReference) ? new String[] { fileReference } : fileReference.split("=", 2);
 		String src;
 		String dest = null;
 
@@ -664,7 +665,8 @@ public class ProjectBuilder {
 
 		Path p = dest != null ? Paths.get(dest) : null;
 
-		if (Paths.get(src).isAbsolute()) {
+		// a URL is not a path, and on Windows Paths.get() throws for its ":"
+		if (!Util.isURL(src) && Paths.get(src).isAbsolute()) {
 			ResourceRef ref = ResourceRef.forUnresolvable(src,
 					"it is an absolute path, and //FILES allows only relative paths", siblingResolver);
 			return RefTarget.create(ref, p);
