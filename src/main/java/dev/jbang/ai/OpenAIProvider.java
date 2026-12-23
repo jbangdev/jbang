@@ -53,7 +53,6 @@ public class OpenAIProvider implements AIProvider {
 		}
 
 		httpConn.setDoOutput(true);
-		OutputStreamWriter writer = new OutputStreamWriter(httpConn.getOutputStream());
 
 		Map<String, Object> prompt = new HashMap<>();
 		prompt.put("model", getModel());
@@ -67,10 +66,10 @@ public class OpenAIProvider implements AIProvider {
 		String requestJson = gson.toJson(prompt);
 		Util.verboseMsg(getName() + " endpoint: " + url + " request: "
 				+ requestJson);
-		writer.write(requestJson);
-		writer.flush();
-		writer.close();
-		httpConn.getOutputStream().close();
+		try (OutputStreamWriter writer = new OutputStreamWriter(httpConn.getOutputStream())) {
+			writer.write(requestJson);
+			writer.flush();
+		}
 
 		boolean success = httpConn.getResponseCode() / 100 == 2;
 
