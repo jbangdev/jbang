@@ -488,6 +488,38 @@ public class TestProjectBuilder extends BaseTest {
 	}
 
 	@Test
+	void testCommandLineDepsAddedToAliasDeps() throws IOException {
+		// --deps must add to the alias `dependencies`, not replace them, and come
+		// first so they win version conflicts
+		Util.setCwd(examplesTestFolder);
+		Project prj = Project.builder()
+			.additionalDependencies(Collections.singletonList("clidep"))
+			.build("alltags");
+		List<String> deps = prj.getMainSourceSet().getDependencies();
+		assertThat(deps.subList(deps.size() - 2, deps.size()), contains("clidep", "twodep"));
+	}
+
+	@Test
+	void testIncludedAliasDepsNotAddedToMainAliasDeps(@TempDir Path dir) throws IOException {
+		// an alias pulled in through //SOURCES must not add its own `dependencies`
+		// when the main alias already defines some, with or without --deps
+		Util.writeString(dir.resolve("Main.java"), "//SOURCES inc@" + dir + "\nclass Main {}\n");
+		Util.writeString(dir.resolve("Inc.java"), "class Inc {}\n");
+		Util.writeString(dir.resolve("jbang-catalog.json"), "{\"aliases\": {"
+				+ "\"main\": {\"script-ref\": \"Main.java\", \"dependencies\": [\"maindep\"]},"
+				+ "\"inc\": {\"script-ref\": \"Inc.java\", \"dependencies\": [\"incdep\"]}}}");
+		Util.setCwd(dir);
+
+		Project prj = Project.builder().build("main");
+		assertThat(prj.getMainSourceSet().getDependencies(), contains("maindep"));
+
+		prj = Project.builder()
+			.additionalDependencies(Collections.singletonList("clidep"))
+			.build("main");
+		assertThat(prj.getMainSourceSet().getDependencies(), contains("clidep", "maindep"));
+	}
+
+	@Test
 	void testUnrelatedCommandLinePropertyKeepsAliasDefault() throws IOException {
 		// an unrelated -D must NOT wipe the alias properties-block default
 		Util.setCwd(examplesTestFolder);

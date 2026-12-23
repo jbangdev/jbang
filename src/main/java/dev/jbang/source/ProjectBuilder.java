@@ -71,6 +71,7 @@ public class ProjectBuilder {
 	private List<String> additionalSources = new ArrayList<>();
 	private List<String> additionalResources = new ArrayList<>();
 	private List<String> additionalDeps = new ArrayList<>();
+	private boolean aliasDepsAdded = false;
 	private List<String> additionalRepos = new ArrayList<>();
 	private List<String> additionalClasspaths = new ArrayList<>();
 	private Map<String, String> properties = new HashMap<>();
@@ -880,8 +881,13 @@ public class ProjectBuilder {
 		if (additionalResources.isEmpty()) {
 			additionalResources(alias.resources());
 		}
-		if (additionalDeps.isEmpty()) {
-			additionalDependencies(alias.dependencies());
+		if (!aliasDepsAdded && alias.dependencies() != null && !alias.dependencies().isEmpty()) {
+			// --deps add to the alias dependencies, listed first so they take precedence.
+			// Only the first alias that has any counts, not aliases it includes.
+			List<String> deps = new ArrayList<>(additionalDeps);
+			deps.addAll(alias.dependencies());
+			additionalDependencies(deps);
+			aliasDepsAdded = true;
 		}
 		if (additionalRepos.isEmpty()) {
 			additionalRepositories(alias.repositories());

@@ -28,6 +28,9 @@ You can omit `run` when invoking an alias, even if its name resembles a built-in
 For example, `jbang alis` runs an alias named `alis` without a command-typo warning.
 If no alias or external command matches, JBang may suggest a similarly named built-in command.
 
+Dependencies given with `--deps` when running an alias are added in front of the dependencies the alias defines, instead of replacing them.
+For example, `jbang --deps com.h2database:h2:2.3.232 dbtool` runs the `dbtool` alias with the H2 driver added.
+
 [source,bash]
 ----
 jbang alias list
