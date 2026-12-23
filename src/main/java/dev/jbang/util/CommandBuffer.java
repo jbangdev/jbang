@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.Locale;
 
 public class CommandBuffer {
 	private List<String> arguments;
@@ -108,7 +109,7 @@ public class CommandBuffer {
 	 *                     created.
 	 */
 	public CommandBuffer applyWindowsMaxProcessLimit() throws IOException {
-		String cmd = arguments.get(0).toLowerCase();
+		String cmd = arguments.get(0).toLowerCase(Locale.ROOT);
 		if (cmd.endsWith(".bat") || cmd.endsWith(".cmd")) {
 			return applyWindowsMaxCliLimit();
 		}

@@ -22,6 +22,7 @@ import dev.jbang.search.SearchScorer;
 import dev.jbang.util.JavaUtil;
 import dev.jbang.util.Util;
 import dev.jbang.util.VersionChecker;
+import java.util.Locale;
 
 public class Main {
 	/**
@@ -302,7 +303,7 @@ public class Main {
 		String bestMatch = null;
 		int bestDistance = Integer.MAX_VALUE;
 		for (String cmd : getSubcommandNames()) {
-			int distance = SearchScorer.calculate(input.toLowerCase(), cmd.toLowerCase()).distance();
+			int distance = SearchScorer.calculate(input.toLowerCase(Locale.ROOT), cmd.toLowerCase(Locale.ROOT)).distance();
 			if (distance < bestDistance) {
 				bestDistance = distance;
 				bestMatch = cmd;

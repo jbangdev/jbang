@@ -32,6 +32,7 @@ import dev.jbang.util.CommandBuffer;
 import dev.jbang.util.JavaUtil;
 import dev.jbang.util.NetUtil;
 import dev.jbang.util.Util;
+import java.util.Locale;
 
 @CommandDefinition(name = "jdk", description = "Manage Java Development Kits installed by jbang.", groupCommands = {
 		Jdk.JdkInstall.class, Jdk.JdkList.class, Jdk.JdkUninstall.class,
@@ -98,7 +99,7 @@ public class Jdk extends BaseCommand {
 			Set<String> trimmed = new HashSet<>();
 			for (String tag : tags) {
 				if (!tag.equalsIgnoreCase("ga") && !tag.equalsIgnoreCase("jdk")) {
-					trimmed.add(tag.toLowerCase());
+					trimmed.add(tag.toLowerCase(Locale.ROOT));
 				}
 			}
 			return trimmed;

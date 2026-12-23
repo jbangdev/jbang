@@ -45,6 +45,7 @@ import dev.jbang.util.JavaUtil;
 import dev.jbang.util.NetUtil;
 import dev.jbang.util.UnpackUtil;
 import dev.jbang.util.Util;
+import java.util.Locale;
 
 @CommandDefinition(name = "app", description = "Manage scripts installed on the user's PATH as commands.", groupCommands = {
 		App.AppInstall.class, App.AppList.class, App.AppUninstall.class,
@@ -586,7 +587,7 @@ public class App extends BaseCommand {
 			withJava = defJdk != null
 					&& (javaHome == null
 							|| javaHome.isEmpty()
-							|| javaHome.toLowerCase().startsWith(Settings.getConfigDir().toString().toLowerCase()))
+							|| javaHome.toLowerCase(Locale.ROOT).startsWith(Settings.getConfigDir().toString().toLowerCase(Locale.ROOT)))
 					&& (javacCmd == null || javacCmd.startsWith(Settings.getConfigBinDir()));
 			return withJava;
 		}
@@ -749,7 +750,7 @@ public class App extends BaseCommand {
 				return false;
 			}
 			try (Stream<String> lines = Files.lines(rcFile)) {
-				return lines.anyMatch(ln -> ln.trim().startsWith("#") && ln.toLowerCase().contains("jbang"));
+				return lines.anyMatch(ln -> ln.trim().startsWith("#") && ln.toLowerCase(Locale.ROOT).contains("jbang"));
 			}
 		}
 

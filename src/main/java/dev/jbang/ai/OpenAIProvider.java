@@ -16,6 +16,7 @@ import dev.jbang.util.Util;
 
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
+import java.util.Locale;
 
 /**
  * Implementation for AI providers using OpenAI-compatible API.
@@ -117,7 +118,7 @@ public class OpenAIProvider implements AIProvider {
 	}
 
 	private String buildSystemPrompt(String baseName, String extension, String javaVersion) {
-		String extLower = extension.toLowerCase();
+		String extLower = extension.toLowerCase(Locale.ROOT);
 		boolean isJava = extLower.equals(".java");
 		boolean isKotlin = extLower.equals(".kt");
 		boolean isGroovy = extLower.equals(".groovy");

@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
+import java.util.Locale;
 
 /**
  * Provides tab-completion for GitHub blob/tree URLs by calling the GitHub
@@ -145,7 +146,7 @@ class GitHubCompletionProvider {
 		String urlPrefix = baseUrl + "/" + (dirPath.isEmpty() ? "" : dirPath + "/");
 
 		for (GitHubEntry entry : entries) {
-			if (!entry.name.toLowerCase().startsWith(namePrefix.toLowerCase())) {
+			if (!entry.name.toLowerCase(Locale.ROOT).startsWith(namePrefix.toLowerCase(Locale.ROOT))) {
 				continue;
 			}
 			if ("dir".equals(entry.type)) {
@@ -257,7 +258,7 @@ class GitHubCompletionProvider {
 		if (dot < 0) {
 			return false;
 		}
-		return extensions.contains(name.substring(dot + 1).toLowerCase());
+		return extensions.contains(name.substring(dot + 1).toLowerCase(Locale.ROOT));
 	}
 
 	// ---- Data classes --------------------------------------------------

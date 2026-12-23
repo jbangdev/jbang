@@ -1111,8 +1111,8 @@ public class NetUtil {
 
 	public static String getDispositionFilename(String disposition) {
 		String fileName = "";
-		int index1 = disposition.toLowerCase().lastIndexOf("filename=");
-		int index2 = disposition.toLowerCase().lastIndexOf("filename*=");
+		int index1 = disposition.toLowerCase(Locale.ROOT).lastIndexOf("filename=");
+		int index2 = disposition.toLowerCase(Locale.ROOT).lastIndexOf("filename*=");
 		if (index1 > 0 && index1 > index2) {
 			fileName = unquote(disposition.substring(index1 + 9));
 		}

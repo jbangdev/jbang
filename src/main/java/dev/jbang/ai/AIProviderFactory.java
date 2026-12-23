@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 import dev.jbang.util.Util;
+import java.util.Locale;
 
 /**
  * Factory for creating AI providers based on available API keys.
@@ -120,7 +121,7 @@ public class AIProviderFactory {
 		// If provider is explicitly set, use it
 		if (defaultProvider != null && !defaultProvider.trim().isEmpty()) {
 			Util.verboseMsg("Using explicitly set provider: " + defaultProvider);
-			ProviderConfig config = PROVIDER_MAP.get(defaultProvider.toLowerCase());
+			ProviderConfig config = PROVIDER_MAP.get(defaultProvider.toLowerCase(Locale.ROOT));
 			if (config != null) {
 				AIProvider provider = config.createProvider(this);
 				if (provider != null) {
