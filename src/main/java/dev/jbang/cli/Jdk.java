@@ -1,5 +1,7 @@
 package dev.jbang.cli;
 
+import static dev.jbang.util.StringUtil.normalizeKey;
+
 import java.io.IOException;
 import java.io.PrintStream;
 import java.net.URI;
@@ -31,7 +33,6 @@ import dev.jbang.devkitman.util.UnpackUtils;
 import dev.jbang.util.CommandBuffer;
 import dev.jbang.util.JavaUtil;
 import dev.jbang.util.NetUtil;
-import dev.jbang.util.StringUtil;
 import dev.jbang.util.Util;
 
 @CommandDefinition(name = "jdk", description = "Manage Java Development Kits installed by jbang.", groupCommands = {
@@ -99,7 +100,7 @@ public class Jdk extends BaseCommand {
 			Set<String> trimmed = new HashSet<>();
 			for (String tag : tags) {
 				if (!tag.equalsIgnoreCase("ga") && !tag.equalsIgnoreCase("jdk")) {
-					trimmed.add(StringUtil.normalizeKey(tag));
+					trimmed.add(normalizeKey(tag));
 				}
 			}
 			return trimmed;

@@ -1,5 +1,8 @@
 package dev.jbang.cli.completion;
 
+import static dev.jbang.util.StringUtil.normalizeKey;
+import static dev.jbang.util.StringUtil.startsWithIgnoreCase;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -18,8 +21,6 @@ import java.util.stream.Collectors;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
-
-import dev.jbang.util.StringUtil;
 
 /**
  * Provides tab-completion for GitHub blob/tree URLs by calling the GitHub
@@ -147,7 +148,7 @@ class GitHubCompletionProvider {
 		String urlPrefix = baseUrl + "/" + (dirPath.isEmpty() ? "" : dirPath + "/");
 
 		for (GitHubEntry entry : entries) {
-			if (!StringUtil.startsWithIgnoreCase(entry.name, namePrefix)) {
+			if (!startsWithIgnoreCase(entry.name, namePrefix)) {
 				continue;
 			}
 			if ("dir".equals(entry.type)) {
@@ -259,7 +260,7 @@ class GitHubCompletionProvider {
 		if (dot < 0) {
 			return false;
 		}
-		return extensions.contains(StringUtil.normalizeKey(name.substring(dot + 1)));
+		return extensions.contains(normalizeKey(name.substring(dot + 1)));
 	}
 
 	// ---- Data classes --------------------------------------------------

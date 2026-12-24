@@ -1,6 +1,7 @@
 package dev.jbang.cli;
 
 import static dev.jbang.util.JavaUtil.defaultJdkManager;
+import static dev.jbang.util.StringUtil.containsIgnoreCase;
 
 import java.io.File;
 import java.io.IOException;
@@ -44,7 +45,6 @@ import dev.jbang.source.ProjectBuilder;
 import dev.jbang.util.CommandBuffer;
 import dev.jbang.util.JavaUtil;
 import dev.jbang.util.NetUtil;
-import dev.jbang.util.StringUtil;
 import dev.jbang.util.UnpackUtil;
 import dev.jbang.util.Util;
 
@@ -752,7 +752,7 @@ public class App extends BaseCommand {
 				return false;
 			}
 			try (Stream<String> lines = Files.lines(rcFile)) {
-				return lines.anyMatch(ln -> ln.trim().startsWith("#") && StringUtil.containsIgnoreCase(ln, "jbang"));
+				return lines.anyMatch(ln -> ln.trim().startsWith("#") && containsIgnoreCase(ln, "jbang"));
 			}
 		}
 

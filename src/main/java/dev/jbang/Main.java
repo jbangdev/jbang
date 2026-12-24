@@ -1,5 +1,7 @@
 package dev.jbang;
 
+import static dev.jbang.util.StringUtil.normalizeKey;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -20,7 +22,6 @@ import dev.jbang.cli.JBang;
 import dev.jbang.cli.JBangDefaultValueProvider;
 import dev.jbang.search.SearchScorer;
 import dev.jbang.util.JavaUtil;
-import dev.jbang.util.StringUtil;
 import dev.jbang.util.Util;
 import dev.jbang.util.VersionChecker;
 
@@ -302,9 +303,9 @@ public class Main {
 	public static String findClosestSubcommand(String input) {
 		String bestMatch = null;
 		int bestDistance = Integer.MAX_VALUE;
-		String inputKey = StringUtil.normalizeKey(input);
+		String inputKey = normalizeKey(input);
 		for (String cmd : getSubcommandNames()) {
-			int distance = SearchScorer.calculate(inputKey, StringUtil.normalizeKey(cmd)).distance();
+			int distance = SearchScorer.calculate(inputKey, normalizeKey(cmd)).distance();
 			if (distance < bestDistance) {
 				bestDistance = distance;
 				bestMatch = cmd;

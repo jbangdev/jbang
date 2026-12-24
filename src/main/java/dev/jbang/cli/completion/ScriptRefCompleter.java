@@ -1,5 +1,8 @@
 package dev.jbang.cli.completion;
 
+import static dev.jbang.util.StringUtil.normalizeKey;
+import static dev.jbang.util.StringUtil.startsWithIgnoreCase;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -29,7 +32,6 @@ import dev.jbang.catalog.Alias;
 import dev.jbang.catalog.Catalog;
 import dev.jbang.dependencies.ArtifactResolver;
 import dev.jbang.source.Source;
-import dev.jbang.util.StringUtil;
 import dev.jbang.util.Util;
 
 /**
@@ -130,8 +132,8 @@ public class ScriptRefCompleter implements OptionCompleter<CompleterInvocation> 
 	// ---- Navigation hints ----------------------------------------------
 
 	private static boolean looksLikeUrl(String s) {
-		return StringUtil.startsWithIgnoreCase(s, "http://") || StringUtil.startsWithIgnoreCase(s, "https://")
-				|| StringUtil.startsWithIgnoreCase(s, "ftp://");
+		return startsWithIgnoreCase(s, "http://") || startsWithIgnoreCase(s, "https://")
+				|| startsWithIgnoreCase(s, "ftp://");
 	}
 
 	/** URL prefixes that jbang can complete further. */
@@ -153,7 +155,7 @@ public class ScriptRefCompleter implements OptionCompleter<CompleterInvocation> 
 		}
 		// Offer URL hints that match the partial prefix
 		for (String url : URL_HINTS) {
-			if (StringUtil.startsWithIgnoreCase(url, partial) && !url.equals(partial)) {
+			if (startsWithIgnoreCase(url, partial) && !url.equals(partial)) {
 				candidates.add(described(url, "URL"));
 			}
 		}
@@ -194,7 +196,7 @@ public class ScriptRefCompleter implements OptionCompleter<CompleterInvocation> 
 					if (name.startsWith(".")) {
 						continue; // skip hidden files
 					}
-					if (!StringUtil.startsWithIgnoreCase(name, namePrefix)) {
+					if (!startsWithIgnoreCase(name, namePrefix)) {
 						continue;
 					}
 					if (Files.isDirectory(entry)) {
@@ -214,7 +216,7 @@ public class ScriptRefCompleter implements OptionCompleter<CompleterInvocation> 
 		if (dot < 0) {
 			return false; // skip extension-less files in listings
 		}
-		String ext = StringUtil.normalizeKey(name.substring(dot + 1));
+		String ext = normalizeKey(name.substring(dot + 1));
 		return SCRIPT_EXTENSIONS.contains(ext);
 	}
 
@@ -409,7 +411,7 @@ public class ScriptRefCompleter implements OptionCompleter<CompleterInvocation> 
 				if (name.startsWith(".")) {
 					continue;
 				}
-				if (!StringUtil.startsWithIgnoreCase(name, leafPrefix)) {
+				if (!startsWithIgnoreCase(name, leafPrefix)) {
 					continue;
 				}
 				String groupSoFar = parentGroup.isEmpty() ? name : parentGroup + "." + name;
@@ -446,7 +448,7 @@ public class ScriptRefCompleter implements OptionCompleter<CompleterInvocation> 
 				if (name.startsWith(".")) {
 					continue;
 				}
-				if (!StringUtil.startsWithIgnoreCase(name, partial)) {
+				if (!startsWithIgnoreCase(name, partial)) {
 					continue;
 				}
 				// Only offer if this looks like an artifactId (has version subdirs)

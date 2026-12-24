@@ -1,5 +1,8 @@
 package dev.jbang.util;
 
+import static dev.jbang.util.StringUtil.endsWithIgnoreCase;
+import static dev.jbang.util.StringUtil.normalizeKey;
+
 import java.awt.GraphicsEnvironment;
 import java.awt.Image;
 import java.io.BufferedReader;
@@ -495,7 +498,7 @@ public class Util {
 		if (filename == null) {
 			return false;
 		}
-		return EXECUTABLE_EXTENSIONS.stream().anyMatch(ext -> StringUtil.endsWithIgnoreCase(filename, ext));
+		return EXECUTABLE_EXTENSIONS.stream().anyMatch(ext -> endsWithIgnoreCase(filename, ext));
 	}
 
 	/**
@@ -937,7 +940,7 @@ public class Util {
 
 		for (Entry<String, Map<String, String>> entry : gist.files.entrySet()) {
 			String key = entry.getKey();
-			String lowerCaseKey = StringUtil.normalizeKey(key);
+			String lowerCaseKey = normalizeKey(key);
 			if (key.endsWith(".java") || key.endsWith(".jsh")) {
 				String[] tmp = entry.getValue().get("raw_url").split("/raw/");
 				String prefix = tmp[0] + "/raw/";
@@ -1340,8 +1343,8 @@ public class Util {
 		if (Files.isRegularFile(file)) {
 			if (isWindows()) {
 				String name = file.getFileName().toString();
-				return StringUtil.endsWithIgnoreCase(name, ".exe") || StringUtil.endsWithIgnoreCase(name, ".bat")
-						|| StringUtil.endsWithIgnoreCase(name, ".cmd") || StringUtil.endsWithIgnoreCase(name, ".ps1");
+				return endsWithIgnoreCase(name, ".exe") || endsWithIgnoreCase(name, ".bat")
+						|| endsWithIgnoreCase(name, ".cmd") || endsWithIgnoreCase(name, ".ps1");
 			} else {
 				return Files.isExecutable(file);
 			}
