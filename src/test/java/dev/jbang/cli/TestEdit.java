@@ -1,6 +1,7 @@
 package dev.jbang.cli;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
@@ -14,8 +15,13 @@ import java.io.IOException;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import org.hamcrest.MatcherAssert;
@@ -29,6 +35,7 @@ import dev.jbang.ExitException;
 import dev.jbang.resources.ResourceRef;
 import dev.jbang.source.Project;
 import dev.jbang.source.ProjectBuilder;
+import dev.jbang.source.SourceSet;
 import dev.jbang.util.Util;
 
 public class TestEdit extends BaseTest {
@@ -381,6 +388,96 @@ public class TestEdit extends BaseTest {
 		Path src = examplesTestFolder.resolve("helloworld.java");
 		Edit edit = JBang.parseCommand("edit", "-b", "--no-open", src.toString());
 		edit.doCall();
+	}
+
+	@Test
+	void testEditLiveWatchesSources(@TempDir Path outputDir) throws Exception {
+		Path main = outputDir.resolve("Main.java");
+		Path b = Files.createDirectory(outputDir.resolve("sub")).resolve("B.java");
+		Path c = Files.createDirectory(outputDir.resolve("lib")).resolve("C.java");
+		Util.writeString(main, "//SOURCES sub/B.java\nclass Main {}\n");
+		Util.writeString(b, "class B {}\n");
+		// fails until the missing source is removed again
+		Util.writeString(c, "//SOURCES Missing.java\nclass C {}\n");
+		Util.writeString(c.resolveSibling("D.java"), "class D {}\n");
+		Path src = new Edit()
+			.createProjectForLinkedEdit(Project.builder().build(main.toString()), Collections.emptyList(), false)
+			.resolve("src");
+		Files.delete(src.resolve("B.java"));
+
+		Edit edit = JBang.parseCommand("edit", "-b", "--live", "--no-open", main.toString());
+		FutureTask<Integer> live = new FutureTask<>(edit::doCall);
+		Thread thread = new Thread(live);
+		thread.start();
+		try {
+			// live mode has read B.java when it creates the link again
+			waitUntilExists(src.resolve("B.java"), () -> null);
+			waitUntilExists(src.resolve("C.java"),
+					() -> Files.write(b, "//SOURCES ../lib/C.java\nclass B {}\n".getBytes()));
+			// lib was not part of the project when live mode started
+			waitUntilExists(src.resolve("D.java"), () -> Files.write(c, "//SOURCES D.java\nclass C {}\n".getBytes()));
+		} finally {
+			thread.interrupt();
+			thread.join(30_000);
+		}
+		assertThat(live.get(0, TimeUnit.SECONDS), equalTo(ExitException.EXIT_OK));
+	}
+
+	/**
+	 * Repeats the change while waiting, because a change made before the folder is
+	 * watched is not noticed.
+	 */
+	private static void waitUntilExists(Path expected, Callable<?> change) throws Exception {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+		while (!Files.exists(expected)) {
+			assertThat(expected + " was not created", System.nanoTime() < deadline);
+			change.call();
+			Thread.sleep(300);
+		}
+	}
+
+	@Test
+	void testEditLiveOnlyWatchesLocalSources(@TempDir Path outputDir) throws IOException {
+		Path main = Files.createFile(outputDir.resolve("Main.java"));
+		Path local = Files.createFile(outputDir.resolve("Local.java"));
+		Path cached = Files.createFile(outputDir.resolve("Cached.java"));
+		Project prj = new Project(ResourceRef.forFile(main));
+		SourceSet ss = prj.getMainSourceSet();
+		ss.addSource(ResourceRef.forFile(main));
+		ss.addSource(ResourceRef.forFile(local));
+		for (String other : Arrays.asList("https://example.com/Cached.java", "classpath:/Cached.java", "-")) {
+			ss.addSource(ResourceRef.forResolvedResource(other, cached));
+		}
+		ss.addSource(ResourceRef.forUnresolvable("Missing.java", "not found"));
+
+		Set<Path> files = Edit.getFilesToWatch(prj);
+		assertThat(files, contains(main.toRealPath(), local.toRealPath()));
+		assertThat(Edit.isWatched(files, outputDir.resolve("../" + outputDir.getFileName() + "/Local.java")), is(true));
+		assertThat(Edit.isWatched(files, cached), is(false));
+		assertThat(Edit.isWatched(files, outputDir.resolve("gone.tmp")), is(false));
+	}
+
+	@Test
+	void testScriptCopyIsOnlyWrittenWhenDifferent(@TempDir Path outputDir) throws IOException {
+		Path script = outputDir.resolve("hello");
+		Util.writeString(script, "class hello {}\n");
+		Path markdown = outputDir.resolve("doc.md");
+		Util.writeString(markdown, "```java\nclass doc {}\n```\n");
+		FileTime time = FileTime.fromMillis(1_000_000_000_000L);
+
+		for (Path p : Arrays.asList(script, markdown)) {
+			Path copy = Project.builder().build(p.toString()).getResourceRef().getFile();
+			String content = Util.readString(copy);
+			Files.setLastModifiedTime(copy, time);
+
+			// live mode watches the copy, so writing it again would never end
+			Project.builder().build(p.toString());
+			assertThat(Files.getLastModifiedTime(copy), equalTo(time));
+
+			Util.writeString(copy, "class edited {}\n");
+			Project.builder().build(p.toString());
+			assertThat(Util.readString(copy), equalTo(content));
+		}
 	}
 
 	@Test

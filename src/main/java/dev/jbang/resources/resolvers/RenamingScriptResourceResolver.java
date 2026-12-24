@@ -103,7 +103,7 @@ public class RenamingScriptResourceResolver implements ResourceResolver {
 						.resolve(urlHash)
 						.resolve(Util.unkebabify(name));
 					tempFile.getParent().toFile().mkdirs();
-					Util.writeString(tempFile.toAbsolutePath(), original);
+					Util.writeStringIfChanged(tempFile.toAbsolutePath(), original);
 					result = ResourceRef.forResolvedResource(resource, tempFile);
 				}
 			}

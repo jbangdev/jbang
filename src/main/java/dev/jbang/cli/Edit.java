@@ -12,7 +12,6 @@ import java.nio.charset.Charset;
 import java.nio.file.*;
 import java.util.*;
 import java.util.Objects;
-import java.util.concurrent.Callable;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -211,40 +210,72 @@ public class Edit extends BaseCommand {
 					throw new ExitException(ExitException.EXIT_UNEXPECTED_STATE,
 							"Cannot live edit " + prj.getResourceRef().getOriginalResource());
 				}
-				watchForChanges(orginalFile, () -> {
-					// TODO only regenerate when dependencies or file/resource refs changes.
-					info("Regenerating project.");
-					try {
-						ProjectBuilder pblive = createProjectBuilder();
-						Project prjlive = pblive.build(scriptMixin.scriptOrFile);
-						createProjectForLinkedEdit(prjlive, Collections.emptyList(), true);
-					} catch (IOException e) {
-						throw new RuntimeException(e);
-					}
-					return null;
-				});
+				watchForChanges(prj);
 			}
 		}
 		return ExitException.EXIT_OK;
 	}
 
-	private void watchForChanges(Path orginalFile, Callable<Object> action) throws IOException {
+	/**
+	 * Returns the real paths of the main file and the local files it includes with
+	 * //SOURCES. Sources given as a URL, from the classpath or from stdin are
+	 * skipped.
+	 */
+	static Set<Path> getFilesToWatch(Project prj) throws IOException {
+		Set<Path> files = new LinkedHashSet<>();
+		files.add(prj.getResourceRef().getFile().toRealPath());
+		for (ResourceRef ref : prj.getMainSourceSet().getSources()) {
+			if (ref.isResolved() && !ref.isURL() && !ref.isClasspath() && !ref.isStdin()) {
+				files.add(ref.getFile().toRealPath());
+			}
+		}
+		return files;
+	}
+
+	static boolean isWatched(Set<Path> files, Path changed) {
+		try {
+			// the event can have the short name of the file on Windows
+			return files.contains(changed.toRealPath());
+		} catch (IOException e) {
+			// for example a temporary file that is already gone
+			return false;
+		}
+	}
+
+	private void watchFolders(Set<Path> files, WatchService watchService, Map<WatchKey, Path> folders)
+			throws IOException {
+		for (Path file : files) {
+			Path folder = file.getParent();
+			// registering a folder again returns the same key
+			WatchKey key = folder.register(watchService, StandardWatchEventKinds.ENTRY_MODIFY);
+			if (folders.put(key, folder) == null) {
+				info("Watching for changes in " + folder);
+			}
+		}
+	}
+
+	private void watchForChanges(Project prj) throws IOException {
 		try (final WatchService watchService = FileSystems.getDefault().newWatchService()) {
-			Path watched = orginalFile.toAbsolutePath().getParent();
-			watched.register(watchService,
-					StandardWatchEventKinds.ENTRY_MODIFY);
-			info("Watching for changes in " + watched);
+			Map<WatchKey, Path> folders = new HashMap<>();
+			Set<Path> files = getFilesToWatch(prj);
+			watchFolders(files, watchService, folders);
 			while (true) {
 				final WatchKey wk = watchService.take();
 				for (WatchEvent<?> event : wk.pollEvents()) {
 					// we only register "ENTRY_MODIFY" so the context is always a Path.
 					// but relative to the watched directory
-					final Path changed = watched.resolve((Path) event.context());
+					final Path changed = folders.get(wk).resolve((Path) event.context());
 					verboseMsg("Changed file: " + changed.toString());
-					if (Files.isSameFile(orginalFile, changed)) {
+					if (isWatched(files, changed)) {
+						// TODO only regenerate when dependencies or file/resource refs changes.
+						info("Regenerating project.");
 						try {
-							freshly(action);
-						} catch (RuntimeException ee) {
+							Project prjlive = freshly(() -> createProjectBuilder().build(scriptMixin.scriptOrFile));
+							// before generating, so that a fix is noticed if a new source breaks it
+							files = getFilesToWatch(prjlive);
+							watchFolders(files, watchService, folders);
+							freshly(() -> createProjectForLinkedEdit(prjlive, Collections.emptyList(), true));
+						} catch (RuntimeException | IOException ee) {
 							warn("Error when re-generating project. Ignoring it, but state might be undefined: "
 									+ ee.getMessage());
 						} catch (Exception e) {

@@ -56,6 +56,7 @@ for your user or run your shell/terminal as administrator to have this feature w
 
 You can also use `jbang edit --live` and `jbang` will launch your editor while watching
 for file changes and regenerate the temporary project to pick up changes in dependencies.
+Changes in local files included with `//SOURCES` are picked up too, except in Markdown files.
 
 == IDE Support
 
