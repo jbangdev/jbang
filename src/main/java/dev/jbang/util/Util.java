@@ -495,8 +495,7 @@ public class Util {
 		if (filename == null) {
 			return false;
 		}
-		String lowerFilename = filename.toLowerCase(Locale.ROOT);
-		return EXECUTABLE_EXTENSIONS.stream().anyMatch(lowerFilename::endsWith);
+		return EXECUTABLE_EXTENSIONS.stream().anyMatch(ext -> StringUtil.endsWithIgnoreCase(filename, ext));
 	}
 
 	/**
@@ -938,7 +937,7 @@ public class Util {
 
 		for (Entry<String, Map<String, String>> entry : gist.files.entrySet()) {
 			String key = entry.getKey();
-			String lowerCaseKey = key.toLowerCase(Locale.ROOT);
+			String lowerCaseKey = StringUtil.normalizeKey(key);
 			if (key.endsWith(".java") || key.endsWith(".jsh")) {
 				String[] tmp = entry.getValue().get("raw_url").split("/raw/");
 				String prefix = tmp[0] + "/raw/";
@@ -1340,8 +1339,9 @@ public class Util {
 	public static boolean isExecutable(Path file) {
 		if (Files.isRegularFile(file)) {
 			if (isWindows()) {
-				String nm = file.getFileName().toString().toLowerCase(Locale.ROOT);
-				return nm.endsWith(".exe") || nm.endsWith(".bat") || nm.endsWith(".cmd") || nm.endsWith(".ps1");
+				String name = file.getFileName().toString();
+				return StringUtil.endsWithIgnoreCase(name, ".exe") || StringUtil.endsWithIgnoreCase(name, ".bat")
+						|| StringUtil.endsWithIgnoreCase(name, ".cmd") || StringUtil.endsWithIgnoreCase(name, ".ps1");
 			} else {
 				return Files.isExecutable(file);
 			}

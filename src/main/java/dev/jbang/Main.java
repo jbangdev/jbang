@@ -20,9 +20,9 @@ import dev.jbang.cli.JBang;
 import dev.jbang.cli.JBangDefaultValueProvider;
 import dev.jbang.search.SearchScorer;
 import dev.jbang.util.JavaUtil;
+import dev.jbang.util.StringUtil;
 import dev.jbang.util.Util;
 import dev.jbang.util.VersionChecker;
-import java.util.Locale;
 
 public class Main {
 	/**
@@ -302,8 +302,9 @@ public class Main {
 	public static String findClosestSubcommand(String input) {
 		String bestMatch = null;
 		int bestDistance = Integer.MAX_VALUE;
+		String inputKey = StringUtil.normalizeKey(input);
 		for (String cmd : getSubcommandNames()) {
-			int distance = SearchScorer.calculate(input.toLowerCase(Locale.ROOT), cmd.toLowerCase(Locale.ROOT)).distance();
+			int distance = SearchScorer.calculate(inputKey, StringUtil.normalizeKey(cmd)).distance();
 			if (distance < bestDistance) {
 				bestDistance = distance;
 				bestMatch = cmd;

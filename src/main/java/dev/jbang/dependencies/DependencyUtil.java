@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import dev.jbang.ExitException;
-import java.util.Locale;
+import dev.jbang.util.StringUtil;
 
 public class DependencyUtil {
 
@@ -224,7 +224,7 @@ public class DependencyUtil {
 
 		if (split.length == 1) {
 			reporef = split[0];
-			repoid = reporef.toLowerCase(Locale.ROOT);
+			repoid = StringUtil.normalizeKey(reporef);
 		} else if (split.length == 2) {
 			repoid = split[0];
 			reporef = split[1];
@@ -242,7 +242,7 @@ public class DependencyUtil {
 	 * returned as is.
 	 */
 	public static String toRepoUrl(String reporef) {
-		String repo = aliasToRepos.get(reporef.toLowerCase(Locale.ROOT));
+		String repo = aliasToRepos.get(StringUtil.normalizeKey(reporef));
 		if (repo != null) {
 			return repo;
 		} else if (isRelativePathRepoReference(reporef)) {
