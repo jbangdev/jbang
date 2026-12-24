@@ -643,6 +643,17 @@ public class Util {
 		Files.write(toPath, scriptText.getBytes());
 	}
 
+	/**
+	 * Leaves the file alone if it already has this content. `edit --live` watches
+	 * the copies of scripts in the cache, so writing them again each time the
+	 * project is regenerated would regenerate it forever.
+	 */
+	static public void writeStringIfChanged(Path toPath, String scriptText) throws IOException {
+		if (!Files.exists(toPath) || !Arrays.equals(Files.readAllBytes(toPath), scriptText.getBytes())) {
+			writeString(toPath, scriptText);
+		}
+	}
+
 	private static final Pattern mainClassPattern = Pattern.compile(
 			"(?sm)class *(\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*) .*static void main");
 

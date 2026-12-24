@@ -89,7 +89,7 @@ public class LiteralScriptResourceResolver implements ResourceResolver {
 		}
 
 		Path scriptFile = cache.resolve(basename + suffix);
-		Util.writeString(scriptFile, scriptText);
+		Util.writeStringIfChanged(scriptFile, scriptText);
 		result = ResourceRef.forResolvedResource(resource, scriptFile);
 		return result;
 	}
