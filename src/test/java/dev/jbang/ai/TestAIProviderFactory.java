@@ -78,6 +78,35 @@ public class TestAIProviderFactory {
 	}
 
 	@Test
+	void testMartllmProviderIsRegistered() {
+		CapturingFactory factory = new CapturingFactory("martllm");
+		AIProvider provider = factory.createProvider();
+
+		assertThat(provider, notNullValue());
+		assertThat(provider.getName(), equalTo("martllm"));
+		assertThat(provider.getModel(), equalTo("qwen/qwen3-coder"));
+		assertThat(factory.endpoint, equalTo("https://api.martllm.com/v1"));
+	}
+
+	@Test
+	void testMartllmProviderIsCaseInsensitive() {
+		CapturingFactory factory = new CapturingFactory("MartLLM");
+		assertThat(factory.createProvider(), notNullValue());
+		assertThat(factory.endpoint, equalTo("https://api.martllm.com/v1"));
+	}
+
+	@Test
+	void testMartllmKeyOnlyGoesToExactHost() {
+		CapturingFactory factory = new CapturingFactory("martllm");
+		factory.createProvider();
+
+		URI uri = URI.create(factory.endpoint);
+		assertThat(uri.getScheme(), equalTo("https"));
+		assertThat(uri.getHost(), equalTo("api.martllm.com"));
+		assertThat(uri.getPort(), is(-1));
+	}
+
+	@Test
 	void testBlankOptionsFallBackToProviderDefaults() {
 		// AIOptions defaults to empty strings when JBANG_AI_* env vars are unset
 		AIProvider provider = new AIProviderFactory("openai", "", "", "").createProvider();

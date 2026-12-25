@@ -215,6 +215,11 @@ When auto-detecting, JBang checks providers in the following order (first match 
 |`https://api.aimlapi.com/v1`
 |`anthropic/claude-sonnet-4.6`
 
+|`martllm`
+|`MARTLLM_API_KEY`
+|`https://api.martllm.com/v1`
+|`qwen/qwen3-coder`
+
 |`github`
 |`GITHUB_TOKEN`
 |`https://models.github.ai/inference`
