@@ -65,6 +65,8 @@ public class AIProviderFactory {
 				"https://opencode.ai/zen/v1", "gpt-5.1"));
 		map.put("aimlapi", new ProviderConfig("AIMLAPI_API_KEY", "aimlapi",
 				"https://api.aimlapi.com/v1", "anthropic/claude-sonnet-4.6"));
+		map.put("martllm", new ProviderConfig("MARTLLM_API_KEY", "martllm",
+				"https://api.martllm.com/v1", "qwen/qwen3-coder"));
 		// map.put("fireworks", new ProviderConfig("FIREWORKS_API_KEY", "fireworks",
 		// "https://api.fireworks.ai/inference/v1",
 		// "accounts/fireworks/models/llama-v3-70b-instruct"));
@@ -110,8 +112,9 @@ public class AIProviderFactory {
 	 * 
 	 * <p>
 	 * Otherwise, auto-detection checks providers in order (first match wins):
-	 * OpenAI, OpenRouter, Google (Gemini), OpenCode Zen, AI/ML API, GitHub (checked
-	 * last due to potential token ambiguity), Ollama (only when explicitly set).
+	 * OpenAI, OpenRouter, Google (Gemini), OpenCode Zen, AI/ML API, MartLLM, GitHub
+	 * (checked last due to potential token ambiguity), Ollama (only when explicitly
+	 * set).
 	 * </p>
 	 *
 	 * @return An AI provider if a valid API key is found, null otherwise
