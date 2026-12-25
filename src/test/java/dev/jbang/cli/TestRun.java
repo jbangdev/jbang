@@ -613,8 +613,8 @@ public class TestRun extends BaseTest {
 		} catch (ExitException ex) {
 			StringWriter sw = new StringWriter();
 			ex.printStackTrace(new PrintWriter(sw));
-			assertThat(sw.toString(), containsString(
-					"Could not transfer artifact dummygroup:dummyart:pom:0.1 from/to https://dummyrepo"));
+			assertThat(sw.toString(),
+					containsString("dummygroup:dummyart:pom:0.1 from/to dummyrepo (https://dummyrepo)"));
 		}
 	}
 
@@ -2171,8 +2171,8 @@ public class TestRun extends BaseTest {
 		} catch (ExitException ex) {
 			StringWriter sw = new StringWriter();
 			ex.printStackTrace(new PrintWriter(sw));
-			assertThat(sw.toString(), containsString(
-					"Could not transfer artifact dummygroup:dummyart:pom:0.1 from/to https://dummyrepo"));
+			assertThat(sw.toString(),
+					containsString("dummygroup:dummyart:pom:0.1 from/to dummyrepo (https://dummyrepo)"));
 		}
 	}
 
@@ -2192,7 +2192,7 @@ public class TestRun extends BaseTest {
 			StringWriter sw = new StringWriter();
 			ex.printStackTrace(new PrintWriter(sw));
 			assertThat(sw.toString(), containsString(
-					"Could not transfer artifact info.picocli:picocli-codegen:pom:4.6.3 from/to https://dummyrepo"));
+					"info.picocli:picocli-codegen:pom:4.6.3 from/to dummyrepo (https://dummyrepo)"));
 		}
 	}
 
@@ -2212,8 +2212,8 @@ public class TestRun extends BaseTest {
 		} catch (ExitException ex) {
 			StringWriter sw = new StringWriter();
 			ex.printStackTrace(new PrintWriter(sw));
-			assertThat(sw.toString(), containsString(
-					"Could not transfer artifact dummygroup:dummyart:pom:0.1 from/to https://dummyrepo"));
+			assertThat(sw.toString(),
+					containsString("dummygroup:dummyart:pom:0.1 from/to dummyrepo (https://dummyrepo)"));
 		}
 	}
 
