@@ -78,6 +78,17 @@ public class TestAIProviderFactory {
 	}
 
 	@Test
+	void testTrustedRouterProviderIsRegistered() {
+		CapturingFactory factory = new CapturingFactory("trustedrouter");
+		AIProvider provider = factory.createProvider();
+
+		assertThat(provider, notNullValue());
+		assertThat(provider.getName(), equalTo("trustedrouter"));
+		assertThat(provider.getModel(), equalTo("deepseek/deepseek-v4-flash"));
+		assertThat(factory.endpoint, equalTo("https://api.trustedrouter.com/v1"));
+	}
+
+	@Test
 	void testBlankOptionsFallBackToProviderDefaults() {
 		// AIOptions defaults to empty strings when JBANG_AI_* env vars are unset
 		AIProvider provider = new AIProviderFactory("openai", "", "", "").createProvider();
