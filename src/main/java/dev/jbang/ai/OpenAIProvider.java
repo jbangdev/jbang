@@ -51,6 +51,9 @@ public class OpenAIProvider implements AIProvider {
 		if (apiKey != null && !apiKey.trim().isEmpty()) {
 			httpConn.setRequestProperty("Authorization", "Bearer " + apiKey);
 		}
+		if ("trustedrouter".equals(name)) {
+			httpConn.setRequestProperty("X-Title", "JBang");
+		}
 
 		httpConn.setDoOutput(true);
 		OutputStreamWriter writer = new OutputStreamWriter(httpConn.getOutputStream());

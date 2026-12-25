@@ -89,6 +89,31 @@ public class TestAIProviderFactory {
 	}
 
 	@Test
+	void testTitleHeaderOnlySentToTrustedRouter() throws IOException {
+		List<String> titles = Collections.synchronizedList(new ArrayList<>());
+		HttpServer api = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
+		api.createContext("/", ex -> {
+			titles.add(String.valueOf(ex.getRequestHeaders().getFirst("X-Title")));
+			drain(ex.getRequestBody());
+			byte[] body = "{\"choices\":[{\"message\":{\"content\":\"x\"}}]}".getBytes(StandardCharsets.UTF_8);
+			ex.sendResponseHeaders(200, body.length);
+			try (OutputStream os = ex.getResponseBody()) {
+				os.write(body);
+			}
+		});
+		api.start();
+
+		try {
+			String endpoint = "http://127.0.0.1:" + api.getAddress().getPort() + "/v1";
+			new OpenAIProvider("trustedrouter", "k", endpoint, "m").generateCode("test", "java", "hello", "25");
+			new OpenAIProvider("openrouter", "k", endpoint, "m").generateCode("test", "java", "hello", "25");
+			assertThat(titles, contains("JBang", "null"));
+		} finally {
+			api.stop(0);
+		}
+	}
+
+	@Test
 	void testBlankOptionsFallBackToProviderDefaults() {
 		// AIOptions defaults to empty strings when JBANG_AI_* env vars are unset
 		AIProvider provider = new AIProviderFactory("openai", "", "", "").createProvider();
