@@ -18,6 +18,8 @@ import dev.jbang.util.NetUtil;
 @Isolated
 class TestLocaleIndependence {
 	private final Locale original = Locale.getDefault();
+	private final Locale originalFormat = Locale.getDefault(Locale.Category.FORMAT);
+	private final Locale originalDisplay = Locale.getDefault(Locale.Category.DISPLAY);
 
 	@BeforeEach
 	void useTurkishLocale() {
@@ -27,6 +29,8 @@ class TestLocaleIndependence {
 	@AfterEach
 	void restoreLocale() {
 		Locale.setDefault(original);
+		Locale.setDefault(Locale.Category.FORMAT, originalFormat);
+		Locale.setDefault(Locale.Category.DISPLAY, originalDisplay);
 	}
 
 	@Test
