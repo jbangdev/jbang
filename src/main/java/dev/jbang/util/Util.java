@@ -1,5 +1,8 @@
 package dev.jbang.util;
 
+import static dev.jbang.util.StringUtil.endsWithIgnoreCase;
+import static dev.jbang.util.StringUtil.normalizeKey;
+
 import java.awt.GraphicsEnvironment;
 import java.awt.Image;
 import java.io.BufferedReader;
@@ -30,6 +33,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.text.Normalizer;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -495,8 +499,7 @@ public class Util {
 		if (filename == null) {
 			return false;
 		}
-		String lowerFilename = filename.toLowerCase();
-		return EXECUTABLE_EXTENSIONS.stream().anyMatch(lowerFilename::endsWith);
+		return EXECUTABLE_EXTENSIONS.stream().anyMatch(ext -> endsWithIgnoreCase(filename, ext));
 	}
 
 	/**
@@ -921,8 +924,8 @@ public class Util {
 
 	private static String extractFileFromGist(String url) {
 		String rawURL = "";
-		String[] pathPlusAnchor = url.split("#");
-		String fileName = getFileNameFromGistURL(url);
+		String[] pathPlusAnchor = url.split("#", 2);
+		String anchor = pathPlusAnchor.length == 2 ? pathPlusAnchor[1] : "";
 		String gistapi = pathPlusAnchor[0].replaceFirst(
 				"^https://gist.github.com/(([a-zA-Z0-9\\-]*)/)?(?<gistid>[a-zA-Z0-9]*)$",
 				"https://api.github.com/gists/${gistid}");
@@ -936,27 +939,23 @@ public class Util {
 			throw new IllegalStateException(e);
 		}
 
+		String selected = anchor.isEmpty() ? null : findGistFile(gist.files.keySet(), anchor);
 		for (Entry<String, Map<String, String>> entry : gist.files.entrySet()) {
 			String key = entry.getKey();
-			String lowerCaseKey = key.toLowerCase();
+			if (selected != null && !selected.equals(key)) {
+				continue;
+			}
 			if (key.endsWith(".java") || key.endsWith(".jsh")) {
 				String[] tmp = entry.getValue().get("raw_url").split("/raw/");
 				String prefix = tmp[0] + "/raw/";
 				String suffix = tmp[1].split("/")[1];
 				String mostRecentVersionRawUrl = prefix + gist.history[0].version + "/" + suffix;
-				if (!fileName.isEmpty()) { // User wants to run specific Gist file
-					if ((fileName + ".java").equals(lowerCaseKey) || (fileName + ".jsh").equals(lowerCaseKey))
-						return mostRecentVersionRawUrl;
-				} else {
-					if (key.endsWith(".jsh") || hasMainMethod(entry.getValue().get("content")))
-						return mostRecentVersionRawUrl;
-					rawURL = mostRecentVersionRawUrl;
+				if (selected != null || key.endsWith(".jsh") || hasMainMethod(entry.getValue().get("content"))) {
+					return mostRecentVersionRawUrl;
 				}
+				rawURL = mostRecentVersionRawUrl;
 			}
 		}
-
-		if (!fileName.isEmpty())
-			throw new IllegalArgumentException("Could not find file: " + fileName);
 
 		if (rawURL.isEmpty())
 			throw new IllegalArgumentException("Gist does not contain any .java or .jsh file.");
@@ -964,18 +963,36 @@ public class Util {
 		return rawURL;
 	}
 
-	private static String getFileNameFromGistURL(String url) {
-		StringBuilder fileName = new StringBuilder();
-		String[] pathPlusAnchor = url.split("#");
-		if (pathPlusAnchor.length == 2) {
-			String[] anchor = pathPlusAnchor[1].split("-");
-			if (anchor.length < 2)
-				throw new IllegalArgumentException("Invalid Gist url: " + url);
-			fileName = new StringBuilder(anchor[1]);
-			for (int i = 2; i < anchor.length - 1; ++i)
-				fileName.append("-").append(anchor[i]);
+	// GitHub folds accents and replaces spaces and dots in Gist file anchors.
+	private static String toGistAnchor(String name) {
+		String decomposed = Normalizer.normalize(normalizeKey(name), Normalizer.Form.NFD);
+		return "file-" + decomposed.replaceAll("\\p{M}+", "").replaceAll("[ .]+", "-");
+	}
+
+	static String findGistFile(Collection<String> names, String anchor) {
+		String match = null;
+		boolean ambiguous = false;
+		for (String name : names) {
+			if (!name.endsWith(".java") && !name.endsWith(".jsh")) {
+				continue;
+			}
+			// Only the extension separator changes for a literal match.
+			int dot = name.lastIndexOf('.');
+			if (anchor.equals("file-" + name.substring(0, dot) + "-" + name.substring(dot + 1))) {
+				return name;
+			}
+			if (anchor.equals(toGistAnchor(name))) {
+				ambiguous = match != null;
+				match = name;
+			}
 		}
-		return fileName.toString();
+		if (ambiguous) {
+			throw new IllegalArgumentException("Ambiguous Gist file: " + anchor);
+		}
+		if (match == null) {
+			throw new IllegalArgumentException("Could not find file: " + anchor);
+		}
+		return match;
 	}
 
 	public static <T> T readJsonFromURL(String requestURL, Class<T> type) throws IOException {
@@ -1340,8 +1357,9 @@ public class Util {
 	public static boolean isExecutable(Path file) {
 		if (Files.isRegularFile(file)) {
 			if (isWindows()) {
-				String nm = file.getFileName().toString().toLowerCase();
-				return nm.endsWith(".exe") || nm.endsWith(".bat") || nm.endsWith(".cmd") || nm.endsWith(".ps1");
+				String name = file.getFileName().toString();
+				return endsWithIgnoreCase(name, ".exe") || endsWithIgnoreCase(name, ".bat")
+						|| endsWithIgnoreCase(name, ".cmd") || endsWithIgnoreCase(name, ".ps1");
 			} else {
 				return Files.isExecutable(file);
 			}

@@ -1,5 +1,6 @@
 package dev.jbang.ai;
 
+import static dev.jbang.util.StringUtil.normalizeKey;
 import static java.lang.System.getenv;
 
 import java.util.LinkedHashMap;
@@ -120,7 +121,7 @@ public class AIProviderFactory {
 		// If provider is explicitly set, use it
 		if (defaultProvider != null && !defaultProvider.trim().isEmpty()) {
 			Util.verboseMsg("Using explicitly set provider: " + defaultProvider);
-			ProviderConfig config = PROVIDER_MAP.get(defaultProvider.toLowerCase());
+			ProviderConfig config = PROVIDER_MAP.get(normalizeKey(defaultProvider));
 			if (config != null) {
 				AIProvider provider = config.createProvider(this);
 				if (provider != null) {

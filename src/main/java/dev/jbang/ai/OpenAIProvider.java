@@ -117,10 +117,9 @@ public class OpenAIProvider implements AIProvider {
 	}
 
 	private String buildSystemPrompt(String baseName, String extension, String javaVersion) {
-		String extLower = extension.toLowerCase();
-		boolean isJava = extLower.equals(".java");
-		boolean isKotlin = extLower.equals(".kt");
-		boolean isGroovy = extLower.equals(".groovy");
+		boolean isJava = extension.equalsIgnoreCase(".java");
+		boolean isKotlin = extension.equalsIgnoreCase(".kt");
+		boolean isGroovy = extension.equalsIgnoreCase(".groovy");
 
 		Template template = TemplateEngine.instance()
 			.getTemplate(ResourceRef.forResource("classpath:/ai-system-prompt.qute"));

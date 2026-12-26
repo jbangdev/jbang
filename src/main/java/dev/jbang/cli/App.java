@@ -1,6 +1,7 @@
 package dev.jbang.cli;
 
 import static dev.jbang.util.JavaUtil.defaultJdkManager;
+import static dev.jbang.util.StringUtil.containsIgnoreCase;
 
 import java.io.File;
 import java.io.IOException;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
@@ -586,7 +588,8 @@ public class App extends BaseCommand {
 			withJava = defJdk != null
 					&& (javaHome == null
 							|| javaHome.isEmpty()
-							|| javaHome.toLowerCase().startsWith(Settings.getConfigDir().toString().toLowerCase()))
+							|| javaHome.toLowerCase(Locale.ROOT)
+								.startsWith(Settings.getConfigDir().toString().toLowerCase(Locale.ROOT)))
 					&& (javacCmd == null || javacCmd.startsWith(Settings.getConfigBinDir()));
 			return withJava;
 		}
@@ -749,7 +752,7 @@ public class App extends BaseCommand {
 				return false;
 			}
 			try (Stream<String> lines = Files.lines(rcFile)) {
-				return lines.anyMatch(ln -> ln.trim().startsWith("#") && ln.toLowerCase().contains("jbang"));
+				return lines.anyMatch(ln -> ln.trim().startsWith("#") && containsIgnoreCase(ln, "jbang"));
 			}
 		}
 

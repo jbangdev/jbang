@@ -48,6 +48,8 @@ import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -1109,27 +1111,35 @@ public class NetUtil {
 		return null;
 	}
 
+	private static final Pattern DISPOSITION_FILENAME = Pattern.compile("filename(\\*)?=", Pattern.CASE_INSENSITIVE);
+
 	public static String getDispositionFilename(String disposition) {
-		String fileName = "";
-		int index1 = disposition.toLowerCase().lastIndexOf("filename=");
-		int index2 = disposition.toLowerCase().lastIndexOf("filename*=");
-		if (index1 > 0 && index1 > index2) {
-			fileName = unquote(disposition.substring(index1 + 9));
-		}
-		if (index2 > 0 && index2 > index1) {
-			String encodedName = disposition.substring(index2 + 10);
-			String[] parts = encodedName.split("'", 3);
-			if (parts.length == 3) {
-				String encoding = parts[0].isEmpty() ? "iso-8859-1" : parts[0];
-				String name = parts[2];
-				try {
-					fileName = URLDecoder.decode(name, encoding);
-				} catch (UnsupportedEncodingException e) {
-					infoMsg("Content-Disposition contains unsupported encoding " + encoding);
-				}
+		// Keep the last parameter and its offset in the original, unmodified header.
+		Matcher matcher = DISPOSITION_FILENAME.matcher(disposition);
+		int start = -1;
+		boolean encoded = false;
+		while (matcher.find()) {
+			if (matcher.start() > 0) {
+				start = matcher.end();
+				encoded = matcher.group(1) != null;
 			}
 		}
-		return fileName;
+		if (start < 0) {
+			return "";
+		}
+		if (!encoded) {
+			return unquote(disposition.substring(start));
+		}
+		String[] parts = disposition.substring(start).split("'", 3);
+		if (parts.length == 3) {
+			String encoding = parts[0].isEmpty() ? "iso-8859-1" : parts[0];
+			try {
+				return URLDecoder.decode(parts[2], encoding);
+			} catch (UnsupportedEncodingException e) {
+				infoMsg("Content-Disposition contains unsupported encoding " + encoding);
+			}
+		}
+		return "";
 	}
 
 	public static String unquote(String txt) {

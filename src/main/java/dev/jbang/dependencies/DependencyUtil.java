@@ -4,6 +4,7 @@ import static dev.jbang.Settings.CP_SEPARATOR;
 import static dev.jbang.Settings.getJBangLocalMavenRepoOverride;
 import static dev.jbang.Settings.getMavenSettingsXmlOverride;
 import static dev.jbang.Settings.getReposMirrors;
+import static dev.jbang.util.StringUtil.normalizeKey;
 import static dev.jbang.util.Util.errorMsg;
 import static dev.jbang.util.Util.infoMsg;
 import static dev.jbang.util.Util.isWindows;
@@ -223,7 +224,7 @@ public class DependencyUtil {
 
 		if (split.length == 1) {
 			reporef = split[0];
-			repoid = reporef.toLowerCase();
+			repoid = normalizeKey(reporef);
 		} else if (split.length == 2) {
 			repoid = split[0];
 			reporef = split[1];
@@ -241,7 +242,7 @@ public class DependencyUtil {
 	 * returned as is.
 	 */
 	public static String toRepoUrl(String reporef) {
-		String repo = aliasToRepos.get(reporef.toLowerCase());
+		String repo = aliasToRepos.get(normalizeKey(reporef));
 		if (repo != null) {
 			return repo;
 		} else if (isRelativePathRepoReference(reporef)) {

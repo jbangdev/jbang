@@ -32,6 +32,24 @@ public class TestUtil extends BaseTest {
 	}
 
 	@Test
+	void gistAnchorsFoldAccentsAndKeepTheRequestedExtension() {
+		List<String> files = List.of("İstanbul.jsh", "İstanbul.java", "Dört İşlem.java", "FILE.java");
+		assertEquals("İstanbul.java", Util.findGistFile(files, "file-istanbul-java"));
+		assertEquals("İstanbul.jsh", Util.findGistFile(files, "file-istanbul-jsh"));
+		assertEquals("Dört İşlem.java", Util.findGistFile(files, "file-dort-islem-java"));
+		assertEquals("FILE.java", Util.findGistFile(files, "file-file-java"));
+		assertThrows(IllegalArgumentException.class, () -> Util.findGistFile(files, "file-file-jsh"));
+	}
+
+	@Test
+	void gistAnchorsPreferLiteralNamesAndRejectAmbiguousFallbacks() {
+		assertEquals("istanbul.java",
+				Util.findGistFile(List.of("İstanbul.java", "istanbul.java"), "file-istanbul-java"));
+		assertThrows(IllegalArgumentException.class,
+				() -> Util.findGistFile(List.of("Café.java", "Cáfe.java"), "file-cafe-java"));
+	}
+
+	@Test
 	void testMessageHeaderIsLocaleIndependent() {
 		Locale defaultLocale = Locale.getDefault();
 		try {

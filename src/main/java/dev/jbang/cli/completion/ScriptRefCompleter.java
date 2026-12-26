@@ -1,5 +1,8 @@
 package dev.jbang.cli.completion;
 
+import static dev.jbang.util.StringUtil.normalizeKey;
+import static dev.jbang.util.StringUtil.startsWithIgnoreCase;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -129,9 +132,8 @@ public class ScriptRefCompleter implements OptionCompleter<CompleterInvocation> 
 	// ---- Navigation hints ----------------------------------------------
 
 	private static boolean looksLikeUrl(String s) {
-		String lower = s.toLowerCase();
-		return lower.startsWith("http://") || lower.startsWith("https://")
-				|| lower.startsWith("ftp://");
+		return startsWithIgnoreCase(s, "http://") || startsWithIgnoreCase(s, "https://")
+				|| startsWithIgnoreCase(s, "ftp://");
 	}
 
 	/** URL prefixes that jbang can complete further. */
@@ -152,9 +154,8 @@ public class ScriptRefCompleter implements OptionCompleter<CompleterInvocation> 
 			candidates.add(described("@", "Browse catalogs"));
 		}
 		// Offer URL hints that match the partial prefix
-		String lowerPartial = partial.toLowerCase();
 		for (String url : URL_HINTS) {
-			if (url.toLowerCase().startsWith(lowerPartial) && !url.equals(partial)) {
+			if (startsWithIgnoreCase(url, partial) && !url.equals(partial)) {
 				candidates.add(described(url, "URL"));
 			}
 		}
@@ -195,7 +196,7 @@ public class ScriptRefCompleter implements OptionCompleter<CompleterInvocation> 
 					if (name.startsWith(".")) {
 						continue; // skip hidden files
 					}
-					if (!name.toLowerCase().startsWith(namePrefix.toLowerCase())) {
+					if (!startsWithIgnoreCase(name, namePrefix)) {
 						continue;
 					}
 					if (Files.isDirectory(entry)) {
@@ -215,7 +216,7 @@ public class ScriptRefCompleter implements OptionCompleter<CompleterInvocation> 
 		if (dot < 0) {
 			return false; // skip extension-less files in listings
 		}
-		String ext = name.substring(dot + 1).toLowerCase();
+		String ext = normalizeKey(name.substring(dot + 1));
 		return SCRIPT_EXTENSIONS.contains(ext);
 	}
 
@@ -410,7 +411,7 @@ public class ScriptRefCompleter implements OptionCompleter<CompleterInvocation> 
 				if (name.startsWith(".")) {
 					continue;
 				}
-				if (!name.toLowerCase().startsWith(leafPrefix.toLowerCase())) {
+				if (!startsWithIgnoreCase(name, leafPrefix)) {
 					continue;
 				}
 				String groupSoFar = parentGroup.isEmpty() ? name : parentGroup + "." + name;
@@ -447,7 +448,7 @@ public class ScriptRefCompleter implements OptionCompleter<CompleterInvocation> 
 				if (name.startsWith(".")) {
 					continue;
 				}
-				if (!name.toLowerCase().startsWith(partial.toLowerCase())) {
+				if (!startsWithIgnoreCase(name, partial)) {
 					continue;
 				}
 				// Only offer if this looks like an artifactId (has version subdirs)

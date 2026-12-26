@@ -1,5 +1,7 @@
 package dev.jbang.cli;
 
+import static dev.jbang.util.StringUtil.normalizeKey;
+
 import java.io.IOException;
 import java.io.PrintStream;
 import java.net.URI;
@@ -98,7 +100,7 @@ public class Jdk extends BaseCommand {
 			Set<String> trimmed = new HashSet<>();
 			for (String tag : tags) {
 				if (!tag.equalsIgnoreCase("ga") && !tag.equalsIgnoreCase("jdk")) {
-					trimmed.add(tag.toLowerCase());
+					trimmed.add(normalizeKey(tag));
 				}
 			}
 			return trimmed;

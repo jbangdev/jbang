@@ -1,5 +1,8 @@
 package dev.jbang.cli.completion;
 
+import static dev.jbang.util.StringUtil.normalizeKey;
+import static dev.jbang.util.StringUtil.startsWithIgnoreCase;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -145,7 +148,7 @@ class GitHubCompletionProvider {
 		String urlPrefix = baseUrl + "/" + (dirPath.isEmpty() ? "" : dirPath + "/");
 
 		for (GitHubEntry entry : entries) {
-			if (!entry.name.toLowerCase().startsWith(namePrefix.toLowerCase())) {
+			if (!startsWithIgnoreCase(entry.name, namePrefix)) {
 				continue;
 			}
 			if ("dir".equals(entry.type)) {
@@ -257,7 +260,7 @@ class GitHubCompletionProvider {
 		if (dot < 0) {
 			return false;
 		}
-		return extensions.contains(name.substring(dot + 1).toLowerCase());
+		return extensions.contains(normalizeKey(name.substring(dot + 1)));
 	}
 
 	// ---- Data classes --------------------------------------------------

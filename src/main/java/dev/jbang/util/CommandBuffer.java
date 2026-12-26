@@ -1,5 +1,7 @@
 package dev.jbang.util;
 
+import static dev.jbang.util.StringUtil.endsWithIgnoreCase;
+
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.nio.file.Files;
@@ -108,8 +110,8 @@ public class CommandBuffer {
 	 *                     created.
 	 */
 	public CommandBuffer applyWindowsMaxProcessLimit() throws IOException {
-		String cmd = arguments.get(0).toLowerCase();
-		if (cmd.endsWith(".bat") || cmd.endsWith(".cmd")) {
+		String cmd = arguments.get(0);
+		if (endsWithIgnoreCase(cmd, ".bat") || endsWithIgnoreCase(cmd, ".cmd")) {
 			return applyWindowsMaxCliLimit();
 		}
 		return applyWindowsMaxLengthLimit(MAX_LENGTH_WINPROCBUILDER);
