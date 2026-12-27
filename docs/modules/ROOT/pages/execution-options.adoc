@@ -22,7 +22,7 @@ Control the Java runtime with `//RUNTIME_OPTIONS` or `--runtime-option`:
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //RUNTIME_OPTIONS --enable-preview -Xmx2g -Dfile.encoding=UTF-8
 
 class MyApp {
@@ -55,7 +55,7 @@ Control the Java compiler with `//COMPILE_OPTIONS` or `--compile-option`:
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //COMPILE_OPTIONS --enable-preview -source 17 -Xlint:unchecked
 
 // Your code using preview features
@@ -73,7 +73,7 @@ Enable Java preview features easily:
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //JAVA 17+
 //PREVIEW
 
@@ -246,7 +246,7 @@ For more control, use compile options:
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //COMPILE_OPTIONS -XX:StartFlightRecording=duration=60s,filename=custom.jfr
 
 // Your application code
@@ -260,7 +260,7 @@ Mark your code as a module:
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //MODULE com.example.myapp
 
 package com.example.myapp;
@@ -287,7 +287,7 @@ Override the main class in your script:
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //MAIN com.example.AlternativeMain
 
 class Primary {
@@ -322,7 +322,7 @@ Add custom entries to the JAR manifest:
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //MANIFEST Built-By=Developer Sealed=true Custom-Header=value
 
 // Your application code
@@ -334,7 +334,7 @@ Improve startup performance with CDS (requires Java 13+):
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //CDS
 
 // Your application code
@@ -370,7 +370,7 @@ jbang --javaagent=io.opentelemetry.javaagent:opentelemetry-javaagent:1.20.0 myap
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //JAVAAGENT
 
 import java.lang.instrument.Instrumentation;
@@ -421,7 +421,7 @@ jbang -o myapp.java
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //RUNTIME_OPTIONS -Xmx4g -Xms1g -XX:+UseG1GC
 
 // Your memory-intensive application
@@ -431,7 +431,7 @@ jbang -o myapp.java
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //COMPILE_OPTIONS -O -g:none
 
 // Optimized compilation
@@ -441,7 +441,7 @@ jbang -o myapp.java
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //RUNTIME_OPTIONS -XX:+TieredCompilation -XX:TieredStopAtLevel=1
 //CDS
 

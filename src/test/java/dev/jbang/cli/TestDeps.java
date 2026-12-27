@@ -39,6 +39,20 @@ public class TestDeps extends BaseTest {
 	}
 
 	@Test
+	void testDepsAddToJavaFileWithExecHeader(@TempDir Path outputDir) throws IOException {
+		Path testFile = outputDir.resolve("test.java");
+		String content = "///usr/bin/env true; exec jbang \"$0\" \"$@\"\n\nclass Test {\n    public static void main(String[] args) {\n        System.out.println(\"Hello!\");\n    }\n}";
+		Files.write(testFile, content.getBytes());
+
+		int result = JBang.execute("deps", "add", "info.picocli:picocli:4.6.3", testFile.toString());
+		assertThat(result).isEqualTo(0);
+
+		// the dependency goes right below the header line, like with the older header
+		assertThat(Util.readString(testFile))
+			.startsWith("///usr/bin/env true; exec jbang \"$0\" \"$@\"\n//DEPS info.picocli:picocli:4.6.3\n");
+	}
+
+	@Test
 	void testDepsAddMultipleToJavaFile(@TempDir Path outputDir) throws IOException {
 		// Create a test Java file
 		Path testFile = outputDir.resolve("test.java");

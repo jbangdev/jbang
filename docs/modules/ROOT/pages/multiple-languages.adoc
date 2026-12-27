@@ -24,7 +24,7 @@ Create a file called `hello.jsh`:
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 
 // No class or main method needed!
 System.out.println("Hello " + (args.length > 0 ? args[0] : "World"));
@@ -49,7 +49,7 @@ JShell scripts automatically have access to:
 
 [source,java]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 
 System.out.println("Hello " + (args.length > 0 ? args[0] : "World"));
 System.out.println("Debug mode: " + System.getProperty("debug", "false"));
@@ -112,7 +112,7 @@ This creates `hello.kt` using the built-in Kotlin Hello World template. You can 
 
 [source,kotlin]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //KOTLIN 2.0.21
 
 fun main(args: Array<String>) {
@@ -135,7 +135,7 @@ jbang hello.kt JBang
 
 [source,kotlin]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //DEPS org.jetbrains.kotlin:kotlin-stdlib:2.0.21
 //DEPS com.fasterxml.jackson.module:jackson-module-kotlin:2.15.2
 
@@ -188,7 +188,7 @@ Create a file called `hello.groovy`:
 
 [source,groovy]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //GROOVY 3.0.9
 
 def name = args.length > 0 ? args[0] : "World"
@@ -210,7 +210,7 @@ jbang hello.groovy JBang
 
 [source,groovy]
 ----
-///usr/bin/env jbang "$0" "$@" ; exit $?
+///usr/bin/env true; exec jbang "$0" "$@"
 //DEPS org.codehaus.groovy:groovy:3.0.9
 //DEPS org.apache.commons:commons-lang3:3.12.0
 
