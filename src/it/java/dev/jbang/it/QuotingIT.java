@@ -62,4 +62,13 @@ public class QuotingIT extends BaseIT {
 				"jbang echo.java 'foo *'"))
 			.outIsExactly("0:foo *\n");
 	}
+
+	// An empty argument must reach the script as an argument of its own. The
+	// generated command is run by the bash script, which dropped an unquoted
+	// empty string.
+	@Test
+	public void shouldKeepEmptyArguments() {
+		assertThat(shell("jbang echo.java '' x")).outIsExactly("0:\n1:x\n");
+		assertThat(shell("jbang echo.java a '' '' b")).outIsExactly("0:a\n1:\n2:\n3:b\n");
+	}
 }

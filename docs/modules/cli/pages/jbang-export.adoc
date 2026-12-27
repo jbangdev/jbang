@@ -28,6 +28,8 @@ jbang export maven -g org.acme hello.java
 
 == OPTIONS
 
+=== Global options
+
 *-h*, *--help*::
 Display this help and exit
 

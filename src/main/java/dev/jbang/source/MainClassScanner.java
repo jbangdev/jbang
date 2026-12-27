@@ -3,6 +3,7 @@ package dev.jbang.source;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -11,6 +12,7 @@ import java.util.stream.Collectors;
 import org.jboss.jandex.ClassInfo;
 import org.jboss.jandex.DotName;
 import org.jboss.jandex.Indexer;
+import org.jboss.jandex.MethodInfo;
 import org.jboss.jandex.Type;
 
 import dev.jbang.util.Util;
@@ -46,7 +48,8 @@ public final class MainClassScanner {
 			DotName.createSimple("java.lang.instrument.Instrumentation"), Type.Kind.CLASS);
 
 	private static final Predicate<ClassInfo> MAIN_FINDER = c -> c.method("main", STRING_ARRAY) != null
-			|| c.method("main") != null;
+			|| c.method("main") != null
+			|| hasSyntheticMain(c);
 	private static final Predicate<ClassInfo> AGENTMAIN_FINDER = c -> c.method("agentmain", STRING,
 			INSTRUMENTATION) != null
 			|| c.method("agentmain", STRING) != null;
@@ -54,6 +57,19 @@ public final class MainClassScanner {
 			|| c.method("premain", STRING) != null;
 
 	private MainClassScanner() {
+	}
+
+	// ClassInfo.method(name, params) never matches a method that only exists as a
+	// synthetic one, which is how kotlinc emits main(String[]) for a `suspend fun
+	// main`
+	private static boolean hasSyntheticMain(ClassInfo c) {
+		for (MethodInfo m : c.methods()) {
+			if (m.isSynthetic() && "main".equals(m.name())
+					&& m.parameterTypes().equals(Collections.singletonList(STRING_ARRAY))) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

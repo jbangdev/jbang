@@ -166,11 +166,7 @@ public abstract class Source {
 
 	static Source forResource(ResourceResolver resolver, String resource,
 			Function<String, String> replaceProperties) {
-		ResourceRef resourceRef = resolver.resolve(resource);
-		if (resourceRef == null) {
-			resourceRef = ResourceRef.forUnresolvable(resource, "not found from " + resolver.description());
-		}
-		return forResourceRef(resourceRef, replaceProperties);
+		return forResourceRef(resolver.resolveOrUnresolvable(resource), replaceProperties);
 	}
 
 	public static Source forResourceRef(ResourceRef resourceRef, Function<String, String> replaceProperties) {

@@ -33,6 +33,8 @@ jbang run -c 'System.out.println("hi")'
 
 == OPTIONS
 
+=== Runtime options
+
 *-R*, *--runtime-option*=<runtime-option>::
 Options to pass to the Java runtime
 +
@@ -56,14 +58,17 @@ Aliases: `--esa`
 
 *--javaagent*=<key>=<value>::
 Java agent to use
-+
-Default: ``
 
 *--[no-]cds*::
 If specified Class Data Sharing (CDS) will be used for building and running (requires Java 13+)
 
 *-i*, *--interactive*::
 Activate interactive mode
+
+*-D*=<key>=<value>::
+set a system property
+
+=== Source options
 
 *-c*, *--code*=<code>::
 Run the given string as code
@@ -80,17 +85,10 @@ Force input to be interpreted as the given type. One of: java, jshell, kotlin, g
 *--jsh*::
 Force input to be interpreted with jsh/jshell. Deprecated: use '--source-type jshell'
 
+=== Build options
+
 *--catalog*=<catalog>::
 Path to catalog file to be used instead of the default
-
-*--jdk-providers*=<jdk-providers>::
-Use the given providers to manage JDKs
-
-*--jdk-distros*=<jdk-distros>::
-Use the given distributions to install new JDKs
-
-*-j*, *--java*=<java>::
-JDK version to use for running the script.
 
 *-m*, *--main*=<main>::
 Main class to use when running. Used primarily for running jar's. Can be a glob pattern using ? and *.
@@ -107,10 +105,24 @@ Add entry to the JAR manifest (e.g. --manifest=Main-Class=com.example.Main)
 *--[no-]integrations*::
 Enable or disable integration execution (default: true)
 
-*-D*=<key>=<value>::
-set a system property
-+
-Default: `true`
+*--build-dir*=<build-dir>::
+Use given directory for build results
+
+*--enable-preview*::
+Activate Java preview features
+
+=== JDK options
+
+*--jdk-providers*=<jdk-providers>::
+Use the given providers to manage JDKs
+
+*--jdk-distros*=<jdk-distros>::
+Use the given distributions to install new JDKs
+
+*-j*, *--java*=<java>::
+JDK version to use for running the script.
+
+=== Dependency options
 
 *--deps*=<deps>::
 Add additional dependencies (Use commas to separate them).
@@ -128,17 +140,15 @@ Ignore remote repositories found in transitive dependencies
 +
 Aliases: `--itr`
 
+=== Native image options
+
 *-n*, *--native*::
 Build using native-image
 
 *-N*, *--native-option*=<native-option>::
 Options to pass to the native image tool
 
-*--build-dir*=<build-dir>::
-Use given directory for build results
-
-*--enable-preview*::
-Activate Java preview features
+=== Global options
 
 *-h*, *--help*::
 Display this help and exit

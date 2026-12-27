@@ -13,6 +13,10 @@ public class TemplateProperty {
 	@SerializedName(value = "default")
 	private String defaultValue;
 
+	private TemplateProperty() {
+		// Used by Gson when deserializing, see Catalog()
+	}
+
 	public TemplateProperty(String description, String defaultValue) {
 		this.description = description;
 		this.defaultValue = defaultValue;

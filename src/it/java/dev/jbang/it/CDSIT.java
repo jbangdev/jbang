@@ -2,38 +2,37 @@ package dev.jbang.it;
 
 import static dev.jbang.it.CommandResultAssert.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.stream.Stream;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
-
-import dev.jbang.util.JavaUtil;
 
 import io.qameta.allure.Description;
 
 public class CDSIT extends BaseIT {
 
 	@Test
+	@Description("Testing that CDS warns it is unsupported on Java versions before 13")
+	public void testCDSUnsupportedBeforeJava13() throws IOException {
+		assumeTrue(testJavaMajorVersion < 13, "CDS is supported on Java 13+");
+		assertThat(shell("jbang --cds echo.java"))
+			.errContains("ClassDataSharing can only be used on Java versions 13 and later");
+	}
+
+	@Test
 	@Description("Testing that CDS generates JSA file and uses it on subsequent runs")
-	@Disabled("Re-enable when https://github.com/jbangdev/jbang/issues/2272 is fixed")
 	public void testCDSGeneratesJSAFile() throws IOException {
-		// CDS is only available on Java 13+
-		if (JavaUtil.getCurrentMajorJavaVersion() < 13) {
-			// On older Java versions, should show warning
-			assertThat(shell("jbang --cds echo.java"))
-				.errContains("ClassDataSharing can only be used on Java versions 13 and later");
-			return;
-		}
+		assumeTrue(testJavaMajorVersion >= 13, "CDS requires Java 13+");
 
 		// First run: should create JSA file
 		assertThat(shell("jbang --verbose --cds echo.java"))
 			.succeeded()
-			.errContains("-XX:SharedArchiveFile=")
-			.errNotContains("-XX:ArchiveClassesAtExit=")
+			.errContains("-XX:ArchiveClassesAtExit=")
+			.errNotContains("-XX:SharedArchiveFile=")
 			.errContains("CDS: Archiving Classes At Exit");
 
 		// Find the JSA file in the cache
@@ -47,6 +46,18 @@ public class CDSIT extends BaseIT {
 		assertThat(shell("jbang --verbose --cds echo.java"))
 			.succeeded()
 			.errContains("CDS: Using shared archive classes");
+
+		// Rebuilding the jar must drop the now stale JSA file and archive again
+		assertThat(shell("jbang --verbose --cds --fresh echo.java"))
+			.succeeded()
+			.errContains("CDS: Archiving Classes At Exit");
+
+		// The regenerated JSA file must be accepted by the JVM
+		assertThat(shell("jbang --verbose --cds echo.java"))
+			.succeeded()
+			.errContains("CDS: Using shared archive classes")
+			.outNotContains("Unable to use shared archive")
+			.errNotContains("Unable to use shared archive");
 	}
 
 	private Path findJSAFile(Path jarsCache, String name) throws IOException {

@@ -68,6 +68,16 @@ public class TestJitPack extends BaseTest {
 		assertEquals(ensureGAV("https://github.com/jbangdev/jbang/tree/master#foo:"),
 				"com.github.jbangdev.jbang:foo:master");
 
+		// main behaves like master: SNAPSHOT by default, a trailing ':' opts out
+		assertEquals(ensureGAV("https://github.com/jbangdev/jbang/tree/main#foo"),
+				"com.github.jbangdev.jbang:foo:main-SNAPSHOT");
+
+		assertEquals(ensureGAV("https://github.com/jbangdev/jbang/tree/main#:"),
+				"com.github.jbangdev:jbang:main");
+
+		assertEquals(ensureGAV("https://github.com/jbangdev/jbang/tree/main#foo:"),
+				"com.github.jbangdev.jbang:foo:main");
+
 		assertEquals(ensureGAV("https://github.com/jbangdev/jbang/tree/master/foo#bar"),
 				"com.github.jbangdev.jbang:bar:master-SNAPSHOT");
 

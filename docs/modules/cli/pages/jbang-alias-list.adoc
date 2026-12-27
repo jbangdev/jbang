@@ -36,7 +36,9 @@ Path to the catalog file to use
 Show the origin of the alias
 
 *--format*=<format>::
-Specify output format ('text' or 'json')
+Specify output format ('text' or 'json'). Valid values: text, json
+
+=== Global options
 
 *-h*, *--help*::
 Display this help and exit

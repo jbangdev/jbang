@@ -1,5 +1,6 @@
 package dev.jbang.resources.resolvers;
 
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -39,6 +40,20 @@ public class CombinedResourceResolver implements ResourceResolver {
 			.filter(Objects::nonNull)
 			.findFirst()
 			.orElse(null);
+	}
+
+	@NonNull
+	@Override
+	public List<Path> candidateFiles(String resource) {
+		return resolvers.stream()
+			.flatMap(r -> r.candidateFiles(resource).stream())
+			.distinct()
+			.collect(Collectors.toList());
+	}
+
+	@Override
+	public ResourceRef getReferrer() {
+		return resolvers.stream().map(ResourceResolver::getReferrer).filter(Objects::nonNull).findFirst().orElse(null);
 	}
 
 	@NonNull

@@ -386,10 +386,14 @@ public class Alias extends BaseCommand {
 		@Override
 		public Integer doCall() throws IOException {
 			final Path cat = catalogOptions.getCatalog(true);
+			final Path removedFrom;
 			if (cat != null) {
-				CatalogUtil.removeAlias(cat, name);
+				removedFrom = CatalogUtil.removeAlias(cat, name);
 			} else {
-				CatalogUtil.removeNearestAlias(name);
+				removedFrom = CatalogUtil.removeNearestAlias(name);
+			}
+			if (removedFrom != null) {
+				info(String.format("Alias '%s' removed from '%s'", name, removedFrom));
 			}
 			return ExitException.EXIT_OK;
 		}

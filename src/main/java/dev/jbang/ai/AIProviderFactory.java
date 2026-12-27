@@ -4,7 +4,6 @@ import static java.lang.System.getenv;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Supplier;
 
 import dev.jbang.util.Util;
@@ -64,6 +63,8 @@ public class AIProviderFactory {
 		// "https://api.deepinfra.com/v1/openai", "meta-llama/Llama-3-70b-chat-hf"));
 		map.put("opencode", new ProviderConfig("OPENCODE_API_KEY", "opencode",
 				"https://opencode.ai/zen/v1", "gpt-5.1"));
+		map.put("aimlapi", new ProviderConfig("AIMLAPI_API_KEY", "aimlapi",
+				"https://api.aimlapi.com/v1", "anthropic/claude-sonnet-4.6"));
 		// map.put("fireworks", new ProviderConfig("FIREWORKS_API_KEY", "fireworks",
 		// "https://api.fireworks.ai/inference/v1",
 		// "accounts/fireworks/models/llama-v3-70b-instruct"));
@@ -86,10 +87,16 @@ public class AIProviderFactory {
 
 	public AIProvider createProvider(String provider, String key, String endpoint, String model) {
 		return new OpenAIProvider(
-				Objects.toString(defaultProvider, provider),
-				Objects.toString(defaultKey, key),
-				Objects.toString(defaultEndpoint, endpoint),
-				Objects.toString(defaultModel, model));
+				orElse(defaultProvider, provider),
+				orElse(defaultKey, key),
+				orElse(defaultEndpoint, endpoint),
+				orElse(defaultModel, model));
+	}
+
+	// CLI options default to an empty string when their env var is unset, so treat
+	// blank the same as "not set"
+	private static String orElse(String value, String fallback) {
+		return value == null || value.trim().isEmpty() ? fallback : value;
 	}
 
 	/**
@@ -103,8 +110,8 @@ public class AIProviderFactory {
 	 * 
 	 * <p>
 	 * Otherwise, auto-detection checks providers in order (first match wins):
-	 * OpenAI, OpenRouter, Google (Gemini), OpenCode Zen, GitHub (checked last due
-	 * to potential token ambiguity), Ollama (only when explicitly set).
+	 * OpenAI, OpenRouter, Google (Gemini), OpenCode Zen, AI/ML API, GitHub (checked
+	 * last due to potential token ambiguity), Ollama (only when explicitly set).
 	 * </p>
 	 *
 	 * @return An AI provider if a valid API key is found, null otherwise

@@ -33,6 +33,8 @@ Use the global (user) config file
 *-f*, *--file*=<file>::
 Path to the config file to use
 
+=== Global options
+
 *-h*, *--help*::
 Display this help and exit
 

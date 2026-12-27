@@ -26,6 +26,8 @@ jbang deps add com.fasterxml.jackson.core:jackson-databind:2.17.0 app.java
 
 == OPTIONS
 
+=== Global options
+
 *-h*, *--help*::
 Display this help and exit
 

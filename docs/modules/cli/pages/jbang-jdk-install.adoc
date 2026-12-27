@@ -27,14 +27,18 @@ jbang jdk install --force 21
 
 == OPTIONS
 
+*-f*, *--force*::
+Force installation even when already installed
+
+=== JDK options
+
 *--jdk-providers*=<jdk-providers>::
 Use the given providers to manage JDKs
 
 *--jdk-distros*=<jdk-distros>::
 Use the given distributions to install new JDKs
 
-*-f*, *--force*::
-Force installation even when already installed
+=== Global options
 
 *-h*, *--help*::
 Display this help and exit

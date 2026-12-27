@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 public class CommandBuffer {
 	private List<String> arguments;
 	private Util.Shell shell = Util.getShell();
+	private boolean powershellLegacyArgumentPassing;
 
 	// 8192 character command line length limit imposed by CMD.EXE
 	public static final int MAX_LENGTH_WINCLI = 8000;
@@ -58,6 +59,19 @@ public class CommandBuffer {
 		return this;
 	}
 
+	/**
+	 * Tells that the start script (jbang, jbang.cmd or jbang.ps1) runs this command
+	 * right away. In a PowerShell that drops an empty argument when it calls a
+	 * native program (see {@link Util#isPowershellLegacyArgumentPassing()}), an
+	 * empty argument is then written as <code>'""'</code>. Do not use this for a
+	 * command that is stored, such as an installed launcher: the PowerShell that
+	 * runs it later can be another one.
+	 */
+	public CommandBuffer runByStartupScript() {
+		this.powershellLegacyArgumentPassing = Util.isPowershellLegacyArgumentPassing();
+		return this;
+	}
+
 	public ProcessBuilder asProcessBuilder() {
 		List<String> args = arguments.stream()
 			.map(a -> escapeProcessBuilderArgument(a, shell))
@@ -66,7 +80,7 @@ public class CommandBuffer {
 	}
 
 	public String asCommandLine() {
-		return String.join(" ", escapeShellArguments(arguments, shell));
+		return String.join(" ", escapeShellArguments(arguments, shell, powershellLegacyArgumentPassing));
 	}
 
 	public CommandBuffer usingArgsFile() throws IOException {
@@ -132,24 +146,31 @@ public class CommandBuffer {
 	 * Escapes list of arguments where necessary using the way of escaping that is
 	 * appropriate for the shell we're running in
 	 */
-	private static List<String> escapeShellArguments(List<String> args, Util.Shell shell) {
-		return args.stream().map(arg -> escapeShellArgument(arg, shell)).collect(Collectors.toList());
+	private static List<String> escapeShellArguments(List<String> args, Util.Shell shell,
+			boolean powershellLegacyArgumentPassing) {
+		return args.stream()
+			.map(arg -> escapeShellArgument(arg, shell, powershellLegacyArgumentPassing))
+			.collect(Collectors.toList());
 	}
 
 	public static String escapeShellArgument(String arg, Util.Shell shell) {
+		return escapeShellArgument(arg, shell, false);
+	}
+
+	private static String escapeShellArgument(String arg, Util.Shell shell, boolean powershellLegacyArgumentPassing) {
 		switch (shell) {
 		case bash:
 			return escapeBashArgument(arg);
 		case cmd:
 			return escapeCmdArgument(arg);
 		case powershell:
-			return escapePowershellArgument(arg);
+			return escapePowershellArgument(arg, powershellLegacyArgumentPassing);
 		}
 		return arg;
 	}
 
 	private static String escapeBashArgument(String arg) {
-		if (!shellSafeChars.matcher(arg).matches()) {
+		if (arg.isEmpty() || !shellSafeChars.matcher(arg).matches()) {
 			// We need to use single quoting to prevent any form of expansion.
 			// But to be able to use single quotes inside the argument we need
 			// to escape them with a backslash. But if we are already using
@@ -163,7 +184,7 @@ public class CommandBuffer {
 	}
 
 	private static String escapeCmdArgument(String arg) {
-		if (!cmdSafeChars.matcher(arg).matches()) {
+		if (arg.isEmpty() || !cmdSafeChars.matcher(arg).matches()) {
 			// Windows quoting is just weird
 			arg = arg.replaceAll("([()!^<>&|% ])", "^$1");
 			arg = arg.replaceAll("([\"])", "\\\\^$1");
@@ -172,8 +193,14 @@ public class CommandBuffer {
 		return arg;
 	}
 
-	private static String escapePowershellArgument(String arg) {
-		if (!pwrSafeChars.matcher(arg).matches()) {
+	static String escapePowershellArgument(String arg, boolean legacyArgumentPassing) {
+		if (arg.isEmpty() && legacyArgumentPassing) {
+			// Windows PowerShell 5.1 drops '' when it calls a native program,
+			// but it passes '""' as an empty argument. PowerShell 7.3 and later
+			// passes '""' as two quote characters, so use it only when needed.
+			return "'\"\"'";
+		}
+		if (arg.isEmpty() || !pwrSafeChars.matcher(arg).matches()) {
 			arg = arg.replaceAll("(['])", "''");
 			arg = "'" + arg + "'";
 		}
@@ -181,7 +208,7 @@ public class CommandBuffer {
 	}
 
 	private static String escapeArgsFileArgument(String arg) {
-		if (!shellSafeChars.matcher(arg).matches()) {
+		if (arg.isEmpty() || !shellSafeChars.matcher(arg).matches()) {
 			arg = arg.replaceAll("([\"'\\\\])", "\\\\$1");
 			arg = "\"" + arg + "\"";
 		}

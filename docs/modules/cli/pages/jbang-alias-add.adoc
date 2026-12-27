@@ -27,6 +27,29 @@ jbang alias add --global --name tool org.example:tool:1.0 serve
 
 == OPTIONS
 
+*-g*, *--global*::
+Use the global (user) catalog file
+
+*-f*, *--file*=<file>::
+Path to the catalog file to use
+
+*--description*=<description>::
+A description for the alias
+
+*--name*=<name>::
+A name for the alias
+
+*--force*::
+Force overwriting of existing alias
+
+*--enable-preview*::
+Activate Java preview features
+
+*--docs*=<docs>::
+Documentation reference for the alias
+
+=== Source options
+
 *-s*, *--sources*=<sources>::
 Add additional sources.
 
@@ -39,17 +62,10 @@ Force input to be interpreted as the given type. One of: java, jshell, kotlin, g
 *--jsh*::
 Force input to be interpreted with jsh/jshell. Deprecated: use '--source-type jshell'
 
+=== Build options
+
 *--catalog*=<catalog>::
 Path to catalog file to be used instead of the default
-
-*--jdk-providers*=<jdk-providers>::
-Use the given providers to manage JDKs
-
-*--jdk-distros*=<jdk-distros>::
-Use the given distributions to install new JDKs
-
-*-j*, *--java*=<java>::
-JDK version to use for running the script.
 
 *-m*, *--main*=<main>::
 Main class to use when running. Used primarily for running jar's. Can be a glob pattern using ? and *.
@@ -66,32 +82,21 @@ Add entry to the JAR manifest (e.g. --manifest=Main-Class=com.example.Main)
 *--[no-]integrations*::
 Enable or disable integration execution (default: true)
 
+=== JDK options
+
+*--jdk-providers*=<jdk-providers>::
+Use the given providers to manage JDKs
+
+*--jdk-distros*=<jdk-distros>::
+Use the given distributions to install new JDKs
+
+*-j*, *--java*=<java>::
+JDK version to use for running the script.
+
+=== Runtime options
+
 *-D*=<key>=<value>::
 set a system property
-+
-Default: `true`
-
-*--deps*=<deps>::
-Add additional dependencies (Use commas to separate them).
-
-*--repos*=<repos>::
-Add additional repositories.
-
-*--cp*=<cp>::
-Add class path entries.
-+
-Aliases: `--class-path`
-
-*--ignore-transitive-repositories*::
-Ignore remote repositories found in transitive dependencies
-+
-Aliases: `--itr`
-
-*-n*, *--native*::
-Build using native-image
-
-*-N*, *--native-option*=<native-option>::
-Options to pass to the native image tool
 
 *-R*, *--runtime-option*=<runtime-option>::
 Options to pass to the Java runtime
@@ -116,8 +121,6 @@ Aliases: `--esa`
 
 *--javaagent*=<key>=<value>::
 Java agent to use
-+
-Default: ``
 
 *--[no-]cds*::
 If specified Class Data Sharing (CDS) will be used for building and running (requires Java 13+)
@@ -125,26 +128,33 @@ If specified Class Data Sharing (CDS) will be used for building and running (req
 *-i*, *--interactive*::
 Activate interactive mode
 
-*-g*, *--global*::
-Use the global (user) catalog file
+=== Dependency options
 
-*-f*, *--file*=<file>::
-Path to the catalog file to use
+*--deps*=<deps>::
+Add additional dependencies (Use commas to separate them).
 
-*--description*=<description>::
-A description for the alias
+*--repos*=<repos>::
+Add additional repositories.
 
-*--name*=<name>::
-A name for the alias
+*--cp*=<cp>::
+Add class path entries.
++
+Aliases: `--class-path`
 
-*--force*::
-Force overwriting of existing alias
+*--ignore-transitive-repositories*::
+Ignore remote repositories found in transitive dependencies
++
+Aliases: `--itr`
 
-*--enable-preview*::
-Activate Java preview features
+=== Native image options
 
-*--docs*=<docs>::
-Documentation reference for the alias
+*-n*, *--native*::
+Build using native-image
+
+*-N*, *--native-option*=<native-option>::
+Options to pass to the native image tool
+
+=== Global options
 
 *-h*, *--help*::
 Display this help and exit

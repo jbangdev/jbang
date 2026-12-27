@@ -48,6 +48,7 @@ import dev.jbang.resources.resolvers.RemoteResourceResolver;
 import dev.jbang.resources.resolvers.RenamingScriptResourceResolver;
 import dev.jbang.source.buildsteps.JarBuildStep;
 import dev.jbang.source.parser.Directives;
+import dev.jbang.source.parser.Directives.Names;
 import dev.jbang.source.parser.KeyValue;
 import dev.jbang.source.sources.JavaSource;
 import dev.jbang.util.JavaUtil;
@@ -337,7 +338,12 @@ public class ProjectBuilder {
 		}
 
 		Project prj;
-		if (Project.hasExecutableExtension(resourceRef.getFile())) {
+		if (!resourceRef.isResolved()) {
+			// A //DEPS entry that no resolver recognizes. Keep it as an empty project,
+			// so that commands like "info" still work. The build fails later, when
+			// it needs the file, with the reason (as for a missing //SOURCES file).
+			prj = new Project(resourceRef);
+		} else if (Project.hasExecutableExtension(resourceRef.getFile())) {
 			prj = createJarProject(resourceRef);
 		} else if (Util.isPreview()
 				&& resourceRef.getFile().getFileName().toString().equals(Project.BuildFile.jbang.fileName)) {
@@ -391,7 +397,7 @@ public class ProjectBuilder {
 		ResourceResolver resolver = getAliasResourceResolver(null);
 		ResourceResolver sibRes2 = getSiblingResolver(resourceRef, resolver);
 		for (String srcDep : directives.sourceDependencies()) {
-			ResourceRef subRef = resolver.resolve(srcDep, true);
+			ResourceRef subRef = resolver.resolveOrUnresolvable(srcDep, true);
 			prj.addSubProject(new ProjectBuilder(buildRefs).build(subRef));
 		}
 
@@ -545,6 +551,11 @@ public class ProjectBuilder {
 		updateAllSources(prj, replaceAllProps(additionalSources));
 		ss.addResources(
 				allToFileRef(allToKV(replaceAllProps(additionalResources)), null, ResourceResolver.forResources()));
+		// Apply JBANG_APP_* env vars exactly once per project (env > sources, < CLI
+		// flags)
+		prj.addRuntimeOptions(envOptions(Names.RUNTIME_OPTIONS, Names.JAVA_OPTIONS));
+		ss.addCompileOptions(envOptions(Names.COMPILE_OPTIONS, Names.JAVAC_OPTIONS));
+		ss.addNativeOptions(envOptions(Names.NATIVE_OPTIONS));
 		ss.addCompileOptions(compileOptions);
 		ss.addNativeOptions(nativeOptions);
 		prj.putProperties(properties);
@@ -576,6 +587,17 @@ public class ProjectBuilder {
 			prj.setJdkManager(JavaUtil.defaultJdkManager());
 		}
 		return prj;
+	}
+
+	private List<String> envOptions(String... directiveNames) {
+		List<String> result = new ArrayList<>();
+		for (String name : directiveNames) {
+			String envVal = System.getenv("JBANG_APP_" + name);
+			if (envVal != null) {
+				result.addAll(Directives.parseSpaceSeparatedOptions(envVal));
+			}
+		}
+		return result;
 	}
 
 	private void updateAllSources(Project prj, List<String> sources) {
@@ -642,24 +664,28 @@ public class ProjectBuilder {
 
 		Path p = dest != null ? Paths.get(dest) : null;
 
-		if (Paths.get(src).isAbsolute() || (p != null && p.isAbsolute())) {
+		if (Paths.get(src).isAbsolute()) {
 			ResourceRef ref = ResourceRef.forUnresolvable(src,
-					"Only relative paths allowed in //FILES. Found absolute path");
+					"it is an absolute path, and //FILES allows only relative paths", siblingResolver);
+			return RefTarget.create(ref, p);
+		}
+		if (p != null && p.isAbsolute()) {
+			ResourceRef ref = ResourceRef.forUnresolvable(src,
+					"its target " + dest + " is an absolute path, and //FILES allows only relative paths",
+					siblingResolver);
 			return RefTarget.create(ref, p);
 		}
 
 		try {
-			ResourceRef ref = siblingResolver.resolve(src);
-			if (ref == null) {
-				ref = ResourceRef.forUnresolvable(src, "not resolvable from " + siblingResolver.description());
-			}
+			ResourceRef ref = siblingResolver.resolveOrUnresolvable(src);
 			if (dest != null && dest.endsWith("/")) {
-				p = p.resolve(ref.getFile().getFileName());
+				// an unresolvable ref has no file, so use the name from the entry
+				Path name = ref.isResolved() ? ref.getFile().getFileName() : Paths.get(src).getFileName();
+				p = p.resolve(name);
 			}
 			return RefTarget.create(ref, p);
 		} catch (ResourceNotFoundException rnfe) {
-			ResourceRef ref = ResourceRef.forUnresolvable(src,
-					"error `" + rnfe.getMessage() + "' while resolving from " + siblingResolver.description());
+			ResourceRef ref = ResourceRef.forUnresolvable(src, rnfe.getMessage(), siblingResolver);
 			return RefTarget.create(ref, p);
 		}
 	}
@@ -705,7 +731,7 @@ public class ProjectBuilder {
 		if (!isAlreadyIncluded(prj, srcRef)) {
 			SourceSet ss = prj.getMainSourceSet();
 			ss.addSource(srcRef);
-			if (srcRef instanceof ResourceRef.UnresolvableResourceRef) {
+			if (!srcRef.isResolved()) {
 				Util.verboseMsg("Skipping unresolvable source: " + srcRef);
 				return prj;
 			}
@@ -730,7 +756,7 @@ public class ProjectBuilder {
 			});
 			requireJavaVersions(prj, src.getDirectives().javaVersions(), srcRef);
 			for (String srcDep : src.collectSourceDependencies()) {
-				ResourceRef subRef = sibRes1.resolve(srcDep, true);
+				ResourceRef subRef = sibRes1.resolveOrUnresolvable(srcDep, true);
 				prj.addSubProject(new ProjectBuilder(buildRefs).build(subRef));
 			}
 			ResourceResolver sibRes2 = getSiblingResolver(srcRef, resolver);
@@ -773,7 +799,7 @@ public class ProjectBuilder {
 	}
 
 	private static Object resolveSourceIdentity(ResourceRef ref) {
-		if (!(ref instanceof ResourceRef.UnresolvableResourceRef)) {
+		if (ref.isResolved()) {
 			try {
 				Path file = ref.getFile();
 				if (Files.exists(file)) {

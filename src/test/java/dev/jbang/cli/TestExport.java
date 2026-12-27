@@ -9,16 +9,21 @@ import static org.hamcrest.io.FileMatchers.anExistingFileOrDirectory;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarInputStream;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 
 import org.hamcrest.Matchers;
@@ -91,6 +96,66 @@ public class TestExport extends BaseTest {
 		}
 
 		Files.delete(jar.toPath());
+	}
+
+	@Test
+	void testExportPortableUniqueNames() {
+		Set<String> used = new HashSet<>();
+		assertThat(Export.ExportPortable.uniqueName("a.jar", used), equalTo("a.jar"));
+		assertThat(Export.ExportPortable.uniqueName("a.jar", used), equalTo("a-2.jar"));
+		assertThat(Export.ExportPortable.uniqueName("a.jar", used), equalTo("a-3.jar"));
+		assertThat(Export.ExportPortable.uniqueName("b.jar", used), equalTo("b.jar"));
+	}
+
+	/**
+	 * Two jars with the same name (lib/a.jar and lib/sub/a.jar from --cp
+	 * 'lib/**.jar') must both be in lib/, with their own names.
+	 */
+	@Test
+	void testExportPortableWithSameJarNames() throws Exception {
+		Path lib = Files.createDirectories(cwdDir.resolve("cplib"));
+		writeJar(lib.resolve("a.jar"), "one.txt");
+		writeJar(Files.createDirectories(lib.resolve("sub")).resolve("a.jar"), "two.txt");
+		String src = examplesTestFolder.resolve("helloworld.java").toString();
+		Path out = Files.createDirectories(cwdDir.resolve("out")).resolve("helloworld.jar");
+		CaptureResult<Integer> result = checkedRun("export", "portable", "--cp", "cplib/**.jar", "-O",
+				out.toString(), src);
+		assertThat(result.err, matchesPattern("(?s).*Exported to.*helloworld.jar.*"));
+		assertThat(result.err, containsString("has the same name as"));
+		assertThat(result.err, containsString("so it is copied as lib/a-2.jar"));
+		Path outLib = out.getParent().resolve(Export.ExportPortable.LIB);
+		assertThat(outLib.resolve("a.jar").toFile(), anExistingFile());
+		assertThat(outLib.resolve("a-2.jar").toFile(), anExistingFile());
+		try (JarInputStream jarStream = new JarInputStream(new FileInputStream(out.toFile()))) {
+			String cp = jarStream.getManifest().getMainAttributes().getValue(Attributes.Name.CLASS_PATH);
+			assertThat(cp, containsString("lib/a.jar"));
+			assertThat(cp, containsString("lib/a-2.jar"));
+		}
+	}
+
+	/**
+	 * A file that is two times on the class path is copied one time, without a new
+	 * name and without a warning.
+	 */
+	@Test
+	void testExportPortableWithSameFileTwice() throws Exception {
+		Path lib = Files.createDirectories(cwdDir.resolve("cplib"));
+		writeJar(lib.resolve("a.jar"), "one.txt");
+		String src = examplesTestFolder.resolve("helloworld.java").toString();
+		Path out = Files.createDirectories(cwdDir.resolve("out")).resolve("helloworld.jar");
+		// absolute: a plain relative entry is relative to the folder of the process
+		CaptureResult<Integer> result = checkedRun("export", "portable", "--cp",
+				lib.resolve("a.jar").toAbsolutePath().toString(), "--cp", "cplib/*.jar", "-O", out.toString(), src);
+		assertThat(result.err, not(containsString("has the same name as")));
+		Path outLib = out.getParent().resolve(Export.ExportPortable.LIB);
+		assertThat(outLib.toFile().list(), arrayContaining("a.jar"));
+	}
+
+	private static void writeJar(Path jar, String entry) throws IOException {
+		try (JarOutputStream jos = new JarOutputStream(Files.newOutputStream(jar))) {
+			jos.putNextEntry(new JarEntry(entry));
+			jos.closeEntry();
+		}
 	}
 
 	@Test
@@ -217,6 +282,43 @@ public class TestExport extends BaseTest {
 		assertThat(build, containsString("implementation 'log4j:log4j:1.2.17'"));
 		assertThat(build, not(containsString("languageVersion = JavaLanguageVersion.of")));
 		assertThat(build, containsString("mainClass = 'classpath_log'"));
+	}
+
+	@Test
+	void testExportGradleRunTaskMatchesGradleCharset() throws Exception {
+		String src = examplesTestFolder.resolve("helloworld.java").toString();
+		File outFile = jbangTempDir.resolve("target").toFile();
+		outFile.mkdirs();
+		CaptureResult<Integer> result = checkedRun("export", "gradle", "--force", "-O", outFile.toString(), src);
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		String build = Util.readString(outFile.toPath().resolve("build.gradle"));
+		// the //RUNTIME_OPTIONS stay in applicationDefaultJvmArgs...
+		assertThat(build, containsString("applicationDefaultJvmArgs = ['-Dfoo=bar'"));
+		// ...and the run task keeps them while adding the encoding flags
+		assertThat(build, matchesPattern("(?s).*tasks\\.named\\('run'\\) \\{\\s*"
+				+ "def enc = java\\.nio\\.charset\\.Charset\\.defaultCharset\\(\\)\\.name\\(\\)\\s*"
+				+ "jvmArgs = application\\.applicationDefaultJvmArgs \\+ "
+				+ "\\['-Dstdout\\.encoding=' \\+ enc, '-Dstderr\\.encoding=' \\+ enc\\]\\s*}.*"));
+		// the flags must not leak into the start scripts generated by
+		// installDist/distZip
+		Matcher application = Pattern.compile("(?s)\napplication \\{.*?\n}").matcher(build);
+		assertThat(application.find(), is(true));
+		assertThat(application.group(), not(containsString("encoding")));
+	}
+
+	@Test
+	void testExportGradleProjectWrapperInOutputDir() throws Exception {
+		String src = examplesTestFolder.resolve("helloworld.java").toString();
+		Path outDir = jbangTempDir.resolve("exports/gradleproject");
+		CaptureResult<Integer> result = checkedRun("export", "gradle", "-O", outDir.toString(), src);
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(outDir.resolve("gradlew").toFile(), anExistingFile());
+		assertThat(outDir.resolve("gradlew.bat").toFile(), anExistingFile());
+		assertThat(outDir.resolve("gradle/wrapper/gradle-wrapper.properties").toFile(), anExistingFile());
+		assertThat(outDir.resolve("gradle/wrapper/gradle-wrapper.jar").toFile(), anExistingFile());
+		if (!Util.isWindows()) {
+			assertThat(Files.isExecutable(outDir.resolve("gradlew")), is(true));
+		}
 	}
 
 	@Test
@@ -424,6 +526,20 @@ public class TestExport extends BaseTest {
 		assertThat(pom, not(containsString("<dependencyManagement>")));
 		assertThat(pom, not(containsString("<repositories>")));
 		assertThat(pom, not(containsString("<release>")));
+	}
+
+	@Test
+	void testExportMavenProjectWrapperInOutputDir() throws Exception {
+		String src = examplesTestFolder.resolve("helloworld.java").toString();
+		Path outDir = jbangTempDir.resolve("exports/mavenproject");
+		CaptureResult<Integer> result = checkedRun("export", "maven", "-O", outDir.toString(), src);
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(outDir.resolve("mvnw").toFile(), anExistingFile());
+		assertThat(outDir.resolve("mvnw.cmd").toFile(), anExistingFile());
+		assertThat(outDir.resolve(".mvn/wrapper/maven-wrapper.properties").toFile(), anExistingFile());
+		if (!Util.isWindows()) {
+			assertThat(Files.isExecutable(outDir.resolve("mvnw")), is(true));
+		}
 	}
 
 	@Test
@@ -676,4 +792,57 @@ public class TestExport extends BaseTest {
 		}
 	}
 
+	/**
+	 * Shared input for the testExport*SourceDependency tests: a script with a
+	 * source dependency (//DEPS Two.java). See #2909.
+	 *
+	 * @return the output of the export command
+	 */
+	private CaptureResult<Integer> exportWithSourceDependency(String type, Path temp) throws Exception {
+		Util.writeString(temp.resolve("Two.java"),
+				"public class Two { public static String hi() { return \"two\"; } }\n");
+		Path src = temp.resolve("srcdepmain.java");
+		Util.writeString(src, "//DEPS Two.java\n"
+				+ "public class srcdepmain { public static void main(String... args) { System.out.println(Two.hi()); } }\n");
+		Path out = temp.resolve("out");
+		Files.createDirectories(out);
+		String target = "maven".equals(type) || "gradle".equals(type) || "mavenrepo".equals(type)
+				? out.toString()
+				: out.resolve("srcdepmain.jar").toString();
+		CaptureResult<Integer> result = checkedRun("export", type, "--force", "-O", target, "--group=test.group",
+				src.toString());
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		return result;
+	}
+
+	private static final String SOURCE_DEPENDENCY_WARNING = "Source dependency 'Two.java' is not exported";
+
+	@Test
+	void testExportMavenProjectWarnsAboutSourceDependency(@TempDir Path temp) throws Exception {
+		CaptureResult<Integer> result = exportWithSourceDependency("maven", temp);
+		assertThat(result.err, containsString(SOURCE_DEPENDENCY_WARNING));
+		assertThat(result.err, containsString("The exported project will not have its classes"));
+	}
+
+	@Test
+	void testExportGradleProjectWarnsAboutSourceDependency(@TempDir Path temp) throws Exception {
+		CaptureResult<Integer> result = exportWithSourceDependency("gradle", temp);
+		assertThat(result.err, containsString(SOURCE_DEPENDENCY_WARNING));
+		assertThat(result.err, containsString("The exported project will not have its classes"));
+	}
+
+	@Test
+	void testExportMavenRepoWarnsAboutSourceDependency(@TempDir Path temp) throws Exception {
+		CaptureResult<Integer> result = exportWithSourceDependency("mavenrepo", temp);
+		assertThat(result.err, containsString(SOURCE_DEPENDENCY_WARNING));
+		assertThat(result.err, containsString("The exported artifact will not have its classes"));
+	}
+
+	/** export portable includes the source dependency, so there is no warning. */
+	@Test
+	void testExportPortableDoesNotWarnAboutSourceDependency(@TempDir Path temp) throws Exception {
+		CaptureResult<Integer> result = exportWithSourceDependency("portable", temp);
+		assertThat(result.err, not(containsString("is not exported")));
+		assertThat(temp.resolve("out/lib/Two.jar").toFile(), anExistingFile());
+	}
 }

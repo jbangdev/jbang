@@ -30,10 +30,11 @@ public class TemplateEngine {
 
 	/**
 	 * @param ref
-	 * @return the optional reader
+	 * @return the template location, or empty when the resource cannot be resolved.
+	 *         Then <code>getTemplate()</code> returns <code>null</code>.
 	 */
 	private Optional<TemplateLocator.TemplateLocation> locate(String ref) {
-		return Optional.of(new ResourceRefTemplateLocation(ResourceRef.forResource(ref)));
+		return Optional.ofNullable(ResourceRef.forResource(ref)).map(ResourceRefTemplateLocation::new);
 	}
 
 	public Template getTemplate(ResourceRef templateRef) {

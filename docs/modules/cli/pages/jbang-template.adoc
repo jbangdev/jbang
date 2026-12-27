@@ -26,6 +26,8 @@ jbang template remove logo
 
 == OPTIONS
 
+=== Global options
+
 *-h*, *--help*::
 Display this help and exit
 

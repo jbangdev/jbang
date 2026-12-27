@@ -19,6 +19,10 @@ public class IntegrationInput {
 	private boolean nativeRequested;
 	private boolean verbose;
 
+	private IntegrationInput() {
+		// Used by Gson when deserializing, see IntegrationResult()
+	}
+
 	public IntegrationInput(String integrationClassName, Path source, Path classes, Path pom,
 			Map<String, String> repositories, Map<String, Path> dependencies, List<String> comments,
 			boolean nativeRequested, boolean verbose) {

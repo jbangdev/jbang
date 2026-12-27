@@ -62,6 +62,7 @@ public class ArtifactResolver implements Closeable {
 		private boolean withUserSettings;
 		private Path localFolder;
 		private Path settingsXml;
+		private Path settingsSecurityXml;
 		private Map<String, String> mirrors = Collections.emptyMap();
 		private boolean updateCache;
 		private boolean loggingEnabled;
@@ -97,6 +98,16 @@ public class ArtifactResolver implements Closeable {
 
 		public Builder settingsXml(Path settingsXml) {
 			this.settingsXml = settingsXml;
+			return this;
+		}
+
+		/**
+		 * Overrides MIMA's default {@code ~/.m2/settings-security.xml}. MIMA captures
+		 * {@code user.home} once per JVM, so tests that switch it must pass the file
+		 * explicitly.
+		 */
+		Builder settingsSecurityXml(Path settingsSecurityXml) {
+			this.settingsSecurityXml = settingsSecurityXml;
 			return this;
 		}
 
@@ -173,6 +184,7 @@ public class ArtifactResolver implements Closeable {
 					builder.ignoreTransitiveRepositories)
 			.withUserSettings(builder.withUserSettings)
 			.withUserSettingsXmlOverride(builder.settingsXml)
+			.withUserSettingsSecurityXmlOverride(builder.settingsSecurityXml)
 			.withLocalRepositoryOverride(builder.localFolder)
 			.repositories(partialRepos) // set reposes
 										// explicitly, jbang

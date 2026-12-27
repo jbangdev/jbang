@@ -28,6 +28,8 @@ jbang app setup
 
 == OPTIONS
 
+=== Global options
+
 *-h*, *--help*::
 Display this help and exit
 

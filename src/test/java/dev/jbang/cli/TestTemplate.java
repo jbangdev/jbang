@@ -295,4 +295,18 @@ public class TestTemplate extends BaseTest {
 				entry("second-test-key", new TemplateProperty(
 						"This is another description for the second property key", "Non-Blocker"))));
 	}
+
+	@Test
+	void testRemoveReportsCatalogLocation() throws Exception {
+		Path globalCatalog = jbangTempDir.resolve(Catalog.JBANG_CATALOG_JSON);
+		CaptureResult<Integer> result = captureOutput(() -> JBang.execute("template", "remove", "one"));
+		assertThat(result.result, equalTo(ExitException.EXIT_OK));
+		assertThat(result.err, containsString("Template 'one' removed from '" + globalCatalog + "'"));
+		assertThat(Template.get("one"), nullValue());
+
+		CaptureResult<Integer> missingResult = captureOutput(() -> JBang.execute("template", "remove", "nonexistent"));
+		assertThat(missingResult.result, equalTo(ExitException.EXIT_OK));
+		assertThat(missingResult.err, containsString("Template 'nonexistent' not found"));
+		assertThat(missingResult.err, not(containsString("removed from")));
+	}
 }

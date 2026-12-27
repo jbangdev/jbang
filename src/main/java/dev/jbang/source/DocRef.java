@@ -68,14 +68,10 @@ public class DocRef {
 			docId = doc.getKey();
 			docRef = doc.getValue();
 		}
-		ResourceRef ref = siblingResolver.resolve(docRef);
-		return new DocRef(docId, ref != null ? ref
-				: ResourceRef.forUnresolvable(docRef, "not resolvable from " + siblingResolver.description()));
+		return new DocRef(docId, siblingResolver.resolveOrUnresolvable(docRef));
 	}
 
 	public static DocRef toDocRef(ResourceResolver siblingResolver, String docId, String docRef) {
-		ResourceRef ref = siblingResolver.resolve(docRef);
-		return new DocRef(docId, ref != null ? ref
-				: ResourceRef.forUnresolvable(docRef, "not resolvable from " + siblingResolver.description()));
+		return new DocRef(docId, siblingResolver.resolveOrUnresolvable(docRef));
 	}
 }

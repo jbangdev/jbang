@@ -77,6 +77,16 @@ Example:
 
 Here `resource.properties` will be copied as is and `META-INF/resources/index.html` gets its content from `index.html`.
 
+The source can also be a folder or a glob (for example `web/**.html`). Then the mount point is a folder, and the files keep their paths below the source folder:
+
+[source,java]
+----
+//FILES templates=../resources/templates
+//FILES META-INF/resources=web/**.html
+----
+
+Here a file `../resources/templates/mail/welcome.txt` becomes `templates/mail/welcome.txt` in the jar.
+
 NOTE: All locations need to be relative to the script location.
 
 WARNING: Currently `jbang edit` and http(s) based script do not work with `//FILES`.

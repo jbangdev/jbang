@@ -100,9 +100,7 @@ public class Info extends BaseCommand {
 			ProjectFile(ResourceRef ref) {
 				originalResource = ref.getOriginalResource();
 				backingResource = ref.exists() ? ref.getFile().toString() : null;
-				error = ref instanceof ResourceRef.UnresolvableResourceRef
-						? ((ResourceRef.UnresolvableResourceRef) ref).getReason()
-						: null;
+				error = ref.getUnresolvedReason().orElse(null);
 			}
 
 			ProjectFile(RefTarget ref) {

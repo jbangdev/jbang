@@ -2,6 +2,7 @@ package dev.jbang.cli;
 
 import static dev.jbang.util.JavaUtil.defaultJdkManager;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,6 +15,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -34,6 +36,8 @@ import dev.jbang.Settings;
 import dev.jbang.catalog.CatalogUtil;
 import dev.jbang.dependencies.DependencyUtil;
 import dev.jbang.devkitman.Jdk;
+import dev.jbang.devkitman.util.OsUtils.Arch;
+import dev.jbang.devkitman.util.OsUtils.OS;
 import dev.jbang.source.Project;
 import dev.jbang.source.ProjectBuilder;
 import dev.jbang.util.CommandBuffer;
@@ -68,6 +72,14 @@ public class App extends BaseCommand {
 				"${COMMAND-FULL-NAME} setup");
 	}
 
+	private static int emitShellCommand(String command) {
+		if (command.isEmpty()) {
+			return ExitException.EXIT_OK;
+		}
+		System.out.println(command);
+		return ExitException.EXIT_EXECUTE;
+	}
+
 	public static void deleteCommandFiles(String name) {
 		try (Stream<Path> files = Files.list(Settings.getConfigBinDir())) {
 			files.filter(f -> f.getFileName().toString().equals(name)
@@ -80,8 +92,6 @@ public class App extends BaseCommand {
 
 	@CommandDefinition(name = "install", description = "Install a script as a command.")
 	public static class AppInstall extends BaseBuildCommand {
-
-		private static final String jbangDownloadBaseUrl = "https://www.jbang.dev/releases/latest/download/";
 
 		@Mixin
 		RunMixin runMixin;
@@ -100,9 +110,10 @@ public class App extends BaseCommand {
 
 		@Override
 		public Integer doCall() throws IOException {
-			boolean installed = false;
+			boolean installed;
+			boolean installingJBang = "jbang".equals(scriptMixin.scriptOrFile);
 			try {
-				if ("jbang".equals(scriptMixin.scriptOrFile)) {
+				if (installingJBang) {
 					if (name != null && !"jbang".equals(name)) {
 						throw new ExitException(ExitException.EXIT_INVALID_INPUT,
 								"It's not possible to install jbang with a different name");
@@ -118,15 +129,20 @@ public class App extends BaseCommand {
 					}
 					installed = install();
 				}
-				if (installed) {
-					if (AppSetup.needsSetup()) {
-						return AppSetup.setup(AppSetup.guessWithJava(), false, false);
-					}
-				}
 			} catch (IOException e) {
 				throw new ExitException(ExitException.EXIT_INTERNAL_ERROR, "Could not install command", e);
 			}
-			return ExitException.EXIT_OK;
+			if (!installed) {
+				return ExitException.EXIT_OK;
+			}
+
+			String cmd = AppSetup.needsSetup() ? AppSetup.setupCommand(AppSetup.guessWithJava(), false, false) : "";
+			String update = installingJBang ? cmdLauncherUpdateCommand() : null;
+			if (update != null) {
+				// CMD executes one line. The swap exits the batch, so it must run last.
+				cmd = cmd.isEmpty() ? update : cmd + " & " + update;
+			}
+			return emitShellCommand(cmd);
 		}
 
 		private List<String> collectRunOptions() {
@@ -244,13 +260,25 @@ public class App extends BaseCommand {
 					Util.withCacheEvict(() -> {
 						// Download JBang and unzip to ~/.jbang/bin/
 						Util.infoMsg("Downloading and installing jbang...");
-						Path zipFile = NetUtil.downloadAndCacheFile(getJBangUrl(useNative));
+						boolean nativeBundle = useNative;
+						Path zipFile;
+						try {
+							zipFile = NetUtil.downloadAndCacheFile(getJBangUrl(nativeBundle));
+						} catch (NetUtil.HttpNotFoundException e) {
+							if (!nativeBundle) {
+								throw e;
+							}
+							Util.warnMsg("No native JBang bundle available for " + getNativePlatform()
+									+ ", falling back to the jar");
+							nativeBundle = false;
+							zipFile = NetUtil.downloadAndCacheFile(getJBangUrl(false));
+						}
 						Path urlsDir = Settings.getCacheDir(Cache.CacheClass.urls);
 						Util.deletePath(urlsDir.resolve("jbang"), true);
 						UnpackUtil.unpack(zipFile, urlsDir);
-						App.deleteCommandFiles("jbang");
+						// Keep the running files in place so copyJBangFiles can stage Windows updates.
 						Path fromDir = urlsDir.resolve("jbang").resolve("bin");
-						copyJBangFiles(fromDir, binDir, useNative);
+						copyJBangFiles(fromDir, binDir, nativeBundle);
 						return 0;
 					});
 				} else {
@@ -278,7 +306,8 @@ public class App extends BaseCommand {
 		}
 
 		static String getJBangUrl(boolean useNative) {
-			return jbangDownloadBaseUrl + (useNative ? "jbang-" + getNativePlatform() + ".zip" : "jbang.zip");
+			return Settings.getDownloadBaseUrl() + "/latest/download/"
+					+ (useNative ? "jbang-" + getNativePlatform() + ".zip" : "jbang.zip");
 		}
 
 		static String getNativeBinaryName() {
@@ -286,16 +315,40 @@ public class App extends BaseCommand {
 			return Util.isWindows() ? name + ".exe" : name;
 		}
 
+		private static String nativePlatform;
+
 		private static String getNativePlatform() {
-			String os = Util.getOS().name();
-			if (os.equals("alpine_linux")) {
-				os = "linux";
+			if (nativePlatform == null) {
+				nativePlatform = getNativePlatform(Util.getOS(), Util.getArch(), AppInstall::isMacArm64Hardware);
 			}
-			String arch = Util.getArch().name();
-			if (arch.equals("arm64")) {
+			return nativePlatform;
+		}
+
+		/**
+		 * The platform of the native binary to install. It must match what the startup
+		 * scripts look for, which go by the OS rather than the JVM (often an x64 JDK
+		 * runs emulated on ARM64):
+		 * <ul>
+		 * <li>Windows only has an x64 native build (GraalVM can't build for Windows
+		 * ARM64), and ARM64 Windows runs it under emulation.</li>
+		 * <li>macOS uses the hardware arch, so an Intel JDK on Apple Silicon still gets
+		 * the arm64 binary.</li>
+		 * </ul>
+		 */
+		static String getNativePlatform(OS os, Arch jvmArch, BooleanSupplier macArm64Hardware) {
+			String osName = os == OS.alpine_linux ? "linux" : os.name();
+			String arch = jvmArch == Arch.arm64 ? "aarch64" : jvmArch.name();
+			if (os == OS.windows) {
+				arch = "x64";
+			} else if (os == OS.mac && jvmArch == Arch.x64 && macArm64Hardware.getAsBoolean()) {
 				arch = "aarch64";
 			}
-			return os + "-" + arch;
+			return osName + "-" + arch;
+		}
+
+		private static boolean isMacArm64Hardware() {
+			String out = Util.runCommandQuietly(null, null, 5, "sysctl", "-n", "hw.optional.arm64");
+			return out != null && out.trim().equals("1");
 		}
 
 		// A local jbang distribution might not include the native binary, in which
@@ -305,19 +358,19 @@ public class App extends BaseCommand {
 				Util.warnMsg("Native binary " + getNativeBinaryName() + " not found in " + from
 						+ ", installing the jar only");
 				useNative = false;
-				// the launchers prefer an existing native binary over the jar, so an older one
-				// left behind (or staged as .new on Windows) would keep running instead of the
-				// version we install now
-				Path oldNative = to.resolve(getNativeBinaryName());
-				try {
-					Files.deleteIfExists(oldNative.resolveSibling(oldNative.getFileName() + ".new"));
-					Files.deleteIfExists(oldNative);
-				} catch (IOException e) {
-					Util.warnMsg("Could not remove the older native binary " + oldNative
-							+ ", it will keep being used while JBANG_USE_NATIVE=true. Remove it or update again once no other jbang is running.");
-				}
 			}
 			copyJBangFiles(from, to, useNative);
+		}
+
+		// A stale native binary would take precedence over the new jar.
+		private static void removeOldNative(Path oldNative) {
+			try {
+				Files.deleteIfExists(oldNative.resolveSibling(oldNative.getFileName() + ".new"));
+				Files.deleteIfExists(oldNative);
+			} catch (IOException e) {
+				Util.warnMsg("Could not remove the older native binary " + oldNative
+						+ ", it will keep being used while JBANG_USE_NATIVE=true. Remove it or update again once no other jbang is running.");
+			}
 		}
 
 		static void copyJBangFiles(Path from, Path to, boolean useNative) throws IOException {
@@ -326,35 +379,43 @@ public class App extends BaseCommand {
 			if (useNative) {
 				files = Stream.concat(files, Stream.of(getNativeBinaryName()));
 			}
-			files
-				.map(Paths::get)
-				.forEach(f -> {
-					try {
-						Path fromp = from.resolve(f);
-						Path top = to.resolve(f);
-						if (Util.isWindows() && f.endsWith("jbang.cmd") && Files.isRegularFile(top)) {
-							top = top.resolveSibling(top.getFileName() + ".new");
-							Util.verboseMsg("Staging the Windows command launcher update: " + top);
-						}
-						if (f.endsWith("jbang.jar")) {
-							if (!Files.isReadable(fromp)) {
-								fromp = from.resolve(".jbang/jbang.jar");
-							}
-							if (Util.isWindows() && Files.isRegularFile(top)) {
-								top = to.resolve("jbang.jar.new");
-							}
-						} else if (Util.isWindows() && f.toString().equals(getNativeBinaryName())
-								&& Files.isRegularFile(top)) {
-							top = to.resolve(f.toString() + ".new");
-						}
-						Files.copy(fromp, top, StandardCopyOption.REPLACE_EXISTING,
-								StandardCopyOption.COPY_ATTRIBUTES);
-					} catch (IOException e) {
-						throw new ExitException(ExitException.EXIT_GENERIC_ERROR, "Could not copy " + f.toString(), e);
+			files.forEach(file -> {
+				try {
+					Path source = from.resolve(file);
+					Path target = to.resolve(file);
+					if (file.equals("jbang.jar") && !Files.isReadable(source)) {
+						source = from.resolve(".jbang/jbang.jar");
 					}
-				});
+
+					Path orphan = null;
+					if (Util.isWindows() && (file.equals("jbang.cmd") || file.equals("jbang.jar")
+							|| file.equals(getNativeBinaryName()))) {
+						Path staged = to.resolve(file + ".new");
+						if (Files.isRegularFile(target)) {
+							target = staged;
+							Util.verboseMsg("Staging Windows update: " + staged);
+						} else {
+							orphan = staged;
+						}
+					}
+					Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
+					// An old pending update would replace the fresh copy on the next launch.
+					if (orphan != null) {
+						Files.deleteIfExists(orphan);
+					}
+				} catch (IOException e) {
+					throw new ExitException(ExitException.EXIT_GENERIC_ERROR, "Could not copy " + file, e);
+				}
+			});
 			if (Util.isWindows() && Util.getShell() != Util.Shell.cmd) {
 				replaceStagedCmdLauncher(to);
+			}
+			// An offline reinstall can use the installation itself as its source.
+			if (!Files.isSameFile(from, to)) {
+				if (!useNative) {
+					removeOldNative(to.resolve(getNativeBinaryName()));
+				}
+				removeOldNative(to.resolve(Util.isWindows() ? "jbang.bin.exe" : "jbang.bin"));
 			}
 		}
 
@@ -494,9 +555,22 @@ public class App extends BaseCommand {
 		}
 
 		public static boolean needsSetup() {
-			String envPath = System.getenv("PATH");
-			Path binDir = Settings.getConfigBinDir();
-			return !envPath.toLowerCase().contains(binDir.toString().toLowerCase());
+			return needsSetup(System.getenv("PATH"), Settings.getConfigBinDir());
+		}
+
+		static boolean needsSetup(String envPath, Path binDir) {
+			if (envPath == null || envPath.isEmpty()) {
+				return true;
+			}
+			for (String entry : envPath.split(File.pathSeparator)) {
+				if (Util.isWindows() && entry.length() >= 2 && entry.startsWith("\"") && entry.endsWith("\"")) {
+					entry = entry.substring(1, entry.length() - 1);
+				}
+				if (Util.isValidPath(entry) && binDir.equals(Paths.get(entry))) {
+					return false;
+				}
+			}
+			return true;
 		}
 
 		/**
@@ -517,13 +591,26 @@ public class App extends BaseCommand {
 			return withJava;
 		}
 
+		// The saved $userPath may differ from the current process PATH.
+		static String powerShellPathCheck(Path binDir) {
+			// [char]34 avoids a literal double quote inside CMD's -Command "...".
+			return " ; $binDir = '" + binDir.toString().replace("'", "''") + "'"
+					+ " ; $entries = $userPath -split ';' | ForEach-Object {"
+					+ " $_.Trim([char]34).Replace('/', '\\').TrimEnd('\\') }"
+					+ " ; $addBin = $entries -notcontains $binDir";
+		}
+
 		public static int setup(boolean withJava, boolean force, boolean chatty) {
+			return emitShellCommand(setupCommand(withJava, force, chatty));
+		}
+
+		private static String setupCommand(boolean withJava, boolean force, boolean chatty) {
 			Path jdkHome = null;
 			if (withJava) {
 				Jdk defJdk = defaultJdkManager().getDefaultJdk();
 				if (defJdk == null) {
 					Util.infoMsg("No default JDK set, use 'jbang jdk default <version>' to set one.");
-					return ExitException.EXIT_UNEXPECTED_STATE;
+					throw new ExitException(ExitException.EXIT_UNEXPECTED_STATE);
 				}
 				jdkHome = Settings.getDefaultJdkDir();
 			}
@@ -547,9 +634,10 @@ public class App extends BaseCommand {
 				if (force || needsSetup()) {
 					// Only add to PATH if not already present in permanent user PATH
 					env += " ; $userPath = [Environment]::GetEnvironmentVariable('Path', [EnvironmentVariableTarget]::User)";
-					env += " ; if ($userPath -notlike '*" + binDir + "*') {";
-					env += " [Environment]::SetEnvironmentVariable('Path', '" + binDir
-							+ ";' + $userPath, [EnvironmentVariableTarget]::User)";
+					env += powerShellPathCheck(binDir);
+					env += " ; if ($addBin) {";
+					env += " [Environment]::SetEnvironmentVariable('Path', $binDir + ';' + $userPath, "
+							+ "[EnvironmentVariableTarget]::User)";
 					env += " }";
 				}
 				if (!env.isEmpty()) {
@@ -557,7 +645,7 @@ public class App extends BaseCommand {
 						cmd = "{ " + env + " }";
 					} else {
 						cmd = "powershell -NoProfile -ExecutionPolicy Bypass -NonInteractive -Command \"" + env
-								+ "\" & ";
+								+ "\"";
 					}
 					changed = true;
 				}
@@ -600,12 +688,7 @@ public class App extends BaseCommand {
 					}
 				}
 			}
-			if (!cmd.isEmpty()) {
-				System.out.println(cmd);
-				return ExitException.EXIT_EXECUTE;
-			} else {
-				return ExitException.EXIT_OK;
-			}
+			return cmd;
 		}
 
 		private static boolean changeFishRc(Path binDir, Path jdkHome, Path fishRcFile) {

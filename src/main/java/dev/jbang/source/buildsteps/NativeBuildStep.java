@@ -36,6 +36,9 @@ public class NativeBuildStep implements Builder<Project> {
 
 		optionList.add("-H:+ReportExceptionStackTraces");
 		optionList.add("--enable-https");
+		if (project.enablePreview()) {
+			optionList.add("--enable-preview");
+		}
 		optionList.addAll(project.getMainSourceSet().getNativeOptions());
 
 		String classpath = ctx.resolveClassPath().getClassPath();

@@ -19,6 +19,7 @@ import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.jar.JarOutputStream;
 import java.util.logging.ConsoleHandler;
@@ -64,8 +65,21 @@ public abstract class BaseTest {
 	@Rule
 	public final EnvironmentVariables environmentVariables = new EnvironmentVariables();
 
+	private Map<String, String> inheritedAppEnv;
+
+	private Map<String, String> appEnv() {
+		return System.getenv()
+			.entrySet()
+			.stream()
+			.filter(entry -> entry.getKey().startsWith("JBANG_APP_"))
+			.collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+	}
+
 	@BeforeEach
 	void initEnv(@TempDir Path tempPath) throws IOException {
+		// JUnit 5 does not run the EnvironmentVariables JUnit 4 rule.
+		inheritedAppEnv = appEnv();
+		inheritedAppEnv.keySet().forEach(key -> environmentVariables.set(key, null));
 		Util.setQuiet(false);
 		Util.setOffline(false);
 		Util.setAskInputTimeout(0);
@@ -100,6 +114,8 @@ public abstract class BaseTest {
 
 	@AfterEach
 	public void cleanupEnv() {
+		appEnv().keySet().forEach(key -> environmentVariables.set(key, null));
+		inheritedAppEnv.forEach(environmentVariables::set);
 		cleanupWireMock();
 	}
 

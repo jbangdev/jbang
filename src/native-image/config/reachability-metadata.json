@@ -135,8 +135,7 @@
     {
       "type": "dev.jbang.spi.IntegrationResult",
       "allDeclaredFields": true,
-      "allDeclaredConstructors": true,
-      "unsafeAllocated": true
+      "allDeclaredConstructors": true
     },
     {
       "type": "dev.jbang.catalog.Alias",
@@ -183,7 +182,7 @@
     {
       "type": "dev.jbang.catalog.Catalog",
       "allPublicFields": true,
-      "unsafeAllocated": true,
+      "methods": [ { "name": "<init>", "parameterTypes": [] } ],
       "fields": [
         { "name": "aliases" },
         { "name": "baseRef" },
@@ -205,7 +204,7 @@
     },
     {
       "type": "dev.jbang.catalog.CatalogRef",
-      "unsafeAllocated": true,
+      "methods": [ { "name": "<init>", "parameterTypes": [] } ],
       "fields": [
         { "name": "catalogRef" },
         { "name": "description" },
@@ -214,7 +213,7 @@
     },
     {
       "type": "dev.jbang.catalog.Template",
-      "unsafeAllocated": true,
+      "methods": [ { "name": "<init>", "parameterTypes": [] } ],
       "fields": [
         { "name": "description" },
         { "name": "fileRefs" },
@@ -223,7 +222,7 @@
     },
     {
       "type": "dev.jbang.catalog.TemplateProperty",
-      "unsafeAllocated": true
+      "methods": [ { "name": "<init>", "parameterTypes": [] } ]
     },
     {
       "type": "dev.jbang.cli.BaseCommand",
@@ -440,12 +439,14 @@
     {
       "type": "dev.jbang.dependencies.ArtifactInfo",
       "methods": [
+        { "name": "<init>", "parameterTypes": [] },
         { "name": "getCoordinate", "parameterTypes": [] }
       ]
     },
     {
       "type": "dev.jbang.dependencies.MavenCoordinate",
       "methods": [
+        { "name": "<init>", "parameterTypes": [] },
         { "name": "getArtifactId", "parameterTypes": [] },
         { "name": "getGroupId", "parameterTypes": [] },
         { "name": "getVersion", "parameterTypes": [] }

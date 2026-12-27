@@ -61,6 +61,13 @@ import dev.jbang.Cache;
 import dev.jbang.Settings;
 
 public class NetUtil {
+
+	public static class HttpNotFoundException extends FileNotFoundException {
+		private HttpNotFoundException(String message) {
+			super(message);
+		}
+	}
+
 	public static final String JBANG_AUTH_BASIC_USERNAME = "JBANG_AUTH_BASIC_USERNAME";
 	public static final String JBANG_AUTH_BASIC_PASSWORD = "JBANG_AUTH_BASIC_PASSWORD";
 
@@ -399,7 +406,7 @@ public class NetUtil {
 					int responseCode = httpConn.getResponseCode();
 					if (responseCode == HttpURLConnection.HTTP_NOT_FOUND) {
 						String fileURL = conn.getURL().toExternalForm();
-						throw new FileNotFoundException(
+						throw new HttpNotFoundException(
 								"No file to download at " + fileURL + ". Server replied HTTP code: " + responseCode);
 					} else if (responseCode >= 400) {
 						String message = null;

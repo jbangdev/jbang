@@ -31,6 +31,8 @@ Add JBang's Java to the user's environment as well
 *--force*::
 Force setup to be performed even when existing configuration has been detected
 
+=== Global options
+
 *-h*, *--help*::
 Display this help and exit
 

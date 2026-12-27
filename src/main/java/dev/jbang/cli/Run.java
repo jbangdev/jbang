@@ -1,5 +1,7 @@
 package dev.jbang.cli;
 
+import static java.lang.Boolean.TRUE;
+
 import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -49,7 +51,7 @@ public class Run extends BaseBuildCommand {
 	@Override
 	protected void validateArguments() {
 		// run allows no script when in interactive mode or when running literal code
-		if (scriptMixin.scriptOrFile == null && ((runMixin.interactive != Boolean.TRUE && literalScript == null)
+		if (scriptMixin.scriptOrFile == null && ((!TRUE.equals(runMixin.interactive) && literalScript == null)
 				|| (literalScript != null && literalScript.isEmpty()))) {
 			printCommandHelp();
 			throw new ExitException(ExitException.EXIT_INVALID_INPUT, "Missing required parameter: '<scriptOrFile>'");
@@ -97,7 +99,7 @@ public class Run extends BaseBuildCommand {
 			}
 		}
 
-		if (Boolean.TRUE.equals(nativeMixin.nativeImage)
+		if (TRUE.equals(nativeMixin.nativeImage)
 				&& (scriptMixin.getForceType() == Source.Type.jshell || prj.isJShell())) {
 			warn(".jsh cannot be used with --native thus ignoring --native.");
 			prj.setNativeImage(false);

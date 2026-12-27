@@ -25,11 +25,15 @@ jbang jdk java-env 21
 
 == OPTIONS
 
+=== JDK options
+
 *--jdk-providers*=<jdk-providers>::
 Use the given providers to manage JDKs
 
 *--jdk-distros*=<jdk-distros>::
 Use the given distributions to install new JDKs
+
+=== Global options
 
 *-h*, *--help*::
 Display this help and exit
