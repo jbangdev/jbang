@@ -33,9 +33,9 @@ configurations {
 }
 
 javadoc {
-	options.encoding = 'UTF-8'
+	options.encoding = "UTF-8"
 	//remove this to see all the missing tags/parameters.
-	options.addStringOption('Xdoclint:none', '-quiet')
+	options.addStringOption("Xdoclint:none", "-quiet")
 }
 
 repositories {
@@ -56,11 +56,11 @@ java {
 // Configure toolchain for test execution (separate from compilation)
 // Can be set via -PtestJavaVersion=<version> and -PtestJavaVendor=<vendor>
 // Example: ./gradlew test -PtestJavaVersion=17 -PtestJavaVendor=adoptium
-def testJavaVersion = project.hasProperty('testJavaVersion')
-		? JavaLanguageVersion.of(project.property('testJavaVersion') as Integer)
+def testJavaVersion = project.hasProperty("testJavaVersion")
+		? JavaLanguageVersion.of(project.property("testJavaVersion") as Integer)
 		: JavaLanguageVersion.of(11)
-def testJavaVendor = project.hasProperty('testJavaVendor')
-		? JvmVendorSpec.matching(project.property('testJavaVendor') as String)
+def testJavaVendor = project.hasProperty("testJavaVendor")
+		? JvmVendorSpec.matching(project.property("testJavaVendor") as String)
 		: JvmVendorSpec.ADOPTIUM
 
 def testExecutionToolchain = project.javaToolchains.launcherFor {
@@ -92,36 +92,36 @@ allure {
 publishing {
 	publications {
 		maven(MavenPublication) {
-			groupId = 'dev.jbang'
-			artifactId = 'jbang.bin'
+			groupId = "dev.jbang"
+			artifactId = "jbang.bin"
 
 			from components.java
 
 			pom {
-				name = 'JBang CLI'
-				description = 'JBang Command Line Interface'
-				url = 'https://jbang.dev'
-				inceptionYear = '2019'
+				name = "JBang CLI"
+				description = "JBang Command Line Interface"
+				url = "https://jbang.dev"
+				inceptionYear = "2019"
 				licenses {
 					license {
-						name = 'MIT'
-						url = 'https://github.com/jbangdev/jbang/blob/main/LICENSE'
+						name = "MIT"
+						url = "https://github.com/jbangdev/jbang/blob/main/LICENSE"
 					}
 				}
 				developers {
 					developer {
-						id = 'maxandersen'
-						name = 'Max Rydahl Andersen'
+						id = "maxandersen"
+						name = "Max Rydahl Andersen"
 					}
 					developer {
-						id = 'quintesse'
-						name = 'Tako Schotanus'
+						id = "quintesse"
+						name = "Tako Schotanus"
 					}
 				}
 				scm {
-					connection = 'scm:git:https://github.com/jbangdev/jbang'
-					developerConnection = 'scm:git:https://github.com/jbangdev/jbang'
-					url = 'http://github.com/jbangdev/jbang'
+					connection = "scm:git:https://github.com/jbangdev/jbang"
+					developerConnection = "scm:git:https://github.com/jbangdev/jbang"
+					url = "http://github.com/jbangdev/jbang"
 				}
 			}
 		}
@@ -129,7 +129,7 @@ publishing {
 
 	repositories {
 		maven {
-			url = layout.buildDirectory.dir('staging-deploy')
+			url = layout.buildDirectory.dir("staging-deploy")
 		}
 	}
 }
@@ -137,8 +137,8 @@ publishing {
 sourceSets {
 	java9 {
 		java {
-			srcDirs = ['src/main/java9']
-			destinationDirectory.set(file('build/classes/java/main'))
+			srcDirs = ["src/main/java9"]
+			destinationDirectory.set(file("build/classes/java/main"))
 		}
 	}
 }
@@ -148,14 +148,14 @@ dependencies {
 	implementation(libs.devkitman)
 	constraints {
 		// Devkitman still depends on HttpClient 5.6; upgrade its cache parent for the client/core security fixes.
-		runtimeOnly('org.apache.httpcomponents.client5:httpclient5-cache:5.7')
+		runtimeOnly("org.apache.httpcomponents.client5:httpclient5-cache:5.7")
 	}
 
 	implementation(libs.jspecify)
 	implementation(libs.apache.commons.text)
 	implementation(libs.apache.commons.compress)
 	implementation(libs.aesh) {
-		exclude group: 'org.aesh', module: 'readline'
+		exclude group: "org.aesh", module: "readline"
 	}
 	implementation(libs.aesh.readline.api)
 	// aesh still asks for the older terminal modules; these have the Windows console fixes
@@ -194,7 +194,7 @@ dependencies {
 	// system-rules depends on junit:junit-dep:[4.9,); a version range makes Gradle query
 	// Maven Central every 24h even with a warm cache, so pin what it resolved to
 	testImplementation("com.github.stefanbirkner:system-rules:1.17.2") {
-		exclude group: 'junit', module: 'junit-dep'
+		exclude group: "junit", module: "junit-dep"
 	}
 	testImplementation("junit:junit:4.11")
 	testImplementation(libs.assertj.core)
@@ -207,8 +207,8 @@ dependencies {
 	// only for test running
 	agent(libs.aspectjweaver)
 
-	if (project.hasProperty('allureMergeDirs')) {
-		project.property('allureMergeDirs').toString().split(',').each { dir ->
+	if (project.hasProperty("allureMergeDirs")) {
+		project.property("allureMergeDirs").toString().split(',').each { dir ->
 			allureRawResultElements(files(dir.trim()))
 		}
 	} else {
