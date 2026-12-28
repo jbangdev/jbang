@@ -59,7 +59,8 @@ domtrip-core = { module = "eu.maveniverse.maven.domtrip:domtrip-core", version.r
 domtrip-maven = { module = "eu.maveniverse.maven.domtrip:domtrip-maven", version.ref = "domtripVersion" }
 
 nisse-core = { module = "eu.maveniverse.maven.nisse:core", version.ref = "nissVersion" }
-nise-os-source = { module = "eu.maveniverse.maven.nisse.sources:os-source", version.ref = "nissVersion" }
+nisse-os-source = { module = "eu.maveniverse.maven.nisse.sources:os-source", version.ref = "nissVersion" }
+
 [plugins]
 gradleup-shadow = { id = "com.gradleup.shadow", version = "8.3.11"}
 github-release = { id = "com.github.breadmoirai.github-release", version = "2.4.1" }
