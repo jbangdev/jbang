@@ -160,6 +160,7 @@ An immediately following `///` line becomes part of the same Markdown documentat
 If you still encounter the warning (including on JDK 23), you can disable just this lint category with `-Xlint:-dangling-doc-comments` (for example, in your IDE compiler options or when invoking `javac` directly).
 When invoking `javac` directly with all lint categories enabled, use `-Xlint:all,-dangling-doc-comments` to keep the other checks enabled.
 For JBang's CLI, pass the options separately: `jbang run -C=-Xlint:all -C=-Xlint:-dangling-doc-comments script.java`.
+If your script explicitly enables `-Xlint:dangling-doc-comments` in a `//COMPILE_OPTIONS` directive, remove that explicit enable before using the CLI workaround; otherwise javac can still emit the warning.
 
 See https://github.com/jbangdev/jbang/issues/1846[issue #1846] for the original report.
 
