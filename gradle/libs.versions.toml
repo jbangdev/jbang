@@ -53,7 +53,6 @@ domtrip-maven = { module = "eu.maveniverse.maven.domtrip:domtrip-maven", version
 gson = { module = "com.google.code.gson:gson", version.ref = "gsonLibVersion" }
 jandex = { module = "io.smallrye:jandex", version.ref = "jandexLibVersion" }
 java-properties = { module = "org.codejive:java-properties", version.ref = "javaPropertiesLibVersion" }
-jcl-over-slf4j = { module = "org.slf4j:jcl-over-slf4j", version.ref = "slf4jLibVersion" }
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoupLibVersion" }
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecifyLibVersion" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junitBomVersion" }
@@ -64,6 +63,7 @@ nisse-os-source = { module = "eu.maveniverse.maven.nisse.sources:os-source", ver
 plexus-java = { module = "org.codehaus.plexus:plexus-java", version.ref = "plexusJavaLibVersion" }
 qute-core = { module = "io.quarkus.qute:qute-core", version.ref = "quteCoreLibVersion" }
 slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4jLibVersion" }
+slf4j-with-jcl = { module = "org.slf4j:jcl-over-slf4j", version.ref = "slf4jLibVersion" }
 tamboui-aesh-backend = { module = "dev.tamboui:tamboui-aesh-backend", version.ref = "tambouiLibVersion" }
 tamboui-toolkit = { module = "dev.tamboui:tamboui-toolkit", version.ref = "tambouiLibVersion" }
 testcontainers = { module = "org.testcontainers:testcontainers", version.ref = "testcontainersLibVersion" }
