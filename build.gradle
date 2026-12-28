@@ -149,7 +149,7 @@ dependencies {
 	implementation(libs.devkitman)
 	constraints {
 		// Devkitman still depends on HttpClient 5.6; upgrade its cache parent for the client/core security fixes.
-		runtimeOnly("org.apache.httpcomponents.client5:httpclient5-cache:5.7")
+		runtimeOnly(libs.httpclient5.cache)
 	}
 
 	implementation(libs.jspecify)
@@ -194,14 +194,14 @@ dependencies {
 	testImplementation("org.junit.platform:junit-platform-launcher")
 	// system-rules depends on junit:junit-dep:[4.9,); a version range makes Gradle query
 	// Maven Central every 24h even with a warm cache, so pin what it resolved to
-	testImplementation("com.github.stefanbirkner:system-rules:1.17.2") {
+	testImplementation(libs.system.rules) {
 		exclude group: "junit", module: "junit-dep"
 	}
-	testImplementation("junit:junit:4.11")
+	testImplementation(libs.junit4)
 	testImplementation(libs.assertj.core)
-	testImplementation("org.hamcrest:hamcrest:3.0")
+	testImplementation(libs.hamcrest)
 	// generates class files for tests (e.g. synthetic methods javac cannot emit)
-	testImplementation("net.bytebuddy:byte-buddy:1.18.17")
+	testImplementation(libs.byte.buddy)
 	testImplementation(libs.wiremock)
 	testImplementation(platform(libs.allure.bom))
 	testImplementation("io.qameta.allure:allure-junit5")
