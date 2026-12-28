@@ -152,9 +152,9 @@ dependencies {
 		runtimeOnly 'org.apache.httpcomponents.client5:httpclient5-cache:5.7'
 	}
 
-	implementation 'org.jspecify:jspecify:1.0.1'
-	implementation 'org.apache.commons:commons-text:1.15.0'
-	implementation 'org.apache.commons:commons-compress:1.27.1'
+	implementation libs.jspecify
+	implementation libs.apache.commons.text
+	implementation libs.apache.commons.compress
 	implementation(libs.aesh) {
 		exclude group: 'org.aesh', module: 'readline'
 	}
@@ -165,27 +165,29 @@ dependencies {
 	implementation libs.aesh.terminal.tty
 
 	annotationProcessor "org.aesh:aesh-processor:${libs.versions.aeshVersion.get()}"
-	implementation 'io.quarkus.qute:qute-core:1.13.7.Final'
-	implementation 'org.codehaus.plexus:plexus-java:1.5.2'
-	implementation 'com.google.code.gson:gson:2.15.0'
-	implementation 'org.jsoup:jsoup:1.23.2'
-	implementation 'org.codejive:java-properties:0.0.7'
 
-	implementation "org.slf4j:slf4j-nop:2.0.20"
-	implementation "org.slf4j:jcl-over-slf4j:2.0.20"
-	implementation "io.smallrye:jandex:3.2.3"
+	implementation libs.qute.core
+	implementation libs.plexus.java
+	implementation libs.gson
+	implementation libs.jsoup
+	implementation libs.java.properties
 
-	implementation "eu.maveniverse.maven.mima:context:3.0.3"
-	runtimeOnly    "eu.maveniverse.maven.mima.runtime:standalone-static:3.0.3"
-	implementation "eu.maveniverse.maven.domtrip:domtrip-core:1.8.0"
-	implementation "eu.maveniverse.maven.domtrip:domtrip-maven:1.8.0"
+	implementation libs.slf4j.nop
+	implementation libs.jcl.over.slf4j
+	implementation libs.jandex
+
+	implementation libs.mima.context
+	runtimeOnly    libs.mima.runtime
+
+	implementation libs.domtrip.core
+	implementation libs.domtrip.maven
 
 	implementation libs.tamboui.toolkit
 	implementation libs.tamboui.aesh.backend
 
 	// used in JBang as well (aside of nisse plugin in the build)
-	implementation "eu.maveniverse.maven.nisse:core:0.9.11"
-	implementation "eu.maveniverse.maven.nisse.sources:os-source:0.9.11"
+	implementation libs.nisse.core
+	implementation libs.nisse.os.source
 
 	testImplementation platform(libs.junit.bom)
 	testImplementation "org.junit.jupiter:junit-jupiter"

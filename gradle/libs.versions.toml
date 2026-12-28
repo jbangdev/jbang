@@ -10,8 +10,16 @@ junitBomVersion = "5.14.5"
 testcontainersVersion = "2.0.5"
 tambouiVersion = "0.4.0"
 wiremockVersion = "3.13.2"
+slf4jVersion = "2.0.20"
+mimaVersion = "3.0.3"
+domtripVersion = "1.8.0"
+nissVersion = "0.9.11"
 
 [libraries]
+
+apache-commons-text = { module = "org.apache.commons:commons-text", version = "1.15.0" }
+apache-commons-compress = { module = "org.apache.commons:commons-compress", version = "1.27.1" }
+
 allure-bom = { module = "io.qameta.allure:allure-bom", version.ref = "allureVersion" }
 aspectjweaver = { module = "org.aspectj:aspectjweaver", version.ref = "aspectJVersion" }
 assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertjVersion" }
@@ -32,6 +40,26 @@ tamboui-aesh-backend = { module = "dev.tamboui:tamboui-aesh-backend", version.re
 
 wiremock = { module = "org.wiremock:wiremock", version.ref = "wiremockVersion" }
 
+jspecify = { module = "org.jspecify:jspecify", version = "1.0.1" }
+
+qute-core = { module = "io.quarkus.qute:qute-core", version = "1.13.7.Final" }
+plexus-java = { module = "org.codehaus.plexus:plexus-java", version = "1.5.2" }
+gson = { module = "com.google.code.gson:gson", version = "2.15.0" }
+jsoup = { module = "org.jsoup:jsoup", version = "1.23.2" }
+java-properties = { module = "org.codejive:java-properties", version = "0.0.7" }
+jandex = { module = "io.smallrye:jandex", version = "3.2.3" }
+
+slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4jVersion" }
+jcl-over-slf4j = { module = "org.slf4j:jcl-over-slf4j", version.ref = "slf4jVersion" }
+
+mima-context = { module = "eu.maveniverse.maven.mima:context", version.ref = "mimaVersion" }
+mima-runtime = { module = "eu.maveniverse.maven.mima.runtime:standalone-static", version.ref = "mimaVersion" }
+
+domtrip-core = { module = "eu.maveniverse.maven.domtrip:domtrip-core", version.ref = "domtripVersion" }
+domtrip-maven = { module = "eu.maveniverse.maven.domtrip:domtrip-maven", version.ref = "domtripVersion" }
+
+nisse-core = { module = "eu.maveniverse.maven.nisse:core", version.ref = "nissVersion" }
+nise-os-source = { module = "eu.maveniverse.maven.nisse.sources:os-source", version.ref = "nissVersion" }
 [plugins]
 gradleup-shadow = { id = "com.gradleup.shadow", version = "8.3.11"}
 github-release = { id = "com.github.breadmoirai.github-release", version = "2.4.1" }
