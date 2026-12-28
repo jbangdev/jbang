@@ -1,5 +1,5 @@
 [plugins]
-gradleup-shadow = { id = "com.github.johnrengelman.shadow", version = "8.1.1"}
+gradleup-shadow = { id = "com.gradleup.shadow", version = "8.3.11"}
 github-release = { id = "com.github.breadmoirai.github-release", version = "2.4.1" }
 crypto-checksum = { id = "org.gradle.crypto.checksum", version = "1.4.0" }
 spotless = { id = "com.diffplug.spotless", version = "8.10.4" }
