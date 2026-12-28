@@ -164,7 +164,7 @@ dependencies {
 	implementation(libs.aesh.terminal.detect)
 	implementation(libs.aesh.terminal.tty)
 
-	annotationProcessor("org.aesh:aesh-processor:${libs.versions.aeshVersion.get()}")
+	annotationProcessor("org.aesh:aesh-processor:${libs.versions.aeshLibVersion.get()}")
 
 	implementation(libs.qute.core)
 	implementation(libs.plexus.java)
