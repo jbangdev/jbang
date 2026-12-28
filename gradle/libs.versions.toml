@@ -1,0 +1,13 @@
+[plugins]
+gradleup-shadow = { id = "com.github.johnrengelman.shadow", version = "8.1.1"}
+github-release = { id = "com.github.breadmoirai.github-release", version = "2.4.1" }
+crypto-checksum = { id = "org.gradle.crypto.checksum", version = "1.4.0" }
+spotless = { id = "com.diffplug.spotless", version = "8.10.4" }
+openrewrite = {id = "org.openrewrite.rewrite", version = "7.39.0"}
+buildconfig = { id = "com.github.gmazzo.buildconfig", version = "3.1.0" }
+gradle-conventional-changelog = { id = "com.geoffgranum.gradle-conventional-changelog", version = "0.3.1" }
+grgit = { id = "org.ajoberstar.grgit", version = "4.1.1" }
+sonarqube = { id = "org.sonarqube", version = "4.0.0.2929" }
+nisse-gradle-plugin = { id = "eu.maveniverse.gradle.plugins.nisse-gradle-plugin", version = "0.9.2" }
+allure-report = { id = "io.qameta.allure-report", version = "4.3.1" }
+allure-adapter-base = { id = "io.qameta.allure-adapter-base", version = "4.3.1" }
