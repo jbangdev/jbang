@@ -6,12 +6,11 @@ import org.gradle.crypto.checksum.Checksum
 import javax.inject.Inject
 
 plugins {
-	id "distribution"
+	id("distribution")
 	alias(libs.plugins.gradleup.shadow)
-	id "java"
-	id "jvm-test-suite"
+	id("java")
+	id("jvm-test-suite")
 	alias(libs.plugins.github.release)
-
 	alias(libs.plugins.crypto.checksum)
 	alias(libs.plugins.spotless)
 	alias(libs.plugins.openrewrite)
@@ -19,8 +18,8 @@ plugins {
 	alias(libs.plugins.gradle.conventional.changelog)
 	alias(libs.plugins.grgit)
 	alias(libs.plugins.sonarqube)
-	id 'jacoco'
-	id 'maven-publish'
+	id("jacoco")
+	id("maven-publish")
 	alias(libs.plugins.nisse.gradle.plugin)
 	alias(libs.plugins.allure.report)
 	alias(libs.plugins.allure.adapter.base)
@@ -146,67 +145,67 @@ sourceSets {
 sourceSets.main.compileClasspath += sourceSets.java9.output.classesDirs;
 
 dependencies {
-	implementation libs.devkitman
+	implementation(libs.devkitman)
 	constraints {
 		// Devkitman still depends on HttpClient 5.6; upgrade its cache parent for the client/core security fixes.
-		runtimeOnly 'org.apache.httpcomponents.client5:httpclient5-cache:5.7'
+		runtimeOnly('org.apache.httpcomponents.client5:httpclient5-cache:5.7')
 	}
 
-	implementation libs.jspecify
-	implementation libs.apache.commons.text
-	implementation libs.apache.commons.compress
+	implementation(libs.jspecify)
+	implementation(libs.apache.commons.text)
+	implementation(libs.apache.commons.compress)
 	implementation(libs.aesh) {
 		exclude group: 'org.aesh', module: 'readline'
 	}
-	implementation libs.aesh.readline.api
+	implementation(libs.aesh.readline.api)
 	// aesh still asks for the older terminal modules; these have the Windows console fixes
-	implementation libs.aesh.terminal.api
-	implementation libs.aesh.terminal.detect
-	implementation libs.aesh.terminal.tty
+	implementation(libs.aesh.terminal.api)
+	implementation(libs.aesh.terminal.detect)
+	implementation(libs.aesh.terminal.tty)
 
-	annotationProcessor "org.aesh:aesh-processor:${libs.versions.aeshVersion.get()}"
+	annotationProcessor("org.aesh:aesh-processor:${libs.versions.aeshVersion.get()}")
 
-	implementation libs.qute.core
-	implementation libs.plexus.java
-	implementation libs.gson
-	implementation libs.jsoup
-	implementation libs.java.properties
+	implementation(libs.qute.core)
+	implementation(libs.plexus.java)
+	implementation(libs.gson)
+	implementation(libs.jsoup)
+	implementation(libs.java.properties)
 
-	implementation libs.slf4j.nop
-	implementation libs.jcl.over.slf4j
-	implementation libs.jandex
+	implementation(libs.slf4j.nop)
+	implementation(libs.jcl.over.slf4j)
+	implementation(libs.jandex)
 
-	implementation libs.mima.context
-	runtimeOnly    libs.mima.runtime
+	implementation(libs.mima.context)
+	runtimeOnly(libs.mima.runtime)
 
-	implementation libs.domtrip.core
-	implementation libs.domtrip.maven
+	implementation(libs.domtrip.core)
+	implementation(libs.domtrip.maven)
 
-	implementation libs.tamboui.toolkit
-	implementation libs.tamboui.aesh.backend
+	implementation(libs.tamboui.toolkit)
+	implementation(libs.tamboui.aesh.backend)
 
 	// used in JBang as well (aside of nisse plugin in the build)
-	implementation libs.nisse.core
-	implementation libs.nisse.os.source
+	implementation(libs.nisse.core)
+	implementation(libs.nisse.os.source)
 
-	testImplementation platform(libs.junit.bom)
-	testImplementation "org.junit.jupiter:junit-jupiter"
-	testImplementation "org.junit.platform:junit-platform-launcher"
+	testImplementation(platform(libs.junit.bom))
+	testImplementation("org.junit.jupiter:junit-jupiter")
+	testImplementation("org.junit.platform:junit-platform-launcher")
 	// system-rules depends on junit:junit-dep:[4.9,); a version range makes Gradle query
 	// Maven Central every 24h even with a warm cache, so pin what it resolved to
 	testImplementation("com.github.stefanbirkner:system-rules:1.17.2") {
 		exclude group: 'junit', module: 'junit-dep'
 	}
-	testImplementation "junit:junit:4.11"
-	testImplementation libs.assertj.core
-	testImplementation "org.hamcrest:hamcrest:3.0"
+	testImplementation("junit:junit:4.11")
+	testImplementation(libs.assertj.core)
+	testImplementation("org.hamcrest:hamcrest:3.0")
 	// generates class files for tests (e.g. synthetic methods javac cannot emit)
-	testImplementation "net.bytebuddy:byte-buddy:1.18.17"
-	testImplementation libs.wiremock
-	testImplementation platform(libs.allure.bom)
-	testImplementation "io.qameta.allure:allure-junit5"
+	testImplementation("net.bytebuddy:byte-buddy:1.18.17")
+	testImplementation(libs.wiremock)
+	testImplementation(platform(libs.allure.bom))
+	testImplementation("io.qameta.allure:allure-junit5")
 	// only for test running
-	agent libs.aspectjweaver
+	agent(libs.aspectjweaver)
 
 	if (project.hasProperty('allureMergeDirs')) {
 		project.property('allureMergeDirs').toString().split(',').each { dir ->
