@@ -559,18 +559,18 @@ testing {
 
 		integrationTest(JvmTestSuite) {
 			dependencies {
-				implementation project()  // todo: shouldn't even need to depend on main code?
-				implementation platform(libs.junit.bom)
-				implementation "org.junit.jupiter:junit-jupiter"
-				implementation "org.junit.platform:junit-platform-launcher"
-				implementation libs.assertj.core
-				implementation 'org.zeroturnaround:zt-exec:1.12'
-				implementation platform(libs.allure.bom)
-				implementation "io.qameta.allure:allure-junit5"
-				implementation libs.wiremock
-				implementation libs.devkitman
-				implementation libs.testcontainers
-				implementation libs.testcontainers.junit.jupiter
+				implementation(project())  // todo: shouldn't even need to depend on main code?
+				implementation(platform(libs.junit.bom))
+				implementation("org.junit.jupiter:junit-jupiter")
+				implementation("org.junit.platform:junit-platform-launcher")
+				implementation(libs.assertj.core)
+				implementation("org.zeroturnaround:zt-exec:1.12")
+				implementation(platform(libs.allure.bom))
+				implementation("io.qameta.allure:allure-junit5")
+				implementation(libs.wiremock)
+				implementation(libs.devkitman)
+				implementation(libs.testcontainers)
+				implementation(libs.testcontainers.junit.jupiter)
 			}
 
 			sources {
@@ -869,7 +869,6 @@ processIntegrationTestResources {
 	}
 }
 
-
 //fix implicit dependencies
 tasks.named("spotlessXml").configure { dependsOn("compileJava") }
 tasks.named("spotlessXml").configure { dependsOn("copyResources") }
@@ -878,9 +877,6 @@ tasks.named("spotlessXml").configure { dependsOn("compileTestJava") }
 tasks.named("spotlessXml").configure { dependsOn("copyTestResources") }
 tasks.named("spotlessXml").configure { dependsOn("chocolatey") }
 tasks.named("spotlessXml").configure { dependsOn("copyITests") }
-
-
-
 
 // Native image build task
 tasks.register('nativeImage', Exec) {
