@@ -149,6 +149,21 @@ jbang --verbose script.java
 3. **File permissions**: `chmod +x script.java`
 4. **Line endings**: Convert Windows CRLF to Unix LF
 
+=== Java 23 Shebang Documentation Warning
+
+**Problem**: Java 23 reports `[dangling-doc-comments]` on the first line of a JBang script when that lint check is enabled and the class has a separate documentation comment.
+Java 23 introduced Markdown documentation comments beginning with `///`, so the compiler can mistake the JBang shebang for a documentation comment.
+
+**Solution**: Keep the three slashes on the first line to preserve direct script execution, including under Git Bash on Windows.
+JDK 24 excludes the shebang-style comment from this warning when it occupies only the first line.
+An immediately following `///` line becomes part of the same Markdown documentation comment, so the warning can still occur if the class has a separate documentation comment.
+If you still encounter the warning (including on JDK 23), you can disable just this lint category with `-Xlint:-dangling-doc-comments` (for example, in your IDE compiler options or when invoking `javac` directly).
+When invoking `javac` directly with all lint categories enabled, use `-Xlint:all,-dangling-doc-comments` to keep the other checks enabled.
+For JBang's CLI, pass the options separately: `jbang run -C=-Xlint:all -C=-Xlint:-dangling-doc-comments script.java`.
+If your script explicitly enables `-Xlint:dangling-doc-comments` in a `//COMPILE_OPTIONS` directive, remove that explicit enable before using the CLI workaround; otherwise javac can still emit the warning.
+
+See https://github.com/jbangdev/jbang/issues/1846[issue #1846] for the original report.
+
 === Compilation Errors
 
 **Problem**: Java compilation fails
