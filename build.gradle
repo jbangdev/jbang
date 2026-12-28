@@ -23,6 +23,7 @@ plugins {
 	alias(libs.plugins.nisse.gradle.plugin)
 	alias(libs.plugins.allure.report)
 	alias(libs.plugins.allure.adapter.base)
+	alias(libs.plugins.catalog.version)
 }
 
 configurations {

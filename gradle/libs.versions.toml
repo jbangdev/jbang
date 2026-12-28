@@ -1,64 +1,65 @@
 [versions]
+# aesh-readline (readline-api and the terminal modules) has its own releases
+aeshReadlineVersion = "3.19.3"
+aeshVersion = "3.19.3"
 allureVersion = "2.29.1"
 aspectJVersion = "1.9.27"
 assertjVersion = "3.27.7"
-aeshVersion = "3.19.3"
-# aesh-readline (readline-api and the terminal modules) has its own releases
-aeshReadlineVersion = "3.19.3"
 devkitmanVersion = "0.4.13"
-junitBomVersion = "5.14.5"
-testcontainersVersion = "2.0.5"
-tambouiVersion = "0.4.0"
-wiremockVersion = "3.13.2"
-slf4jVersion = "2.0.20"
-mimaVersion = "3.0.3"
 domtripVersion = "1.8.0"
+junitBomVersion = "5.14.5"
+mimaVersion = "3.0.3"
 nissVersion = "0.9.11"
+slf4jVersion = "2.0.20"
+tambouiVersion = "0.4.0"
+testcontainersVersion = "2.0.5"
+wiremockVersion = "3.13.2"
 
 [libraries]
-apache-commons-text = { module = "org.apache.commons:commons-text", version = "1.15.0" }
-apache-commons-compress = { module = "org.apache.commons:commons-compress", version = "1.27.1" }
-allure-bom = { module = "io.qameta.allure:allure-bom", version.ref = "allureVersion" }
-aspectjweaver = { module = "org.aspectj:aspectjweaver", version.ref = "aspectJVersion" }
-assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertjVersion" }
 aesh = { module = "org.aesh:aesh", version.ref = "aeshVersion" }
 aesh-readline-api = { module = "org.aesh:readline-api", version.ref = "aeshReadlineVersion" }
 aesh-terminal-api = { module = "org.aesh:terminal-api", version.ref = "aeshReadlineVersion" }
 aesh-terminal-detect = { module = "org.aesh:terminal-detect", version.ref = "aeshReadlineVersion" }
 aesh-terminal-tty = { module = "org.aesh:terminal-tty", version.ref = "aeshReadlineVersion" }
+allure-bom = { module = "io.qameta.allure:allure-bom", version.ref = "allureVersion" }
+apache-commons-compress = "org.apache.commons:commons-compress:1.27.1"
+apache-commons-text = "org.apache.commons:commons-text:1.15.0"
+aspectjweaver = { module = "org.aspectj:aspectjweaver", version.ref = "aspectJVersion" }
+assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertjVersion" }
 devkitman = { module = "dev.jbang:devkitman", version.ref = "devkitmanVersion" }
-junit-bom = { module = "org.junit:junit-bom", version.ref = "junitBomVersion" }
-testcontainers = { module = "org.testcontainers:testcontainers", version.ref = "testcontainersVersion" }
-testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainersVersion" }
-tamboui-toolkit = { module = "dev.tamboui:tamboui-toolkit", version.ref = "tambouiVersion" }
-tamboui-aesh-backend = { module = "dev.tamboui:tamboui-aesh-backend", version.ref = "tambouiVersion" }
-wiremock = { module = "org.wiremock:wiremock", version.ref = "wiremockVersion" }
-jspecify = { module = "org.jspecify:jspecify", version = "1.0.1" }
-qute-core = { module = "io.quarkus.qute:qute-core", version = "1.13.7.Final" }
-plexus-java = { module = "org.codehaus.plexus:plexus-java", version = "1.5.2" }
-gson = { module = "com.google.code.gson:gson", version = "2.15.0" }
-jsoup = { module = "org.jsoup:jsoup", version = "1.23.2" }
-java-properties = { module = "org.codejive:java-properties", version = "0.0.7" }
-jandex = { module = "io.smallrye:jandex", version = "3.2.3" }
-slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4jVersion" }
-jcl-over-slf4j = { module = "org.slf4j:jcl-over-slf4j", version.ref = "slf4jVersion" }
-mima-context = { module = "eu.maveniverse.maven.mima:context", version.ref = "mimaVersion" }
-mima-runtime = { module = "eu.maveniverse.maven.mima.runtime:standalone-static", version.ref = "mimaVersion" }
 domtrip-core = { module = "eu.maveniverse.maven.domtrip:domtrip-core", version.ref = "domtripVersion" }
 domtrip-maven = { module = "eu.maveniverse.maven.domtrip:domtrip-maven", version.ref = "domtripVersion" }
+gson = "com.google.code.gson:gson:2.15.0"
+jandex = "io.smallrye:jandex:3.2.3"
+java-properties = "org.codejive:java-properties:0.0.7"
+jcl-over-slf4j = { module = "org.slf4j:jcl-over-slf4j", version.ref = "slf4jVersion" }
+jsoup = "org.jsoup:jsoup:1.23.2"
+jspecify = "org.jspecify:jspecify:1.0.1"
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junitBomVersion" }
+mima-context = { module = "eu.maveniverse.maven.mima:context", version.ref = "mimaVersion" }
+mima-runtime = { module = "eu.maveniverse.maven.mima.runtime:standalone-static", version.ref = "mimaVersion" }
 nisse-core = { module = "eu.maveniverse.maven.nisse:core", version.ref = "nissVersion" }
 nisse-os-source = { module = "eu.maveniverse.maven.nisse.sources:os-source", version.ref = "nissVersion" }
+plexus-java = "org.codehaus.plexus:plexus-java:1.5.2"
+qute-core = "io.quarkus.qute:qute-core:1.13.7.Final"
+slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4jVersion" }
+tamboui-aesh-backend = { module = "dev.tamboui:tamboui-aesh-backend", version.ref = "tambouiVersion" }
+tamboui-toolkit = { module = "dev.tamboui:tamboui-toolkit", version.ref = "tambouiVersion" }
+testcontainers = { module = "org.testcontainers:testcontainers", version.ref = "testcontainersVersion" }
+testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainersVersion" }
+wiremock = { module = "org.wiremock:wiremock", version.ref = "wiremockVersion" }
 
 [plugins]
-gradleup-shadow = { id = "com.gradleup.shadow", version = "8.3.11"}
-github-release = { id = "com.github.breadmoirai.github-release", version = "2.4.1" }
-crypto-checksum = { id = "org.gradle.crypto.checksum", version = "1.4.0" }
-spotless = { id = "com.diffplug.spotless", version = "8.10.4" }
-openrewrite = {id = "org.openrewrite.rewrite", version = "7.39.0"}
-buildconfig = { id = "com.github.gmazzo.buildconfig", version = "3.1.0" }
-gradle-conventional-changelog = { id = "com.geoffgranum.gradle-conventional-changelog", version = "0.3.1" }
-grgit = { id = "org.ajoberstar.grgit", version = "4.1.1" }
-sonarqube = { id = "org.sonarqube", version = "4.0.0.2929" }
-nisse-gradle-plugin = { id = "eu.maveniverse.gradle.plugins.nisse-gradle-plugin", version = "0.9.2" }
-allure-report = { id = "io.qameta.allure-report", version = "4.3.1" }
-allure-adapter-base = { id = "io.qameta.allure-adapter-base", version = "4.3.1" }
+allure-adapter-base = "io.qameta.allure-adapter-base:4.3.1"
+allure-report = "io.qameta.allure-report:4.3.1"
+buildconfig = "com.github.gmazzo.buildconfig:3.1.0"
+catalog-version = "nl.littlerobots.version-catalog-update:1.1.3"
+crypto-checksum = "org.gradle.crypto.checksum:1.4.0"
+github-release = "com.github.breadmoirai.github-release:2.4.1"
+gradle-conventional-changelog = "com.geoffgranum.gradle-conventional-changelog:0.3.1"
+gradleup-shadow = "com.gradleup.shadow:8.3.11"
+grgit = "org.ajoberstar.grgit:4.1.1"
+nisse-gradle-plugin = "eu.maveniverse.gradle.plugins.nisse-gradle-plugin:0.9.2"
+openrewrite = "org.openrewrite.rewrite:7.39.0"
+sonarqube = "org.sonarqube:4.0.0.2929"
+spotless = "com.diffplug.spotless:8.10.4"
