@@ -2,7 +2,6 @@ import groovy.json.JsonOutput
 import org.ajoberstar.grgit.Grgit
 import org.apache.tools.ant.filters.ReplaceTokens
 import org.gradle.crypto.checksum.Checksum
-import org.gradle.process.ExecOperations
 
 import javax.inject.Inject
 
