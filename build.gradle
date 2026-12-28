@@ -146,7 +146,7 @@ sourceSets {
 sourceSets.main.compileClasspath += sourceSets.java9.output.classesDirs;
 
 dependencies {
-	implementation "dev.jbang:devkitman:${libs.versions.devkitmanVersion.get()}"
+	implementation libs.devkitman
 	constraints {
 		// Devkitman still depends on HttpClient 5.6; upgrade its cache parent for the client/core security fixes.
 		runtimeOnly 'org.apache.httpcomponents.client5:httpclient5-cache:5.7'
@@ -155,14 +155,15 @@ dependencies {
 	implementation 'org.jspecify:jspecify:1.0.1'
 	implementation 'org.apache.commons:commons-text:1.15.0'
 	implementation 'org.apache.commons:commons-compress:1.27.1'
-	implementation("org.aesh:aesh:${libs.versions.aeshVersion.get()}") {
+	implementation(libs.aesh) {
 		exclude group: 'org.aesh', module: 'readline'
 	}
-	implementation "org.aesh:readline-api:${libs.versions.aeshReadlineVersion.get()}"
+	implementation libs.aesh.readline.api
 	// aesh still asks for the older terminal modules; these have the Windows console fixes
-	implementation "org.aesh:terminal-api:${libs.versions.aeshReadlineVersion.get()}"
-	implementation "org.aesh:terminal-detect:${libs.versions.aeshReadlineVersion.get()}"
-	implementation "org.aesh:terminal-tty:${libs.versions.aeshReadlineVersion.get()}"
+	implementation libs.aesh.terminal.api
+	implementation libs.aesh.terminal.detect
+	implementation libs.aesh.terminal.tty
+
 	annotationProcessor "org.aesh:aesh-processor:${libs.versions.aeshVersion.get()}"
 	implementation 'io.quarkus.qute:qute-core:1.13.7.Final'
 	implementation 'org.codehaus.plexus:plexus-java:1.5.2'
@@ -179,14 +180,14 @@ dependencies {
 	implementation "eu.maveniverse.maven.domtrip:domtrip-core:1.8.0"
 	implementation "eu.maveniverse.maven.domtrip:domtrip-maven:1.8.0"
 
-	implementation "dev.tamboui:tamboui-toolkit:${libs.versions.tambouiVersion.get()}"
-	implementation "dev.tamboui:tamboui-aesh-backend:${libs.versions.tambouiVersion.get()}"
+	implementation libs.tamboui.toolkit
+	implementation libs.tamboui.aesh.backend
 
 	// used in JBang as well (aside of nisse plugin in the build)
 	implementation "eu.maveniverse.maven.nisse:core:0.9.11"
 	implementation "eu.maveniverse.maven.nisse.sources:os-source:0.9.11"
 
-	testImplementation platform("org.junit:junit-bom:${libs.versions.junitBomVersion.get()}")
+	testImplementation platform(libs.junit.bom)
 	testImplementation "org.junit.jupiter:junit-jupiter"
 	testImplementation "org.junit.platform:junit-platform-launcher"
 	// system-rules depends on junit:junit-dep:[4.9,); a version range makes Gradle query
@@ -195,15 +196,15 @@ dependencies {
 		exclude group: 'junit', module: 'junit-dep'
 	}
 	testImplementation "junit:junit:4.11"
-	testImplementation "org.assertj:assertj-core:${libs.versions.assertjVersion.get()}"
+	testImplementation libs.assertj.core
 	testImplementation "org.hamcrest:hamcrest:3.0"
 	// generates class files for tests (e.g. synthetic methods javac cannot emit)
 	testImplementation "net.bytebuddy:byte-buddy:1.18.17"
-	testImplementation "org.wiremock:wiremock:${libs.versions.wiremockVersion.get()}"
-	testImplementation platform("io.qameta.allure:allure-bom:${libs.versions.allureVersion.get()}")
+	testImplementation libs.wiremock
+	testImplementation platform(libs.allure.bom)
 	testImplementation "io.qameta.allure:allure-junit5"
 	// only for test running
-	agent "org.aspectj:aspectjweaver:${libs.versions.aspectJVersion.get()}"
+	agent libs.aspectjweaver
 
 	if (project.hasProperty('allureMergeDirs')) {
 		project.property('allureMergeDirs').toString().split(',').each { dir ->
@@ -558,17 +559,17 @@ testing {
 		integrationTest(JvmTestSuite) {
 			dependencies {
 				implementation project()  // todo: shouldn't even need to depend on main code?
-				implementation platform("org.junit:junit-bom:${libs.versions.junitBomVersion.get()}")
+				implementation platform(libs.junit.bom)
 				implementation "org.junit.jupiter:junit-jupiter"
 				implementation "org.junit.platform:junit-platform-launcher"
-				implementation "org.assertj:assertj-core:${libs.versions.assertjVersion.get()}"
+				implementation libs.assertj.core
 				implementation 'org.zeroturnaround:zt-exec:1.12'
-				implementation platform("io.qameta.allure:allure-bom:${libs.versions.allureVersion.get()}")
+				implementation platform(libs.allure.bom)
 				implementation "io.qameta.allure:allure-junit5"
-				implementation "org.wiremock:wiremock:${libs.versions.wiremockVersion.get()}"
-				implementation "dev.jbang:devkitman:${libs.versions.devkitmanVersion.get()}"
-				implementation "org.testcontainers:testcontainers:${libs.versions.testcontainersVersion.get()}"
-				implementation "org.testcontainers:testcontainers-junit-jupiter:${libs.versions.testcontainersVersion.get()}"
+				implementation libs.wiremock
+				implementation libs.devkitman
+				implementation libs.testcontainers
+				implementation libs.testcontainers.junit.jupiter
 			}
 
 			sources {

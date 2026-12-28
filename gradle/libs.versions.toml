@@ -11,6 +11,27 @@ testcontainersVersion = "2.0.5"
 tambouiVersion = "0.4.0"
 wiremockVersion = "3.13.2"
 
+[libraries]
+allure-bom = { module = "io.qameta.allure:allure-bom", version.ref = "allureVersion" }
+aspectjweaver = { module = "org.aspectj:aspectjweaver", version.ref = "aspectJVersion" }
+assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertjVersion" }
+
+aesh = { module = "org.aesh:aesh", version.ref = "aeshVersion" }
+aesh-readline-api = { module = "org.aesh:readline-api", version.ref = "aeshReadlineVersion" }
+aesh-terminal-api = { module = "org.aesh:terminal-api", version.ref = "aeshReadlineVersion" }
+aesh-terminal-detect = { module = "org.aesh:terminal-detect", version.ref = "aeshReadlineVersion" }
+aesh-terminal-tty = { module = "org.aesh:terminal-tty", version.ref = "aeshReadlineVersion" }
+
+devkitman = { module = "dev.jbang:devkitman", version.ref = "devkitmanVersion" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junitBomVersion" }
+testcontainers = { module = "org.testcontainers:testcontainers", version.ref = "testcontainersVersion" }
+testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainersVersion" }
+
+tamboui-toolkit = { module = "dev.tamboui:tamboui-toolkit", version.ref = "tambouiVersion" }
+tamboui-aesh-backend = { module = "dev.tamboui:tamboui-aesh-backend", version.ref = "tambouiVersion" }
+
+wiremock = { module = "org.wiremock:wiremock", version.ref = "wiremockVersion" }
+
 [plugins]
 gradleup-shadow = { id = "com.gradleup.shadow", version = "8.3.11"}
 github-release = { id = "com.github.breadmoirai.github-release", version = "2.4.1" }
