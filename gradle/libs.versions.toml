@@ -1,9 +1,11 @@
 [versions]
+aeshLibVersion = "3.19.3"
 # aesh-readline (readline-api and the terminal modules) has its own releases
 aeshReadlineLibVersion = "3.19.3"
-aeshLibVersion = "3.19.3"
+allureBomVersion = "2.29.1"
 allurePluginVersion = "4.3.1"
-allureLibVersion = "2.29.1"
+apacheCompressLibVersion = "1.27.1"
+apacheTextLibVersion = "1.15.0"
 aspectJLibVersion = "1.9.27"
 assertjLibVersion = "3.27.7"
 buildconfigPluginVersion = "3.1.0"
@@ -14,11 +16,18 @@ devkitmanLibVersion = "0.4.13"
 domtripLibVersion = "1.8.0"
 githubReleasePluginVersion = "2.4.1"
 grgitPluginVersion = "4.1.1"
+gsonLibVersion = "2.15.0"
+jandexLibVersion = "3.2.3"
+javaPropertiesLibVersion = "0.0.7"
+jsoupLibVersion = "1.23.2"
+jspecifyLibVersion = "1.0.1"
 junitBomVersion = "5.14.5"
 mimaLibVersion = "3.0.3"
-nissePluginVersion = "0.9.2"
 nisseLibVersion = "0.9.11"
+nissePluginVersion = "0.9.2"
 openrevritePluginVersion = "7.39.0"
+plexusJavaLibVersion = "1.5.2"
+quteCoreLibVersion = "1.13.7.Final"
 shadowPluginVersion = "8.3.11"
 slf4jLibVersion = "2.0.20"
 sonarqubePluginVersion = "4.0.0.2929"
@@ -33,27 +42,27 @@ aesh-readline-api = { module = "org.aesh:readline-api", version.ref = "aeshReadl
 aesh-terminal-api = { module = "org.aesh:terminal-api", version.ref = "aeshReadlineLibVersion" }
 aesh-terminal-detect = { module = "org.aesh:terminal-detect", version.ref = "aeshReadlineLibVersion" }
 aesh-terminal-tty = { module = "org.aesh:terminal-tty", version.ref = "aeshReadlineLibVersion" }
-allure-bom = { module = "io.qameta.allure:allure-bom", version.ref = "allureLibVersion" }
-apache-commons-compress = "org.apache.commons:commons-compress:1.27.1"
-apache-commons-text = "org.apache.commons:commons-text:1.15.0"
+allure-bom = { module = "io.qameta.allure:allure-bom", version.ref = "allureBomVersion" }
+apache-commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "apacheCompressLibVersion" }
+apache-commons-text = { module = "org.apache.commons:commons-text", version.ref = "apacheTextLibVersion" }
 aspectjweaver = { module = "org.aspectj:aspectjweaver", version.ref = "aspectJLibVersion" }
 assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertjLibVersion" }
 devkitman = { module = "dev.jbang:devkitman", version.ref = "devkitmanLibVersion" }
 domtrip-core = { module = "eu.maveniverse.maven.domtrip:domtrip-core", version.ref = "domtripLibVersion" }
 domtrip-maven = { module = "eu.maveniverse.maven.domtrip:domtrip-maven", version.ref = "domtripLibVersion" }
-gson = "com.google.code.gson:gson:2.15.0"
-jandex = "io.smallrye:jandex:3.2.3"
-java-properties = "org.codejive:java-properties:0.0.7"
+gson = { module = "com.google.code.gson:gson", version.ref = "gsonLibVersion" }
+jandex = { module = "io.smallrye:jandex", version.ref = "jandexLibVersion" }
+java-properties = { module = "org.codejive:java-properties", version.ref = "javaPropertiesLibVersion" }
 jcl-over-slf4j = { module = "org.slf4j:jcl-over-slf4j", version.ref = "slf4jLibVersion" }
-jsoup = "org.jsoup:jsoup:1.23.2"
-jspecify = "org.jspecify:jspecify:1.0.1"
+jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoupLibVersion" }
+jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecifyLibVersion" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junitBomVersion" }
 mima-context = { module = "eu.maveniverse.maven.mima:context", version.ref = "mimaLibVersion" }
 mima-runtime = { module = "eu.maveniverse.maven.mima.runtime:standalone-static", version.ref = "mimaLibVersion" }
 nisse-core = { module = "eu.maveniverse.maven.nisse:core", version.ref = "nisseLibVersion" }
 nisse-os-source = { module = "eu.maveniverse.maven.nisse.sources:os-source", version.ref = "nisseLibVersion" }
-plexus-java = "org.codehaus.plexus:plexus-java:1.5.2"
-qute-core = "io.quarkus.qute:qute-core:1.13.7.Final"
+plexus-java = { module = "org.codehaus.plexus:plexus-java", version.ref = "plexusJavaLibVersion" }
+qute-core = { module = "io.quarkus.qute:qute-core", version.ref = "quteCoreLibVersion" }
 slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4jLibVersion" }
 tamboui-aesh-backend = { module = "dev.tamboui:tamboui-aesh-backend", version.ref = "tambouiLibVersion" }
 tamboui-toolkit = { module = "dev.tamboui:tamboui-toolkit", version.ref = "tambouiLibVersion" }
