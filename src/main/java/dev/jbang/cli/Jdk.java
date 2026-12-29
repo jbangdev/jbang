@@ -565,12 +565,15 @@ public class Jdk extends BaseCommand {
 							+ "\" && " + fullCmd;
 					break;
 				case powershell:
-					// A successful cmdlet leaves JBang's EXIT_EXECUTE in LASTEXITCODE.
-					fullCmd = "{ $oldPath, $env:PATH, $oldHome, $env:JAVA_HOME=$env:PATH, \"" + homeStr
-							+ "\\bin;$env:PATH\", $env:JAVA_HOME, '" + homeOsStr + "' ; try { "
-							+ powershellInvocation(fullCmd)
-							+ " ; if ($? -and $LASTEXITCODE -eq " + ExitException.EXIT_EXECUTE
-							+ ") { $global:LASTEXITCODE = 0 } } finally { $env:PATH, $env:JAVA_HOME=$oldPath, $oldHome } }";
+					// Clear EXIT_EXECUTE before the call. A function can return success
+					// while leaving the exit code of a native child in LASTEXITCODE.
+					fullCmd = "{ $oldPath, $oldHome = $env:PATH, $env:JAVA_HOME; "
+							+ "$global:LASTEXITCODE = 0; $jbangSucceeded = $false; try { "
+							+ "$env:JAVA_HOME = '" + homeOsStr.replace("'", "''") + "'; "
+							+ "$env:PATH = $env:JAVA_HOME + '\\bin;' + $oldPath; "
+							+ powershellInvocation(fullCmd) + "; $jbangSucceeded = $? "
+							+ "} finally { $env:PATH, $env:JAVA_HOME = $oldPath, $oldHome; "
+							+ "if (!$jbangSucceeded -and $global:LASTEXITCODE -eq 0) { $global:LASTEXITCODE = 1 } } }";
 					break;
 				}
 				Util.verboseMsg("Executing in Java environment: " + fullCmd);

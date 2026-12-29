@@ -353,6 +353,35 @@ public class TestJdk extends BaseTest {
 	}
 
 	@Test
+	void testJdkExecPowershellLegacyDispatch() throws Exception {
+		createMockJdk(17);
+		environmentVariables.set(Util.JBANG_RUNTIME_SHELL, "powershell");
+		environmentVariables.set(Util.JBANG_PS_LEGACY_ARGUMENT_PASSING, "true");
+
+		CaptureResult<Integer> result = checkedRun(withProviders("jdk", "exec", "echo", "*"));
+
+		assertThat(result.result, equalTo(ExitException.EXIT_EXECUTE));
+		assertThat(result.normalizedOut(), containsString("GetCommand('echo', 'All')"));
+		assertThat(result.normalizedOut(), containsString(
+				"if ($target.CommandType -eq 'Application') { & echo '\"*\"' } else { & echo '*' }"));
+	}
+
+	@Test
+	void testJdkExecPowershellLiteralHome() throws Exception {
+		Path home = jbangTempDir.resolve("jdk $test`'s");
+		initMockJdkDir(home, "17.0.7");
+		environmentVariables.set("JAVA_HOME", home.toString());
+		environmentVariables.set(Util.JBANG_RUNTIME_SHELL, "powershell");
+
+		CaptureResult<Integer> result = checkedRun("jdk", "exec", "--jdk-providers", "javahome", "java", "-version");
+
+		assertThat(result.result, equalTo(ExitException.EXIT_EXECUTE));
+		assertThat(result.normalizedOut(),
+				containsString("$env:JAVA_HOME = '" + home.toString().replace("'", "''") + "'"));
+		assertThat(result.normalizedOut(), containsString("$env:PATH = $env:JAVA_HOME + '\\bin;' + $oldPath"));
+	}
+
+	@Test
 	void testDefaultWithJavaHome() throws Exception {
 		Arrays.asList(11, 12, 13).forEach(TestJdk::createMockJdk);
 
@@ -726,10 +755,12 @@ public class TestJdk extends BaseTest {
 			return "set \"PATH=" + homeStr + "\\bin;%PATH%\" && set \"JAVA_HOME=" + homeOsStr + "\" && "
 					+ fullCmd;
 		case powershell:
-			return "{ $oldPath, $env:PATH, $oldHome, $env:JAVA_HOME=$env:PATH, \"" + homeStr
-					+ "\\bin;$env:PATH\", $env:JAVA_HOME, '" + homeOsStr + "' ; try { & " + fullCmd
-					+ " ; if ($? -and $LASTEXITCODE -eq 255) { $global:LASTEXITCODE = 0 } }"
-					+ " finally { $env:PATH, $env:JAVA_HOME=$oldPath, $oldHome } }";
+			return "{ $oldPath, $oldHome = $env:PATH, $env:JAVA_HOME; "
+					+ "$global:LASTEXITCODE = 0; $jbangSucceeded = $false; try { "
+					+ "$env:JAVA_HOME = '" + homeOsStr.replace("'", "''") + "'; "
+					+ "$env:PATH = $env:JAVA_HOME + '\\bin;' + $oldPath; & " + fullCmd
+					+ "; $jbangSucceeded = $? } finally { $env:PATH, $env:JAVA_HOME = $oldPath, $oldHome; "
+					+ "if (!$jbangSucceeded -and $global:LASTEXITCODE -eq 0) { $global:LASTEXITCODE = 1 } } }";
 		}
 		throw new IllegalStateException("Unsupported shell: " + shell);
 	}
