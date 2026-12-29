@@ -555,7 +555,7 @@ public class Jdk extends BaseCommand {
 				Path home = ((dev.jbang.devkitman.Jdk.InstalledJdk) jdk).home();
 				String homeStr = Util.pathToString(home);
 				String homeOsStr = Util.pathToOsString(home);
-				String fullCmd = CommandBuffer.of(args).runByStartupScript().asCommandLine();
+				String fullCmd = CommandBuffer.of(args).asCommandLine();
 				switch (Util.getShell()) {
 				case bash:
 					fullCmd = "env PATH=\"" + homeStr + "/bin:$PATH\" JAVA_HOME='" + homeOsStr + "' " + fullCmd;
@@ -565,9 +565,12 @@ public class Jdk extends BaseCommand {
 							+ "\" && " + fullCmd;
 					break;
 				case powershell:
+					// A successful cmdlet leaves JBang's EXIT_EXECUTE in LASTEXITCODE.
 					fullCmd = "{ $oldPath, $env:PATH, $oldHome, $env:JAVA_HOME=$env:PATH, \"" + homeStr
-							+ "\\bin;$env:PATH\", $env:JAVA_HOME, '" + homeOsStr + "' ; " + fullCmd
-							+ " ; $env:PATH, $env:JAVA_HOME=$oldPath, $oldHome }";
+							+ "\\bin;$env:PATH\", $env:JAVA_HOME, '" + homeOsStr + "' ; try { "
+							+ powershellInvocation(fullCmd)
+							+ " ; if ($? -and $LASTEXITCODE -eq " + ExitException.EXIT_EXECUTE
+							+ ") { $global:LASTEXITCODE = 0 } } finally { $env:PATH, $env:JAVA_HOME=$oldPath, $oldHome } }";
 					break;
 				}
 				Util.verboseMsg("Executing in Java environment: " + fullCmd);
@@ -575,6 +578,20 @@ public class Jdk extends BaseCommand {
 				return ExitException.EXIT_EXECUTE;
 			}
 			return ExitException.EXIT_OK;
+		}
+
+		private String powershellInvocation(String command) {
+			String nativeCommand = CommandBuffer.of(args).runByStartupScript().asCommandLine();
+			if (command.equals(nativeCommand)) {
+				return "& " + command;
+			}
+			// Resolve the target in the caller's PowerShell after the JDK is on PATH.
+			// Only applications need Legacy argument encoding.
+			String name = args.get(0).replace("'", "''");
+			return "$target = $ExecutionContext.InvokeCommand.GetCommand('" + name + "', 'All'); "
+					+ "if ($target.CommandType -eq 'Alias') { $target = $target.ResolvedCommand }; "
+					+ "if ($target.CommandType -eq 'Application') { & " + nativeCommand + " } "
+					+ "else { & " + command + " }";
 		}
 
 		@Override

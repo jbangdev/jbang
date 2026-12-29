@@ -727,8 +727,9 @@ public class TestJdk extends BaseTest {
 					+ fullCmd;
 		case powershell:
 			return "{ $oldPath, $env:PATH, $oldHome, $env:JAVA_HOME=$env:PATH, \"" + homeStr
-					+ "\\bin;$env:PATH\", $env:JAVA_HOME, '" + homeOsStr + "' ; " + fullCmd
-					+ " ; $env:PATH, $env:JAVA_HOME=$oldPath, $oldHome }";
+					+ "\\bin;$env:PATH\", $env:JAVA_HOME, '" + homeOsStr + "' ; try { & " + fullCmd
+					+ " ; if ($? -and $LASTEXITCODE -eq 255) { $global:LASTEXITCODE = 0 } }"
+					+ " finally { $env:PATH, $env:JAVA_HOME=$oldPath, $oldHome } }";
 		}
 		throw new IllegalStateException("Unsupported shell: " + shell);
 	}

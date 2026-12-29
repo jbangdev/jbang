@@ -26,6 +26,24 @@ public class QuotingWinIT extends BaseIT {
 	}
 
 	@Test
+	void shouldKeepPowershellArgumentsInJdkExec() {
+		System.setProperty("jbang.it.usePowershell", "true");
+		try {
+			String exec = "jbang jdk exec --jdk-providers javahome ";
+			assertThat(shell(exec + "echo '*'")).succeeded().outIsExactly("*" + lineSeparator());
+			String scriptOutput = "ARG = e*.java" + lineSeparator() + "ARG = " + lineSeparator() + "ARG = x?"
+					+ lineSeparator();
+			assertThat(shell(exec + ".\\echo.ps1 'e*.java' '' 'x?'")).succeeded().outIsExactly(scriptOutput);
+			assertThat(shell(exec + "java echo.java 'e*.java' ''")).succeeded()
+				.outIsExactly("0:e*.java" + lineSeparator() + "1:" + lineSeparator());
+			// A native process can itself return the launcher's internal exit code.
+			assertThat(shell(exec + "cmd.exe /d /c exit 255")).exitedWith(255);
+		} finally {
+			System.clearProperty("jbang.it.usePowershell");
+		}
+	}
+
+	@Test
 	void shouldKeepArgumentsSeparateAfterTrailingBackslash() {
 		String expected = "0:C:\\data[\\" + lineSeparator() + "1:tail" + lineSeparator();
 		assertThat(shell("jbang echo.java C:\\data[\\ tail")).succeeded().outIsExactly(expected);
