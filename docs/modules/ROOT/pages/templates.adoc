@@ -215,6 +215,11 @@ When auto-detecting, JBang checks providers in the following order (first match 
 |`https://api.aimlapi.com/v1`
 |`anthropic/claude-sonnet-4.6`
 
+|`trustedrouter`
+|`TRUSTEDROUTER_API_KEY`
+|`https://api.trustedrouter.com/v1`
+|`deepseek/deepseek-v4-flash`
+
 |`github`
 |`GITHUB_TOKEN`
 |`https://models.github.ai/inference`
@@ -229,6 +234,8 @@ When auto-detecting, JBang checks providers in the following order (first match 
 NOTE: The `github` provider is checked last because `GITHUB_TOKEN` is commonly used for other GitHub operations and may cause false positives.
 
 NOTE: The `ollama` provider is not auto-detected and must be explicitly set using `--ai-provider=ollama` or `JBANG_AI_PROVIDER=ollama`. It connects to a local Ollama instance and does not require an API key.
+
+NOTE: The `trustedrouter` provider accepts any chat model ID from its https://api.trustedrouter.com/v1/models[public model list]. Pass the ID with `--ai-model`, for example `google/gemini-4-neon`, `moonshotai/kimi-k3.1-pro`, `x-ai/grok-4.7` or `z-ai/glm-5.4`.
 
 If you have any of these environment variables set, JBang will automatically use them without requiring any additional configuration.
 
