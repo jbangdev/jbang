@@ -21,6 +21,8 @@ public class CommandBuffer {
 	// Windows API has a limit of 32,768 characters for the lpCommandLine parameter
 	public static final int MAX_LENGTH_WINPROCBUILDER = 32000;
 
+	private static final Pattern JAVA_LAUNCHER = Pattern.compile("(?i)(?:.*[/\\\\])?javaw?(?:\\.exe)?");
+
 	// NB: This might not be a definitive list of safe characters
 	// cmdSafeChars = Pattern.compile("[^\\Q&()[]{}^=;!'+,`~<>|\\E]*");
 	static Pattern cmdSafeChars = Pattern.compile("[a-zA-Z0-9.,_+=:;@()/\\\\-]*");
@@ -148,6 +150,9 @@ public class CommandBuffer {
 	 */
 	private static List<String> escapeShellArguments(List<String> args, Util.Shell shell,
 			boolean powershellLegacyArgumentPassing) {
+		if (shell == Util.Shell.cmd && !args.isEmpty() && JAVA_LAUNCHER.matcher(args.get(0)).matches()) {
+			return args.stream().map(arg -> escapeCmdArgument(arg, true)).collect(Collectors.toList());
+		}
 		return args.stream()
 			.map(arg -> escapeShellArgument(arg, shell, powershellLegacyArgumentPassing))
 			.collect(Collectors.toList());
@@ -162,7 +167,7 @@ public class CommandBuffer {
 		case bash:
 			return escapeBashArgument(arg);
 		case cmd:
-			return escapeCmdArgument(arg);
+			return escapeCmdArgument(arg, false);
 		case powershell:
 			return escapePowershellArgument(arg, powershellLegacyArgumentPassing);
 		}
@@ -183,12 +188,15 @@ public class CommandBuffer {
 		return arg;
 	}
 
-	private static String escapeCmdArgument(String arg) {
+	private static String escapeCmdArgument(String arg, boolean javaLauncher) {
 		if (arg.isEmpty() || !cmdSafeChars.matcher(arg).matches()) {
 			arg = arg.replaceAll("([()!^<>&|% ])", "^$1");
 			arg = arg.replaceAll("([\"])", "\\\\^$1");
-			// Double trailing backslashes so java.exe doesn't escape the closing quote.
-			arg = arg.replaceFirst("(\\\\+)\\z", "$1$1");
+			// java.exe treats a backslash before the closing quote as an escape.
+			// Batch files receive the backslashes literally.
+			if (javaLauncher) {
+				arg = arg.replaceFirst("(\\\\+)\\z", "$1$1");
+			}
 			arg = "^\"" + arg + "^\"";
 		}
 		return arg;

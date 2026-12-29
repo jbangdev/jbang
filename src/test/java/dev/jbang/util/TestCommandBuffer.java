@@ -50,10 +50,22 @@ public class TestCommandBuffer extends BaseTest {
 	}
 
 	@Test
-	void testCmdDoublesTrailingBackslashesOnlyWhenQuoted() {
-		assertThat(CommandBuffer.escapeShellArgument("x*\\", Util.Shell.cmd), equalTo("^\"x*\\\\^\""));
-		assertThat(CommandBuffer.escapeShellArgument("x?\\\\", Util.Shell.cmd), equalTo("^\"x?\\\\\\\\^\""));
-		assertThat(CommandBuffer.escapeShellArgument("C:\\data\\", Util.Shell.cmd), equalTo("C:\\data\\"));
+	void testCmdDoublesTrailingBackslashesOnlyForQuotedJavaArguments() {
+		assertThat(CommandBuffer.of("java", "x*\\", "x?\\\\", "C:\\data\\").shell(Util.Shell.cmd).asCommandLine(),
+				equalTo("java ^\"x*\\\\^\" ^\"x?\\\\\\\\^\" C:\\data\\"));
+		assertThat(CommandBuffer.of("C:\\jdk\\bin\\java.exe", "C:\\my dir\\").shell(Util.Shell.cmd).asCommandLine(),
+				equalTo("C:\\jdk\\bin\\java.exe ^\"C:\\my^ dir\\\\^\""));
+		assertThat(CommandBuffer.of("editor.cmd", "C:\\my dir\\").shell(Util.Shell.cmd).asCommandLine(),
+				equalTo("editor.cmd ^\"C:\\my^ dir\\^\""));
+	}
+
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testCmdBatchFileKeepsTrailingBackslash() {
+		String command = CommandBuffer.of(examplesTestFolder.resolve("echo.bat").toString(), "C:\\my dir\\", "tail")
+			.shell(Util.Shell.cmd)
+			.asCommandLine();
+		assertThat(Util.runCommand("cmd", "/c", command), containsString("ARG = C:\\my dir\\\nARG = tail"));
 	}
 
 	@Test
