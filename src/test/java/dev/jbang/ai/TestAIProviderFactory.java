@@ -106,8 +106,10 @@ public class TestAIProviderFactory {
 		try {
 			String endpoint = "http://127.0.0.1:" + api.getAddress().getPort() + "/v1";
 			new OpenAIProvider("trustedrouter", "k", endpoint, "m").generateCode("test", "java", "hello", "25");
+			// The factory accepts any case of a provider's name and passes it on as typed
+			new OpenAIProvider("TrustedRouter", "k", endpoint, "m").generateCode("test", "java", "hello", "25");
 			new OpenAIProvider("openrouter", "k", endpoint, "m").generateCode("test", "java", "hello", "25");
-			assertThat(titles, contains("JBang", "null"));
+			assertThat(titles, contains("JBang", "JBang", "null"));
 		} finally {
 			api.stop(0);
 		}
