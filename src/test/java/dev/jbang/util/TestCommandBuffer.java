@@ -50,6 +50,13 @@ public class TestCommandBuffer extends BaseTest {
 	}
 
 	@Test
+	void testCmdDoublesTrailingBackslashesOnlyWhenQuoted() {
+		assertThat(CommandBuffer.escapeShellArgument("x*\\", Util.Shell.cmd), equalTo("^\"x*\\\\^\""));
+		assertThat(CommandBuffer.escapeShellArgument("x?\\\\", Util.Shell.cmd), equalTo("^\"x?\\\\\\\\^\""));
+		assertThat(CommandBuffer.escapeShellArgument("C:\\data\\", Util.Shell.cmd), equalTo("C:\\data\\"));
+	}
+
+	@Test
 	void testCmdDoesNotEscapeDotAndComma() {
 		assertThat(CommandBuffer.escapeShellArgument("-Djavafx.preview=true", Util.Shell.cmd),
 				equalTo("-Djavafx.preview=true"));

@@ -185,9 +185,10 @@ public class CommandBuffer {
 
 	private static String escapeCmdArgument(String arg) {
 		if (arg.isEmpty() || !cmdSafeChars.matcher(arg).matches()) {
-			// Windows quoting is just weird
 			arg = arg.replaceAll("([()!^<>&|% ])", "^$1");
 			arg = arg.replaceAll("([\"])", "\\\\^$1");
+			// Double trailing backslashes so java.exe doesn't escape the closing quote.
+			arg = arg.replaceFirst("(\\\\+)\\z", "$1$1");
 			arg = "^\"" + arg + "^\"";
 		}
 		return arg;

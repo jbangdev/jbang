@@ -25,6 +25,12 @@ public class QuotingWinIT extends BaseIT {
 		}
 	}
 
+	@Test
+	void shouldKeepArgumentsSeparateAfterTrailingBackslash() {
+		String expected = "0:C:\\data[\\" + lineSeparator() + "1:tail" + lineSeparator();
+		assertThat(shell("jbang echo.java C:\\data[\\ tail")).succeeded().outIsExactly(expected);
+	}
+
 	// Scenario: check quotes are kept when wrapped with quotes
 	// When command('jbang echo.java "foo *"')
 	// Then match out == "0:foo *\n"
