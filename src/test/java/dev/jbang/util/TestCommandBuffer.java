@@ -42,6 +42,42 @@ public class TestCommandBuffer extends BaseTest {
 	}
 
 	@Test
+	void testWindowsWildcardArguments() {
+		assertThat(CommandBuffer.escapeShellArgument("x*.txt", Util.Shell.cmd), equalTo("^\"x*.txt^\""));
+		assertThat(CommandBuffer.escapeShellArgument("x?.txt", Util.Shell.cmd), equalTo("^\"x?.txt^\""));
+		assertThat(CommandBuffer.escapePowershellArgument("a'b*\\", true), equalTo("'\"a''b*\\\\\"'"));
+		assertThat(CommandBuffer.escapePowershellArgument("x?.txt", false), equalTo("'x?.txt'"));
+	}
+
+	@Test
+	void testPowershellBatchAndNativeQuoting() {
+		CommandBuffer batch = CommandBuffer.of("build.cmd", "C:\\data*\\", "C:\\my dir\\", "", "tail");
+		assertThat(batch.asPowershellBatchCommandLine(),
+				equalTo("'build.cmd' 'C:\\data*\\' '\"C:\\my dir\\\"' '\"\"' tail"));
+		assertThat(CommandBuffer.escapePowershellArgument("C:\\my dir\\", true), equalTo("'\"C:\\my dir\\\\\"'"));
+		assertThat(CommandBuffer.escapePowershellArgument("C:\\my dir\\", false), equalTo("'C:\\my dir\\'"));
+	}
+
+	@Test
+	void testCmdDoublesTrailingBackslashesOnlyForQuotedJavaArguments() {
+		assertThat(CommandBuffer.of("java", "x*\\", "x?\\\\", "C:\\data\\").shell(Util.Shell.cmd).asCommandLine(),
+				equalTo("java ^\"x*\\\\^\" ^\"x?\\\\\\\\^\" C:\\data\\"));
+		assertThat(CommandBuffer.of("C:\\jdk\\bin\\java.exe", "C:\\my dir\\").shell(Util.Shell.cmd).asCommandLine(),
+				equalTo("C:\\jdk\\bin\\java.exe ^\"C:\\my^ dir\\\\^\""));
+		assertThat(CommandBuffer.of("editor.cmd", "C:\\my dir\\").shell(Util.Shell.cmd).asCommandLine(),
+				equalTo("editor.cmd ^\"C:\\my^ dir\\^\""));
+	}
+
+	@Test
+	@EnabledOnOs(OS.WINDOWS)
+	void testCmdBatchFileKeepsTrailingBackslash() {
+		String command = CommandBuffer.of(examplesTestFolder.resolve("echo.bat").toString(), "C:\\my dir\\", "tail")
+			.shell(Util.Shell.cmd)
+			.asCommandLine();
+		assertThat(Util.runCommand("cmd", "/c", command), containsString("ARG = C:\\my dir\\\nARG = tail"));
+	}
+
+	@Test
 	void testCmdDoesNotEscapeDotAndComma() {
 		assertThat(CommandBuffer.escapeShellArgument("-Djavafx.preview=true", Util.Shell.cmd),
 				equalTo("-Djavafx.preview=true"));
@@ -197,7 +233,7 @@ public class TestCommandBuffer extends BaseTest {
 		// PowerShell later, so it does not depend on the current one
 		assertThat(CommandBuffer.of("jbang", "", "x").shell(Util.Shell.powershell).asCommandLine(),
 				equalTo("jbang '' x"));
-		// only an empty argument changes
+		// PowerShell already quotes arguments with spaces.
 		assertThat(
 				CommandBuffer.of("java", "a b", "x").shell(Util.Shell.powershell).runByStartupScript().asCommandLine(),
 				equalTo("java 'a b' x"));

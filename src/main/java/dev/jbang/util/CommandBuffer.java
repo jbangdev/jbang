@@ -21,9 +21,11 @@ public class CommandBuffer {
 	// Windows API has a limit of 32,768 characters for the lpCommandLine parameter
 	public static final int MAX_LENGTH_WINPROCBUILDER = 32000;
 
+	private static final Pattern JAVA_LAUNCHER = Pattern.compile("(?i)(?:.*[/\\\\])?javaw?(?:\\.exe)?");
+
 	// NB: This might not be a definitive list of safe characters
 	// cmdSafeChars = Pattern.compile("[^\\Q&()[]{}^=;!'+,`~<>|\\E]*");
-	static Pattern cmdSafeChars = Pattern.compile("[a-zA-Z0-9.,_+=:;@()-\\\\]*");
+	static Pattern cmdSafeChars = Pattern.compile("[a-zA-Z0-9.,_+=:;@()/\\\\-]*");
 	// TODO: Figure out what the real list of safe characters is for PowerShell
 	static Pattern pwrSafeChars = Pattern.compile("[a-zA-Z0-9_+=@\\\\-]*");
 	static Pattern shellSafeChars = Pattern.compile("[a-zA-Z0-9._+=:@%/-]*");
@@ -81,6 +83,22 @@ public class CommandBuffer {
 
 	public String asCommandLine() {
 		return String.join(" ", escapeShellArguments(arguments, shell, powershellLegacyArgumentPassing));
+	}
+
+	/**
+	 * Render a batch command for PowerShell's Legacy argument passing. Batch files
+	 * keep backslashes literally. Supply quotes for empty arguments and paths where
+	 * PowerShell would otherwise double trailing backslashes.
+	 */
+	public String asPowershellBatchCommandLine() {
+		List<String> batch = new ArrayList<>(arguments);
+		for (int i = 1; i < batch.size(); i++) {
+			String arg = batch.get(i);
+			if (arg.isEmpty() || needsPowershellPathQuotes(arg)) {
+				batch.set(i, "\"" + arg + "\"");
+			}
+		}
+		return String.join(" ", escapeShellArguments(batch, Util.Shell.powershell, false));
 	}
 
 	public CommandBuffer usingArgsFile() throws IOException {
@@ -148,6 +166,9 @@ public class CommandBuffer {
 	 */
 	private static List<String> escapeShellArguments(List<String> args, Util.Shell shell,
 			boolean powershellLegacyArgumentPassing) {
+		if (shell == Util.Shell.cmd && !args.isEmpty() && JAVA_LAUNCHER.matcher(args.get(0)).matches()) {
+			return args.stream().map(arg -> escapeCmdArgument(arg, true)).collect(Collectors.toList());
+		}
 		return args.stream()
 			.map(arg -> escapeShellArgument(arg, shell, powershellLegacyArgumentPassing))
 			.collect(Collectors.toList());
@@ -162,7 +183,7 @@ public class CommandBuffer {
 		case bash:
 			return escapeBashArgument(arg);
 		case cmd:
-			return escapeCmdArgument(arg);
+			return escapeCmdArgument(arg, false);
 		case powershell:
 			return escapePowershellArgument(arg, powershellLegacyArgumentPassing);
 		}
@@ -183,17 +204,31 @@ public class CommandBuffer {
 		return arg;
 	}
 
-	private static String escapeCmdArgument(String arg) {
+	private static String escapeCmdArgument(String arg, boolean javaLauncher) {
 		if (arg.isEmpty() || !cmdSafeChars.matcher(arg).matches()) {
-			// Windows quoting is just weird
 			arg = arg.replaceAll("([()!^<>&|% ])", "^$1");
 			arg = arg.replaceAll("([\"])", "\\\\^$1");
+			// java.exe treats a backslash before the closing quote as an escape.
+			// Batch files receive the backslashes literally.
+			if (javaLauncher) {
+				arg = arg.replaceFirst("(\\\\+)\\z", "$1$1");
+			}
 			arg = "^\"" + arg + "^\"";
 		}
 		return arg;
 	}
 
+	private static boolean needsPowershellPathQuotes(String arg) {
+		return arg.endsWith("\\") && (arg.contains(" ") || arg.contains("\t"));
+	}
+
 	static String escapePowershellArgument(String arg, boolean legacyArgumentPassing) {
+		// PowerShell's own quotes disappear before java.exe checks for wildcards.
+		if (legacyArgumentPassing && (arg.indexOf('*') >= 0 || arg.indexOf('?') >= 0 || arg.indexOf('"') >= 0
+				|| needsPowershellPathQuotes(arg))) {
+			// Double backslashes before literal quotes and the closing quote.
+			arg = "\"" + arg.replaceAll("(\\\\*)\"", "$1$1\\\\\"").replaceAll("(\\\\+)$", "$1$1") + "\"";
+		}
 		if (arg.isEmpty() && legacyArgumentPassing) {
 			// Windows PowerShell 5.1 drops '' when it calls a native program,
 			// but it passes '""' as an empty argument. PowerShell 7.3 and later

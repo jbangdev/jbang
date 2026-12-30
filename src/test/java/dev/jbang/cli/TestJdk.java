@@ -25,6 +25,7 @@ import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -41,9 +42,20 @@ public class TestJdk extends BaseTest {
 	private static final int SUCCESS_EXIT = ExitException.EXIT_OK;
 	private static final String[] DEFAULT_PROVIDERS = { "--jdk-providers", "default,jbang,linked" };
 
+	private final String originalJavaHome = System.getenv("JAVA_HOME");
+	private final String originalShell = System.getenv(Util.JBANG_RUNTIME_SHELL);
+	private final String originalLegacyPassing = System.getenv(Util.JBANG_PS_LEGACY_ARGUMENT_PASSING);
+
 	@BeforeEach
 	void initJdk() {
 		environmentVariables.clear(Settings.JBANG_CACHE_DIR + "_JDKS");
+	}
+
+	@AfterEach
+	void restoreJdkEnvironment() {
+		environmentVariables.set("JAVA_HOME", originalJavaHome);
+		environmentVariables.set(Util.JBANG_RUNTIME_SHELL, originalShell);
+		environmentVariables.set(Util.JBANG_PS_LEGACY_ARGUMENT_PASSING, originalLegacyPassing);
 	}
 
 	@Override
@@ -350,6 +362,36 @@ public class TestJdk extends BaseTest {
 		assertThat(result.normalizedOut(),
 				equalTo(expectedExecCommand(Util.Shell.powershell, Settings.getDefaultJdkDir(), "java", "-version")
 						+ "\n"));
+	}
+
+	@Test
+	void testJdkExecPowershellLegacyDispatch() throws Exception {
+		createMockJdk(17);
+		environmentVariables.set(Util.JBANG_RUNTIME_SHELL, "powershell");
+		environmentVariables.set(Util.JBANG_PS_LEGACY_ARGUMENT_PASSING, "true");
+
+		CaptureResult<Integer> result = checkedRun(withProviders("jdk", "exec", "echo", "*"));
+
+		assertThat(result.result, equalTo(ExitException.EXIT_EXECUTE));
+		assertThat(result.normalizedOut(), containsString("GetCommand('echo', 'All')"));
+		assertThat(result.normalizedOut(), containsString("if ($target.CommandType -ne 'Application') { & echo '*' }"));
+		assertThat(result.normalizedOut(), containsString("elseif ($target.Extension -in '.bat', '.cmd') "
+				+ "{ $PSNativeCommandArgumentPassing = 'Legacy'; & echo '*' } else { & echo '\"*\"' }"));
+	}
+
+	@Test
+	void testJdkExecPowershellLiteralHome() throws Exception {
+		Path home = jbangTempDir.resolve("jdk $test`'s");
+		initMockJdkDir(home, "17.0.7");
+		environmentVariables.set("JAVA_HOME", home.toString());
+		environmentVariables.set(Util.JBANG_RUNTIME_SHELL, "powershell");
+
+		CaptureResult<Integer> result = checkedRun("jdk", "exec", "--jdk-providers", "javahome", "java", "-version");
+
+		assertThat(result.result, equalTo(ExitException.EXIT_EXECUTE));
+		assertThat(result.normalizedOut(),
+				containsString("$env:JAVA_HOME = '" + home.toString().replace("'", "''") + "'"));
+		assertThat(result.normalizedOut(), containsString("$env:PATH = $env:JAVA_HOME + '\\bin;' + $oldPath"));
 	}
 
 	@Test
@@ -726,9 +768,12 @@ public class TestJdk extends BaseTest {
 			return "set \"PATH=" + homeStr + "\\bin;%PATH%\" && set \"JAVA_HOME=" + homeOsStr + "\" && "
 					+ fullCmd;
 		case powershell:
-			return "{ $oldPath, $env:PATH, $oldHome, $env:JAVA_HOME=$env:PATH, \"" + homeStr
-					+ "\\bin;$env:PATH\", $env:JAVA_HOME, '" + homeOsStr + "' ; " + fullCmd
-					+ " ; $env:PATH, $env:JAVA_HOME=$oldPath, $oldHome }";
+			return "{ $oldPath, $oldHome = $env:PATH, $env:JAVA_HOME; "
+					+ "$global:LASTEXITCODE = 0; $jbangSucceeded = $false; try { "
+					+ "$env:JAVA_HOME = '" + homeOsStr.replace("'", "''") + "'; "
+					+ "$env:PATH = $env:JAVA_HOME + '\\bin;' + $oldPath; & " + fullCmd
+					+ "; $jbangSucceeded = $? } finally { $env:PATH, $env:JAVA_HOME = $oldPath, $oldHome; "
+					+ "if (!$jbangSucceeded -and $global:LASTEXITCODE -eq 0) { $global:LASTEXITCODE = 1 } } }";
 		}
 		throw new IllegalStateException("Unsupported shell: " + shell);
 	}

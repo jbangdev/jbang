@@ -555,7 +555,7 @@ public class Jdk extends BaseCommand {
 				Path home = ((dev.jbang.devkitman.Jdk.InstalledJdk) jdk).home();
 				String homeStr = Util.pathToString(home);
 				String homeOsStr = Util.pathToOsString(home);
-				String fullCmd = CommandBuffer.of(args).runByStartupScript().asCommandLine();
+				String fullCmd = CommandBuffer.of(args).asCommandLine();
 				switch (Util.getShell()) {
 				case bash:
 					fullCmd = "env PATH=\"" + homeStr + "/bin:$PATH\" JAVA_HOME='" + homeOsStr + "' " + fullCmd;
@@ -565,9 +565,15 @@ public class Jdk extends BaseCommand {
 							+ "\" && " + fullCmd;
 					break;
 				case powershell:
-					fullCmd = "{ $oldPath, $env:PATH, $oldHome, $env:JAVA_HOME=$env:PATH, \"" + homeStr
-							+ "\\bin;$env:PATH\", $env:JAVA_HOME, '" + homeOsStr + "' ; " + fullCmd
-							+ " ; $env:PATH, $env:JAVA_HOME=$oldPath, $oldHome }";
+					// Clear EXIT_EXECUTE before the call. A function can return success
+					// while leaving the exit code of a native child in LASTEXITCODE.
+					fullCmd = "{ $oldPath, $oldHome = $env:PATH, $env:JAVA_HOME; "
+							+ "$global:LASTEXITCODE = 0; $jbangSucceeded = $false; try { "
+							+ "$env:JAVA_HOME = '" + homeOsStr.replace("'", "''") + "'; "
+							+ "$env:PATH = $env:JAVA_HOME + '\\bin;' + $oldPath; "
+							+ powershellInvocation(fullCmd) + "; $jbangSucceeded = $? "
+							+ "} finally { $env:PATH, $env:JAVA_HOME = $oldPath, $oldHome; "
+							+ "if (!$jbangSucceeded -and $global:LASTEXITCODE -eq 0) { $global:LASTEXITCODE = 1 } } }";
 					break;
 				}
 				Util.verboseMsg("Executing in Java environment: " + fullCmd);
@@ -575,6 +581,23 @@ public class Jdk extends BaseCommand {
 				return ExitException.EXIT_EXECUTE;
 			}
 			return ExitException.EXIT_OK;
+		}
+
+		private String powershellInvocation(String command) {
+			CommandBuffer buffer = CommandBuffer.of(args);
+			String nativeCommand = buffer.runByStartupScript().asCommandLine();
+			String batchCommand = buffer.asPowershellBatchCommandLine();
+			if (command.equals(nativeCommand) && command.equals(batchCommand)) {
+				return "& " + command;
+			}
+			// Resolve the target in the caller's PowerShell after the JDK is on PATH.
+			String name = args.get(0).replace("'", "''");
+			return "$target = $ExecutionContext.InvokeCommand.GetCommand('" + name + "', 'All'); "
+					+ "if ($target.CommandType -eq 'Alias') { $target = $target.ResolvedCommand }; "
+					+ "if ($target.CommandType -ne 'Application') { & " + command + " } "
+					+ "elseif ($target.Extension -in '.bat', '.cmd') { $PSNativeCommandArgumentPassing = 'Legacy'; & "
+					+ batchCommand + " } "
+					+ "else { & " + nativeCommand + " }";
 		}
 
 		@Override
