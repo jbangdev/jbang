@@ -85,6 +85,22 @@ public class CommandBuffer {
 		return String.join(" ", escapeShellArguments(arguments, shell, powershellLegacyArgumentPassing));
 	}
 
+	/**
+	 * Render a batch command for PowerShell's Legacy argument passing. Batch files
+	 * keep backslashes literally. Supply quotes for empty arguments and paths where
+	 * PowerShell would otherwise double trailing backslashes.
+	 */
+	public String asPowershellBatchCommandLine() {
+		List<String> batch = new ArrayList<>(arguments);
+		for (int i = 1; i < batch.size(); i++) {
+			String arg = batch.get(i);
+			if (arg.isEmpty() || needsPowershellPathQuotes(arg)) {
+				batch.set(i, "\"" + arg + "\"");
+			}
+		}
+		return String.join(" ", escapeShellArguments(batch, Util.Shell.powershell, false));
+	}
+
 	public CommandBuffer usingArgsFile() throws IOException {
 		if (arguments.size() < 2 || arguments.get(1).startsWith("@")) {
 			return this;
@@ -202,9 +218,14 @@ public class CommandBuffer {
 		return arg;
 	}
 
+	private static boolean needsPowershellPathQuotes(String arg) {
+		return arg.endsWith("\\") && (arg.contains(" ") || arg.contains("\t"));
+	}
+
 	static String escapePowershellArgument(String arg, boolean legacyArgumentPassing) {
 		// PowerShell's own quotes disappear before java.exe checks for wildcards.
-		if (legacyArgumentPassing && (arg.indexOf('*') >= 0 || arg.indexOf('?') >= 0 || arg.indexOf('"') >= 0)) {
+		if (legacyArgumentPassing && (arg.indexOf('*') >= 0 || arg.indexOf('?') >= 0 || arg.indexOf('"') >= 0
+				|| needsPowershellPathQuotes(arg))) {
 			// Double backslashes before literal quotes and the closing quote.
 			arg = "\"" + arg.replaceAll("(\\\\*)\"", "$1$1\\\\\"").replaceAll("(\\\\+)$", "$1$1") + "\"";
 		}

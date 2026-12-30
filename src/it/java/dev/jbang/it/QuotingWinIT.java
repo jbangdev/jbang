@@ -52,6 +52,21 @@ public class QuotingWinIT extends BaseIT {
 			.outIsExactly("0:" + lineSeparator() + "1:tail" + lineSeparator());
 		assertThat(powershell(shell, exec + "java echo.java 'e*.java' ''")).succeeded()
 			.outIsExactly("0:e*.java" + lineSeparator() + "1:" + lineSeparator());
+		assertThat(powershell(shell, exec + "java echo.java 'C:\\my dir\\' tail")).succeeded()
+			.outIsExactly("0:C:\\my dir\\" + lineSeparator() + "1:tail" + lineSeparator());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "powershell", "pwsh" })
+	void shouldKeepBatchArgumentsInJdkExec(String shell) {
+		String exec = "jbang jdk exec --jdk-providers javahome .\\echo.bat ";
+		assertThat(powershell(shell, exec + "'C:\\data*\\' 'C:\\data*' 'C:\\my dir?\\' tail")).succeeded()
+			.outContains("ARG = C:\\data*\\" + lineSeparator() + "ARG = C:\\data*" + lineSeparator()
+					+ "ARG = C:\\my dir?\\" + lineSeparator() + "ARG = tail" + lineSeparator());
+		assertThat(powershell(shell, exec + "'x*' '' tail")).succeeded().outContains("\"\" tail");
+		assertThat(powershell(shell, exec + "'C:\\my dir\\' tail")).succeeded()
+			.outContains("ARG = C:\\my dir\\" + lineSeparator() + "ARG = tail" + lineSeparator());
+		assertThat(powershell(shell, exec + "x '' tail")).succeeded().outContains("\"\" tail");
 	}
 
 	@ParameterizedTest

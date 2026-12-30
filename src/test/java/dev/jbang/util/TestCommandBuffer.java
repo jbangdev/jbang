@@ -50,6 +50,15 @@ public class TestCommandBuffer extends BaseTest {
 	}
 
 	@Test
+	void testPowershellBatchAndNativeQuoting() {
+		CommandBuffer batch = CommandBuffer.of("build.cmd", "C:\\data*\\", "C:\\my dir\\", "", "tail");
+		assertThat(batch.asPowershellBatchCommandLine(),
+				equalTo("'build.cmd' 'C:\\data*\\' '\"C:\\my dir\\\"' '\"\"' tail"));
+		assertThat(CommandBuffer.escapePowershellArgument("C:\\my dir\\", true), equalTo("'\"C:\\my dir\\\\\"'"));
+		assertThat(CommandBuffer.escapePowershellArgument("C:\\my dir\\", false), equalTo("'C:\\my dir\\'"));
+	}
+
+	@Test
 	void testCmdDoublesTrailingBackslashesOnlyForQuotedJavaArguments() {
 		assertThat(CommandBuffer.of("java", "x*\\", "x?\\\\", "C:\\data\\").shell(Util.Shell.cmd).asCommandLine(),
 				equalTo("java ^\"x*\\\\^\" ^\"x?\\\\\\\\^\" C:\\data\\"));

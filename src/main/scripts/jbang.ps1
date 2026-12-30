@@ -160,7 +160,8 @@ function Invoke-JBang {
         $env:JBANG_PS_LEGACY_ARGUMENT_PASSING="true"
         $args = @($args | ForEach-Object {
           if ($_ -is [string] -and $_ -eq '') { '""' }
-          elseif ((!$binaryPath -and $_ -match '[*?]') -or $_ -match '"') {
+          elseif ((!$binaryPath -and $_ -match '[*?]') -or $_ -match '"' -or
+                  ($_ -match '[ \t]' -and $_ -match '\\\z')) {
             # Keep embedded quotes and trailing backslashes through Legacy passing.
             '"' + (($_ -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
           }

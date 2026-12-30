@@ -584,17 +584,20 @@ public class Jdk extends BaseCommand {
 		}
 
 		private String powershellInvocation(String command) {
-			String nativeCommand = CommandBuffer.of(args).runByStartupScript().asCommandLine();
-			if (command.equals(nativeCommand)) {
+			CommandBuffer buffer = CommandBuffer.of(args);
+			String nativeCommand = buffer.runByStartupScript().asCommandLine();
+			String batchCommand = buffer.asPowershellBatchCommandLine();
+			if (command.equals(nativeCommand) && command.equals(batchCommand)) {
 				return "& " + command;
 			}
 			// Resolve the target in the caller's PowerShell after the JDK is on PATH.
-			// Only applications need Legacy argument encoding.
 			String name = args.get(0).replace("'", "''");
 			return "$target = $ExecutionContext.InvokeCommand.GetCommand('" + name + "', 'All'); "
 					+ "if ($target.CommandType -eq 'Alias') { $target = $target.ResolvedCommand }; "
-					+ "if ($target.CommandType -eq 'Application') { & " + nativeCommand + " } "
-					+ "else { & " + command + " }";
+					+ "if ($target.CommandType -ne 'Application') { & " + command + " } "
+					+ "elseif ($target.Extension -in '.bat', '.cmd') { $PSNativeCommandArgumentPassing = 'Legacy'; & "
+					+ batchCommand + " } "
+					+ "else { & " + nativeCommand + " }";
 		}
 
 		@Override

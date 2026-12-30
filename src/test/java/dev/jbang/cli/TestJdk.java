@@ -25,6 +25,7 @@ import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -41,9 +42,20 @@ public class TestJdk extends BaseTest {
 	private static final int SUCCESS_EXIT = ExitException.EXIT_OK;
 	private static final String[] DEFAULT_PROVIDERS = { "--jdk-providers", "default,jbang,linked" };
 
+	private final String originalJavaHome = System.getenv("JAVA_HOME");
+	private final String originalShell = System.getenv(Util.JBANG_RUNTIME_SHELL);
+	private final String originalLegacyPassing = System.getenv(Util.JBANG_PS_LEGACY_ARGUMENT_PASSING);
+
 	@BeforeEach
 	void initJdk() {
 		environmentVariables.clear(Settings.JBANG_CACHE_DIR + "_JDKS");
+	}
+
+	@AfterEach
+	void restoreJdkEnvironment() {
+		environmentVariables.set("JAVA_HOME", originalJavaHome);
+		environmentVariables.set(Util.JBANG_RUNTIME_SHELL, originalShell);
+		environmentVariables.set(Util.JBANG_PS_LEGACY_ARGUMENT_PASSING, originalLegacyPassing);
 	}
 
 	@Override
@@ -362,8 +374,9 @@ public class TestJdk extends BaseTest {
 
 		assertThat(result.result, equalTo(ExitException.EXIT_EXECUTE));
 		assertThat(result.normalizedOut(), containsString("GetCommand('echo', 'All')"));
-		assertThat(result.normalizedOut(), containsString(
-				"if ($target.CommandType -eq 'Application') { & echo '\"*\"' } else { & echo '*' }"));
+		assertThat(result.normalizedOut(), containsString("if ($target.CommandType -ne 'Application') { & echo '*' }"));
+		assertThat(result.normalizedOut(), containsString("elseif ($target.Extension -in '.bat', '.cmd') "
+				+ "{ $PSNativeCommandArgumentPassing = 'Legacy'; & echo '*' } else { & echo '\"*\"' }"));
 	}
 
 	@Test
