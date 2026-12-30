@@ -1,7 +1,6 @@
 [versions]
 aeshLibVersion = "3.19.3"
-# aesh-readline (readline-api and the terminal modules) has its own releases
-aeshReadlineLibVersion = "3.19.3"
+aeshReadlineLibVersion = "3.19.3"     # aesh-readline (readline-api and the terminal modules) has its own releases
 allureBomVersion = "2.29.1"
 allurePluginVersion = "4.3.1"
 apacheCompressLibVersion = "1.27.1"
