@@ -1,6 +1,6 @@
 [versions]
 aeshLibVersion = "3.19.3"
-aeshReadlineLibVersion = "3.19.3"     # aesh-readline (readline-api and the terminal modules) has its own releases
+aeshReadlineLibVersion = "3.19.3"
 allureBomVersion = "2.29.1"
 allurePluginVersion = "4.3.1"
 apacheCompressLibVersion = "1.27.1"
@@ -39,6 +39,7 @@ systemRulesLibVersion = "1.17.2"
 tambouiLibVersion = "0.4.0"
 testcontainersLibVersion = "2.0.5"
 wiremockLibVersion = "3.13.2"
+ztexecLibVersion = "1.13.0"
 
 [libraries]
 aesh = { module = "org.aesh:aesh", version.ref = "aeshLibVersion" }
@@ -78,6 +79,7 @@ tamboui-toolkit = { module = "dev.tamboui:tamboui-toolkit", version.ref = "tambo
 testcontainers = { module = "org.testcontainers:testcontainers", version.ref = "testcontainersLibVersion" }
 testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainersLibVersion" }
 wiremock = { module = "org.wiremock:wiremock", version.ref = "wiremockLibVersion" }
+zt-exec = { module = "org.zeroturnaround:zt-exec", version.ref = "ztexecLibVersion" }
 
 [plugins]
 allure-adapter-base = { id = "io.qameta.allure-adapter-base", version.ref = "allurePluginVersion" }

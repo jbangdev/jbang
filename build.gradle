@@ -565,7 +565,7 @@ testing {
 				implementation("org.junit.jupiter:junit-jupiter")
 				implementation("org.junit.platform:junit-platform-launcher")
 				implementation(libs.assertj.core)
-				implementation("org.zeroturnaround:zt-exec:1.12")
+				implementation(libs.zt.exec)
 				implementation(platform(libs.allure.bom))
 				implementation("io.qameta.allure:allure-junit5")
 				implementation(libs.wiremock)
