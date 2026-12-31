@@ -1,7 +1,7 @@
 [versions]
 aeshLibVersion = "3.19.4"
 aeshReadlineLibVersion = "3.19.3"
-allureBomVersion = "[2.35.6, 3.0.0["
+allureBomVersion = { strictly = "2.35.6" }
 allurePluginVersion = "4.3.1"
 apacheCompressLibVersion = "1.28.0"
 apacheHttpClient5Version = "5.7"
@@ -24,7 +24,7 @@ javaPropertiesLibVersion = "0.1.1"
 jsoupLibVersion = "1.24.1"
 jspecifyLibVersion = "1.0.1"
 junit4LibVersion = { strictly = "4.11" }
-junitBomVersion = "[5.14.5, 6.0.0["
+junitBomVersion = { strictly = "5.14.5" }
 mimaLibVersion = "3.0.5"
 nisseLibVersion = "0.10.2"
 nissePluginVersion = "0.10.2"
