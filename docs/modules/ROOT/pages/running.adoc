@@ -12,6 +12,21 @@ ifdef::env-github[]
 :warning-caption: :warning:
 endif::[]
 
+== Running a script from GitHub
+
+You can run a script directly from its GitHub file URL without cloning or forking the repository.
+This command passes `World` to `hello.java`.
+
+[source,bash]
+----
+jbang https://github.com/jbangdev/jbang-catalog/blob/main/hello.java World
+----
+
+Review the script before accepting a xref:remote-execution.adoc#trust-and-security[trust prompt].
+
+The same script has an xref:alias_catalogs.adoc[alias in a catalog], so you can also run `jbang hello@jbangdev World`.
+To share your own script this way, see xref:exporting.adoc#publishing-a-script-on-github[Publishing a script on GitHub].
+
 == Running WAR Files
 
 JBang can run executable WAR files that contain a Main-Class manifest entry:
