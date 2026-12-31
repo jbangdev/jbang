@@ -21,6 +21,23 @@ generated jar will have relative references to the jars in the `lib` folder.
 
 You can also use `jbang export gradle|maven <script>` to export the set of the script, its additional sources and resources, along with their dependencies, to a Gradle or Maven project, allowing you to proceed with full-scale development in your favorite IDE.
 
+== Publishing a script on GitHub
+
+You can share a script with other JBang users by sending them xref:running.adoc#running-a-script-from-github[its GitHub URL].
+You don't need to export a JAR.
+
+For a shorter command, add an alias to a catalog. Run this command from the root of a repository containing `hello.java`.
+
+[source,bash]
+----
+jbang alias add --file jbang-catalog.json --name hello hello.java
+----
+
+Commit `hello.java` and `jbang-catalog.json` and push them to the default branch.
+For example, if your repository is `acme/tools`, users can run `jbang hello@acme/tools World`.
+
+For an organization-wide command such as `jbang hello@jbangdev World`, see xref:publishing-app-catalogs.adoc[Publishing App Catalogs].
+
 == Exporting to Maven Repository
 
 If your application or script need to be used from another java project it can be beneficial to publish your jar into a maven repository.
