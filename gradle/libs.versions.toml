@@ -1,7 +1,7 @@
 [versions]
 aeshLibVersion = "3.19.4"
 aeshReadlineLibVersion = "3.19.3"
-allureBomVersion = "2.29.1"
+allureBomVersion = "[2.35.6, 3.0.0["
 allurePluginVersion = "4.3.1"
 apacheCompressLibVersion = "1.28.0"
 apacheHttpClient5Version = "5.7"
