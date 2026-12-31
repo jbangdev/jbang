@@ -15,6 +15,7 @@ image:https://img.shields.io/github/downloads/jbangdev/jbang/total.svg[Downloads
 image:https://github.com/jbangdev/jbang/workflows/ci-build/badge.svg[Build Status,link=https://github.com/jbangdev/jbang/actions]
 image:https://api.scorecard.dev/projects/github.com/jbangdev/jbang/badge[OpenSSF Scorecard,link=https://scorecard.dev/viewer/?uri=github.com/jbangdev/jbang]
 image:https://img.shields.io/badge/zulip-join_chat-brightgreen.svg[Chat,link=https://jbangdev.zulipchat.com/]
+image:https://cli.masoko.net/badge/jbang.svg[jbang on The Terminal Index,link=https://cli.masoko.net/tools/jbang/]
 
 == Get started
 
