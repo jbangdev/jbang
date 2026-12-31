@@ -1,3 +1,12 @@
 [tools]
 java = "graalvm-community-25"
 just = "latest"
+
+[tasks.versionCatalogCheck]
+run = "./gradlew versionCatalogUpdate --check"
+
+[tasks.versionCatalogUpdate]
+run = "./gradlew versionCatalogUpdate"
+
+[tasks.versionCatalogFormat]
+run = "./gradlew versionCatalogFormat"
