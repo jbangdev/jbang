@@ -25,7 +25,7 @@ jsoupLibVersion = "1.24.1"
 jspecifyLibVersion = "1.0.1"
 junit4LibVersion = "4.11"
 junitBomVersion = "[5.14.5, 6.0.0["
-mimaLibVersion = "3.0.3"
+mimaLibVersion = "3.0.5"
 nisseLibVersion = "0.9.11"
 nissePluginVersion = "0.9.2"
 openrewritePluginVersion = { strictly = "7.39.0" }
