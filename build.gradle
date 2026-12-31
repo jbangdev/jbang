@@ -2,42 +2,29 @@ import groovy.json.JsonOutput
 import org.ajoberstar.grgit.Grgit
 import org.apache.tools.ant.filters.ReplaceTokens
 import org.gradle.crypto.checksum.Checksum
-import org.gradle.process.ExecOperations
 
 import javax.inject.Inject
 
 plugins {
-	id "distribution"
-	id "com.gradleup.shadow" version "8.3.11"
-	id "java"
-	id "jvm-test-suite"
-	id "com.github.breadmoirai.github-release" version "2.4.1"
-
-	id 'org.gradle.crypto.checksum' version '1.4.0'
-	id "com.diffplug.spotless" version "8.10.4"
-	id "org.openrewrite.rewrite" version "7.39.0"
-	id 'com.github.gmazzo.buildconfig' version "3.1.0"
-	id "com.geoffgranum.gradle-conventional-changelog" version "0.3.1"
-	id "org.ajoberstar.grgit" version "4.1.1"
-	id "org.sonarqube" version "4.0.0.2929"
-	id 'jacoco'
-	id 'maven-publish'
-	id 'eu.maveniverse.gradle.plugins.nisse-gradle-plugin' version '0.9.2'
-	id 'io.qameta.allure-report' version '4.3.1'
-	id "io.qameta.allure-adapter-base" version "4.3.1"
+	id("distribution")
+	alias(libs.plugins.gradleup.shadow)
+	id("java")
+	id("jvm-test-suite")
+	alias(libs.plugins.github.release)
+	alias(libs.plugins.crypto.checksum)
+	alias(libs.plugins.spotless)
+	alias(libs.plugins.openrewrite)
+	alias(libs.plugins.buildconfig)
+	alias(libs.plugins.gradle.conventional.changelog)
+	alias(libs.plugins.grgit)
+	alias(libs.plugins.sonarqube)
+	id("jacoco")
+	id("maven-publish")
+	alias(libs.plugins.nisse.gradle.plugin)
+	alias(libs.plugins.allure.report)
+	alias(libs.plugins.allure.adapter.base)
+	alias(libs.plugins.catalog.version)
 }
-
-def allureVersion = '2.29.1'
-def aspectJVersion = '1.9.27'
-def assertjVersion = '3.27.7'
-def aeshVersion = '3.19.3'
-// aesh-readline (readline-api and the terminal modules) has its own releases
-def aeshReadlineVersion = '3.19.3'
-def devkitmanVersion = '0.4.13'
-def junitBomVersion = '5.14.5'
-def testcontainersVersion = '2.0.5'
-def tambouiVersion = '0.4.0'
-def wiremockVersion = '3.13.2'
 
 configurations {
 	agent {
@@ -47,9 +34,9 @@ configurations {
 }
 
 javadoc {
-	options.encoding = 'UTF-8'
+	options.encoding = "UTF-8"
 	//remove this to see all the missing tags/parameters.
-	options.addStringOption('Xdoclint:none', '-quiet')
+	options.addStringOption("Xdoclint:none", "-quiet")
 }
 
 repositories {
@@ -70,11 +57,11 @@ java {
 // Configure toolchain for test execution (separate from compilation)
 // Can be set via -PtestJavaVersion=<version> and -PtestJavaVendor=<vendor>
 // Example: ./gradlew test -PtestJavaVersion=17 -PtestJavaVendor=adoptium
-def testJavaVersion = project.hasProperty('testJavaVersion')
-		? JavaLanguageVersion.of(project.property('testJavaVersion') as Integer)
+def testJavaVersion = project.hasProperty("testJavaVersion")
+		? JavaLanguageVersion.of(project.property("testJavaVersion") as Integer)
 		: JavaLanguageVersion.of(11)
-def testJavaVendor = project.hasProperty('testJavaVendor')
-		? JvmVendorSpec.matching(project.property('testJavaVendor') as String)
+def testJavaVendor = project.hasProperty("testJavaVendor")
+		? JvmVendorSpec.matching(project.property("testJavaVendor") as String)
 		: JvmVendorSpec.ADOPTIUM
 
 def testExecutionToolchain = project.javaToolchains.launcherFor {
@@ -106,36 +93,36 @@ allure {
 publishing {
 	publications {
 		maven(MavenPublication) {
-			groupId = 'dev.jbang'
-			artifactId = 'jbang.bin'
+			groupId = "dev.jbang"
+			artifactId = "jbang.bin"
 
 			from components.java
 
 			pom {
-				name = 'JBang CLI'
-				description = 'JBang Command Line Interface'
-				url = 'https://jbang.dev'
-				inceptionYear = '2019'
+				name = "JBang CLI"
+				description = "JBang Command Line Interface"
+				url = "https://jbang.dev"
+				inceptionYear = "2019"
 				licenses {
 					license {
-						name = 'MIT'
-						url = 'https://github.com/jbangdev/jbang/blob/main/LICENSE'
+						name = "MIT"
+						url = "https://github.com/jbangdev/jbang/blob/main/LICENSE"
 					}
 				}
 				developers {
 					developer {
-						id = 'maxandersen'
-						name = 'Max Rydahl Andersen'
+						id = "maxandersen"
+						name = "Max Rydahl Andersen"
 					}
 					developer {
-						id = 'quintesse'
-						name = 'Tako Schotanus'
+						id = "quintesse"
+						name = "Tako Schotanus"
 					}
 				}
 				scm {
-					connection = 'scm:git:https://github.com/jbangdev/jbang'
-					developerConnection = 'scm:git:https://github.com/jbangdev/jbang'
-					url = 'http://github.com/jbangdev/jbang'
+					connection = "scm:git:https://github.com/jbangdev/jbang"
+					developerConnection = "scm:git:https://github.com/jbangdev/jbang"
+					url = "http://github.com/jbangdev/jbang"
 				}
 			}
 		}
@@ -143,7 +130,7 @@ publishing {
 
 	repositories {
 		maven {
-			url = layout.buildDirectory.dir('staging-deploy')
+			url = layout.buildDirectory.dir("staging-deploy")
 		}
 	}
 }
@@ -151,75 +138,78 @@ publishing {
 sourceSets {
 	java9 {
 		java {
-			srcDirs = ['src/main/java9']
-			destinationDirectory.set(file('build/classes/java/main'))
+			srcDirs = ["src/main/java9"]
+			destinationDirectory.set(file("build/classes/java/main"))
 		}
 	}
 }
 sourceSets.main.compileClasspath += sourceSets.java9.output.classesDirs;
 
 dependencies {
-	implementation "dev.jbang:devkitman:${devkitmanVersion}"
+	implementation(libs.devkitman)
 	constraints {
 		// Devkitman still depends on HttpClient 5.6; upgrade its cache parent for the client/core security fixes.
-		runtimeOnly 'org.apache.httpcomponents.client5:httpclient5-cache:5.7'
+		runtimeOnly(libs.httpclient5.cache)
 	}
 
-	implementation 'org.jspecify:jspecify:1.0.1'
-	implementation 'org.apache.commons:commons-text:1.15.0'
-	implementation 'org.apache.commons:commons-compress:1.27.1'
-	implementation("org.aesh:aesh:${aeshVersion}") {
-		exclude group: 'org.aesh', module: 'readline'
+	implementation(libs.jspecify)
+	implementation(libs.apache.commons.text)
+	implementation(libs.apache.commons.compress)
+	implementation(libs.aesh) {
+		exclude group: "org.aesh", module: "readline"
 	}
-	implementation "org.aesh:readline-api:${aeshReadlineVersion}"
+	implementation(libs.aesh.readline.api)
 	// aesh still asks for the older terminal modules; these have the Windows console fixes
-	implementation "org.aesh:terminal-api:${aeshReadlineVersion}"
-	implementation "org.aesh:terminal-detect:${aeshReadlineVersion}"
-	implementation "org.aesh:terminal-tty:${aeshReadlineVersion}"
-	annotationProcessor "org.aesh:aesh-processor:${aeshVersion}"
-	implementation 'io.quarkus.qute:qute-core:1.13.7.Final'
-	implementation 'org.codehaus.plexus:plexus-java:1.5.2'
-	implementation 'com.google.code.gson:gson:2.15.0'
-	implementation 'org.jsoup:jsoup:1.23.2'
-	implementation 'org.codejive:java-properties:0.0.7'
+	implementation(libs.aesh.terminal.api)
+	implementation(libs.aesh.terminal.detect)
+	implementation(libs.aesh.terminal.tty)
 
-	implementation "org.slf4j:slf4j-nop:2.0.20"
-	implementation "org.slf4j:jcl-over-slf4j:2.0.20"
-	implementation "io.smallrye:jandex:3.2.3"
+	annotationProcessor("org.aesh:aesh-processor:${libs.versions.aeshLibVersion.get()}")
 
-	implementation "eu.maveniverse.maven.mima:context:3.0.3"
-	runtimeOnly    "eu.maveniverse.maven.mima.runtime:standalone-static:3.0.3"
-	implementation "eu.maveniverse.maven.domtrip:domtrip-core:1.8.0"
-	implementation "eu.maveniverse.maven.domtrip:domtrip-maven:1.8.0"
+	implementation(libs.qute.core)
+	implementation(libs.plexus.java)
+	implementation(libs.gson)
+	implementation(libs.jsoup)
+	implementation(libs.java.properties)
 
-	implementation "dev.tamboui:tamboui-toolkit:$tambouiVersion"
-	implementation "dev.tamboui:tamboui-aesh-backend:$tambouiVersion"
+	implementation(libs.slf4j.nop)
+	implementation(libs.slf4j.with.jcl)
+	implementation(libs.jandex)
+
+	implementation(libs.mima.context)
+	runtimeOnly(libs.mima.runtime)
+
+	implementation(libs.domtrip.core)
+	implementation(libs.domtrip.maven)
+
+	implementation(libs.tamboui.toolkit)
+	implementation(libs.tamboui.aesh.backend)
 
 	// used in JBang as well (aside of nisse plugin in the build)
-	implementation "eu.maveniverse.maven.nisse:core:0.9.11"
-	implementation "eu.maveniverse.maven.nisse.sources:os-source:0.9.11"
+	implementation(libs.nisse.core)
+	implementation(libs.nisse.os.source)
 
-	testImplementation platform("org.junit:junit-bom:${junitBomVersion}")
-	testImplementation "org.junit.jupiter:junit-jupiter"
-	testImplementation "org.junit.platform:junit-platform-launcher"
+	testImplementation(platform(libs.junit.bom))
+	testImplementation("org.junit.jupiter:junit-jupiter")
+	testImplementation("org.junit.platform:junit-platform-launcher")
 	// system-rules depends on junit:junit-dep:[4.9,); a version range makes Gradle query
 	// Maven Central every 24h even with a warm cache, so pin what it resolved to
-	testImplementation("com.github.stefanbirkner:system-rules:1.17.2") {
-		exclude group: 'junit', module: 'junit-dep'
+	testImplementation(libs.system.rules) {
+		exclude group: "junit", module: "junit-dep"
 	}
-	testImplementation "junit:junit:4.11"
-	testImplementation "org.assertj:assertj-core:${assertjVersion}"
-	testImplementation "org.hamcrest:hamcrest:3.0"
+	testImplementation(libs.junit4)
+	testImplementation(libs.assertj.core)
+	testImplementation(libs.hamcrest)
 	// generates class files for tests (e.g. synthetic methods javac cannot emit)
-	testImplementation "net.bytebuddy:byte-buddy:1.18.17"
-	testImplementation "org.wiremock:wiremock:${wiremockVersion}"
-	testImplementation platform("io.qameta.allure:allure-bom:$allureVersion")
-	testImplementation "io.qameta.allure:allure-junit5"
+	testImplementation(libs.byte.buddy)
+	testImplementation(libs.wiremock)
+	testImplementation(platform(libs.allure.bom))
+	testImplementation("io.qameta.allure:allure-junit5")
 	// only for test running
-	agent "org.aspectj:aspectjweaver:$aspectJVersion"
+	agent(libs.aspectjweaver)
 
-	if (project.hasProperty('allureMergeDirs')) {
-		project.property('allureMergeDirs').toString().split(',').each { dir ->
+	if (project.hasProperty("allureMergeDirs")) {
+		project.property("allureMergeDirs").toString().split(',').each { dir ->
 			allureRawResultElements(files(dir.trim()))
 		}
 	} else {
@@ -570,18 +560,18 @@ testing {
 
 		integrationTest(JvmTestSuite) {
 			dependencies {
-				implementation project()  // todo: shouldn't even need to depend on main code?
-				implementation platform("org.junit:junit-bom:${junitBomVersion}")
-				implementation "org.junit.jupiter:junit-jupiter"
-				implementation "org.junit.platform:junit-platform-launcher"
-				implementation "org.assertj:assertj-core:${assertjVersion}"
-				implementation 'org.zeroturnaround:zt-exec:1.12'
-				implementation platform("io.qameta.allure:allure-bom:${allureVersion}")
-				implementation "io.qameta.allure:allure-junit5"
-				implementation "org.wiremock:wiremock:${wiremockVersion}"
-				implementation "dev.jbang:devkitman:${devkitmanVersion}"
-				implementation "org.testcontainers:testcontainers:${testcontainersVersion}"
-				implementation "org.testcontainers:testcontainers-junit-jupiter:${testcontainersVersion}"
+				implementation(project())  // todo: shouldn't even need to depend on main code?
+				implementation(platform(libs.junit.bom))
+				implementation("org.junit.jupiter:junit-jupiter")
+				implementation("org.junit.platform:junit-platform-launcher")
+				implementation(libs.assertj.core)
+				implementation(libs.zt.exec)
+				implementation(platform(libs.allure.bom))
+				implementation("io.qameta.allure:allure-junit5")
+				implementation(libs.wiremock)
+				implementation(libs.devkitman)
+				implementation(libs.testcontainers)
+				implementation(libs.testcontainers.junit.jupiter)
 			}
 
 			sources {
@@ -880,7 +870,6 @@ processIntegrationTestResources {
 	}
 }
 
-
 //fix implicit dependencies
 tasks.named("spotlessXml").configure { dependsOn("compileJava") }
 tasks.named("spotlessXml").configure { dependsOn("copyResources") }
@@ -889,9 +878,6 @@ tasks.named("spotlessXml").configure { dependsOn("compileTestJava") }
 tasks.named("spotlessXml").configure { dependsOn("copyTestResources") }
 tasks.named("spotlessXml").configure { dependsOn("chocolatey") }
 tasks.named("spotlessXml").configure { dependsOn("copyITests") }
-
-
-
 
 // Native image build task
 tasks.register('nativeImage', Exec) {
