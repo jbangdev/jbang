@@ -38,7 +38,7 @@ spotlessPluginVersion = "8.10.4"
 systemRulesLibVersion = "1.17.2"
 tambouiLibVersion = "0.4.0"
 testcontainersLibVersion = "2.0.5"
-wiremockLibVersion = "3.13.2"
+wiremockLibVersion = "3.13.3"
 ztexecLibVersion = "1.13.0"
 
 [libraries]
