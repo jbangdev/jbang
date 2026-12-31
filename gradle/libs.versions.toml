@@ -29,7 +29,7 @@ mimaLibVersion = "3.0.3"
 nisseLibVersion = "0.9.11"
 nissePluginVersion = "0.9.2"
 openrewritePluginVersion = { strictly = "7.39.0" }
-plexusJavaLibVersion = "1.5.2"
+plexusJavaLibVersion = "1.9.0"
 quteCoreLibVersion = { strictly = "1.13.7.Final" }
 shadowPluginVersion = "9.6.1"
 slf4jLibVersion = "2.0.20"
