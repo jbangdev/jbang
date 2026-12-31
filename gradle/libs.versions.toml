@@ -30,7 +30,7 @@ nisseLibVersion = "0.9.11"
 nissePluginVersion = "0.9.2"
 openrewritePluginVersion = { strictly = "7.39.0" }
 plexusJavaLibVersion = "1.5.2"
-quteCoreLibVersion = "1.13.7.Final"
+quteCoreLibVersion = { strictly = "1.13.7.Final" }
 shadowPluginVersion = "9.6.1"
 slf4jLibVersion = "2.0.20"
 sonarqubePluginVersion = "7.6.0.18749"
