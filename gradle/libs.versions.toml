@@ -1,5 +1,5 @@
 [versions]
-aeshLibVersion = "3.19.3"
+aeshLibVersion = "3.19.4"
 aeshReadlineLibVersion = "3.19.3"
 allureBomVersion = "2.29.1"
 allurePluginVersion = "4.3.1"
