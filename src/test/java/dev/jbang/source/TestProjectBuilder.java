@@ -520,6 +520,28 @@ public class TestProjectBuilder extends BaseTest {
 	}
 
 	@Test
+	void testIncludedAliasDepsNotAddedToCommandLineDeps(@TempDir Path dir) throws IOException {
+		// an alias pulled in through //SOURCES only adds its dependencies
+		// when --deps isn't given
+		Util.writeString(dir.resolve("Main.java"), "//SOURCES inc@" + dir + "\nclass Main {}\n");
+		Util.writeString(dir.resolve("Inc.java"), "class Inc {}\n");
+		Util.writeString(dir.resolve("jbang-catalog.json"), "{\"aliases\": {"
+				+ "\"main\": {\"script-ref\": \"Main.java\"},"
+				+ "\"inc\": {\"script-ref\": \"Inc.java\", \"dependencies\": [\"incdep\"]}}}");
+		Util.setCwd(dir);
+
+		for (String resource : Arrays.asList("main", "Main.java")) {
+			Project prj = Project.builder().build(resource);
+			assertThat(prj.getMainSourceSet().getDependencies(), contains("incdep"));
+
+			prj = Project.builder()
+				.additionalDependencies(Collections.singletonList("clidep"))
+				.build(resource);
+			assertThat(prj.getMainSourceSet().getDependencies(), contains("clidep"));
+		}
+	}
+
+	@Test
 	void testUnrelatedCommandLinePropertyKeepsAliasDefault() throws IOException {
 		// an unrelated -D must NOT wipe the alias properties-block default
 		Util.setCwd(examplesTestFolder);

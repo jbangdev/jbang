@@ -71,7 +71,8 @@ public class ProjectBuilder {
 	private List<String> additionalSources = new ArrayList<>();
 	private List<String> additionalResources = new ArrayList<>();
 	private List<String> additionalDeps = new ArrayList<>();
-	private boolean aliasDepsAdded = false;
+	// The --deps, set only while resolving the launched resource
+	private List<String> mainDeps = null;
 	private List<String> additionalRepos = new ArrayList<>();
 	private List<String> additionalClasspaths = new ArrayList<>();
 	private Map<String, String> properties = new HashMap<>();
@@ -271,7 +272,13 @@ public class ProjectBuilder {
 		// Capture the caller/-D properties before alias resolution merges alias
 		// properties into `properties`, so version precedence can distinguish them.
 		explicitProperties = new HashMap<>(properties);
-		ResourceRef resourceRef = resolveChecked(getResourceResolver(), resource);
+		ResourceRef resourceRef;
+		mainDeps = additionalDeps;
+		try {
+			resourceRef = resolveChecked(getResourceResolver(), resource);
+		} finally {
+			mainDeps = null;
+		}
 		return build(resourceRef);
 	}
 
@@ -881,13 +888,13 @@ public class ProjectBuilder {
 		if (additionalResources.isEmpty()) {
 			additionalResources(alias.resources());
 		}
-		if (!aliasDepsAdded && alias.dependencies() != null && !alias.dependencies().isEmpty()) {
-			// --deps add to the alias dependencies, listed first so they take precedence.
-			// Only the first alias that has any counts, not aliases it includes.
-			List<String> deps = new ArrayList<>(additionalDeps);
+		if (mainDeps != null && alias.dependencies() != null) {
+			// --deps add to the alias dependencies, listed first so they take precedence
+			List<String> deps = new ArrayList<>(mainDeps);
 			deps.addAll(alias.dependencies());
 			additionalDependencies(deps);
-			aliasDepsAdded = true;
+		} else if (additionalDeps.isEmpty()) {
+			additionalDependencies(alias.dependencies());
 		}
 		if (additionalRepos.isEmpty()) {
 			additionalRepositories(alias.repositories());
